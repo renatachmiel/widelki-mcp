@@ -1,9 +1,9 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "pl.widelkiplacowe/kalkulatory-plac",
-  "title": "Widełki Płacowe",
-  "description": "Look up Polish occupational pay, calculate take-home pay, and compare employment contracts.",
-  "version": "0.1.0",
+  "title": "Polish Salary Ranges",
+  "description": "Polish salary data, take-home pay calculations, and employment, B2B, and mandate comparisons.",
+  "version": "0.2.0",
   "websiteUrl": "https://widelkiplacowe.pl",
   "remotes": [
     {

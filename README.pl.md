@@ -24,31 +24,44 @@ Na próbę zapytaj: „Użyj Widełek Płacowych. Ile zostanie na rękę z 8 000
 
 ## Cztery narzędzia
 
+Od wersji 0.2.0 nazwy narzędzi, parametry, opisy i komunikaty serwera są po angielsku. Zawodów nadal możesz szukać po polsku i angielsku, np. wpisując `programista` albo `software engineer`. Nazwy zawodów i źródeł zostają w oryginale.
+
 | Narzędzie | Co robi | Przykładowe pytanie |
 | --- | --- | --- |
-| `szukaj_zawodu` | Znajduje zawód i zwraca jego identyfikator (`slug`) lub kod grupy GUS. | Do której grupy GUS należy programista? |
-| `sprawdz_zarobki_zawodu` | Pokazuje decyle GUS, szacunki płac i – dla wybranych stanowisk – stawki z przepisów. | Jaka była mediana w znalezionym zawodzie? Jakie widełki szacujecie dla seniora w Warszawie? |
-| `policz_netto` | Liczy wypłaty na etacie miesiąc po miesiącu i koszt firmy w 2026 lub 2027 roku. Działa też w drugą stronę, od styczniowej wypłaty na rękę. | Ile brutto na umowie da mi 7 000 zł na rękę w styczniu 2027 roku bez PPK? |
-| `porownaj_umowy` | Porównuje etat, B2B i umowę zlecenie według stawek na 2026 rok. Liczy też, ile trzeba zafakturować na B2B, żeby zostało tyle samo co na etacie. | Porównaj 10 000 zł brutto na etacie z fakturą na 13 000 zł netto bez VAT miesięcznie. |
+| `find_occupation` | Znajduje zawód i zwraca jego identyfikator (`slug`) lub kod grupy GUS. | Do której grupy GUS należy programista? |
+| `get_occupation_salary` | Pokazuje decyle GUS, szacunki płac i – dla wybranych stanowisk – stawki z przepisów. | Jaka była mediana w znalezionym zawodzie? Jakie widełki szacujecie dla seniora w Warszawie? |
+| `calculate_net_pay` | Liczy wypłaty na etacie miesiąc po miesiącu i koszt firmy w 2026 lub 2027 roku. Działa też w drugą stronę, od styczniowej wypłaty na rękę. | Ile brutto na umowie da mi 7 000 zł na rękę w styczniu 2027 roku bez PPK? |
+| `compare_contracts` | Porównuje etat, B2B i umowę zlecenie według stawek na 2026 rok. Liczy też, ile trzeba zafakturować na B2B, żeby zostało tyle samo co na etacie. | Porównaj 10 000 zł brutto na etacie z fakturą na 13 000 zł netto bez VAT miesięcznie. |
 
-Przy pytaniu o zawód najpierw wywołaj `szukaj_zawodu`, a otrzymany `slug` lub `code` przekaż do `sprawdz_zarobki_zawodu`. Gdy pasują dwa stanowiska, dopytaj użytkownika, o które chodzi.
+Przy pytaniu o zawód najpierw wywołaj `find_occupation`, a otrzymany `slug` lub `code` przekaż do `get_occupation_salary`. Gdy pasują dwa stanowiska, dopytaj użytkownika, o które chodzi.
+
+Przykładowe argumenty `tools/call`:
+
+- `find_occupation`: `{"query":"software engineer"}`
+- `get_occupation_salary`: `{"code":"251","level":"typical"}`
+- `calculate_net_pay`: `{"amount":7000,"mode":"net","year":2027,"ppk":false}`. Jeśli podajesz kwotę brutto, użyj `"mode":"gross"`.
+- `compare_contracts`: `{"gross":10000,"b2bRate":13000,"b2bForm":"flat_rate","b2bFlatRate":0.12,"b2bSocialInsurance":"full","mandateGross":9000}`
+
+W `compare_contracts` zamiast kwoty brutto (`gross`) możesz podać styczniową wypłatę na rękę (`employmentNet`). Pozostałe wartości `b2bForm` to `flat_tax` (podatek liniowy) i `progressive` (skala). W `b2bSocialInsurance` możesz też wybrać `reduced` (preferencyjny ZUS) albo `start_relief` (ulga na start). Opcje umowy zlecenia ustawisz przez `mandateSick`, `mandatePit2`, `mandateStudent` i `mandateUnder26`. W obu kalkulatorach włączysz podwyższone koszty uzyskania przychodu na etacie przez `higherDeductibleExpenses`.
+
+Przechodzisz z wersji 0.1.0? Odśwież listę narzędzi w aplikacji i popraw zapisane wywołania oraz kod, który odczytuje wyniki. Serwer nie przyjmuje starych nazw ani zastąpionych wartości. Szczegóły znajdziesz w [historii zmian](CHANGELOG.md#020).
 
 ## Jak czytać i cytować wynik
 
 Wynik znajdziesz w `result.structuredContent` oraz jako tekst JSON w `result.content[0].text`. Przy udanym wywołaniu dostaniesz m.in. metodę (`method`), opis (`explanation`), walutę (`currency`), datę sprawdzenia (`asOfDate`), możliwe kolejne pytania (`nextSteps`) i zastrzeżenie (`disclaimer`). Przy kwocie podaj okres, rodzaj kwoty (brutto, na rękę lub netto na fakturze), założenia i źródła. Jako źródło wskaż **widelkiplacowe.pl** z pełnym linkiem z pola `url`.
 
-Przykład: dla `szukaj_zawodu` z argumentami `{"query":"programista","limit":0}` serwer zwraca `result.isError: true`. Tak wygląda całe `result.structuredContent`:
+Przykład: dla `find_occupation` z argumentami `{"query":"software engineer","limit":0}` serwer zwraca `result.isError: true`. Tak wygląda całe `result.structuredContent`:
 
 ```json
 {
-  "error": "Wpisz w polu limit liczbę całkowitą od 1 do 15.",
+  "error": "The limit parameter must be an integer from 1 to 15.",
   "url": "https://widelkiplacowe.pl/widelki-dla-stanowiska/?utm_source=mcp",
   "ratesYear": null,
   "source": {
-    "primary": "Regulamin widełkipłacowe.pl",
-    "sources": [{"name": "Regulamin widełkipłacowe.pl", "url": "https://widelkiplacowe.pl/regulamin/?utm_source=mcp", "checked": "2026-11-03"}]
+    "primary": "widelkiplacowe.pl Terms of Service",
+    "sources": [{"name": "widelkiplacowe.pl Terms of Service", "url": "https://widelkiplacowe.pl/regulamin/?utm_source=mcp", "checked": "2026-11-03"}]
   },
-  "disclaimer": "Nie zwrócono wyniku ani wyliczenia. Kontakt: kontakt@widelkiplacowe.pl."
+  "disclaimer": "No result or calculation was returned. Contact: kontakt@widelkiplacowe.pl."
 }
 ```
 
@@ -59,8 +72,8 @@ Przykład: dla `szukaj_zawodu` z argumentami `{"query":"programista","limit":0}`
 | Rodzaj kwoty | Źródło i ograniczenia |
 | --- | --- |
 | Pensje z badania (`rawDeciles2024`) | [Badanie GUS za październik 2024](https://stat.gov.pl/obszary-tematyczne/rynek-pracy/pracujacy-zatrudnieni-wynagrodzenia-koszty-pracy/struktura-wynagrodzen-wedlug-zawodow-za-pazdziernik-2024-r-,4,12.html), tablice 13 i 2, sprawdzone 2.11.2026. Decyle według zawodu dotyczą osób na pełnym etacie w podmiotach zatrudniających co najmniej 10 osób. Nie obejmują kontraktów B2B ani mikrofirm. |
-| Szacunki (`decilesIndexed`, `bandEstimate`) | Kwoty z października 2024 podnosimy o wzrost przeciętnej płacy w sektorze przedsiębiorstw. W wersji 0.1.0 [wskaźnik sięga października 2026](https://stat.gov.pl/sygnalne/komunikaty-i-obwieszczenia/lista-komunikatow-i-obwieszczen/obwieszczenie-w-sprawie-przecietnego-miesiecznego-wynagrodzenia-w-sektorze-przedsiebiorstw-w-pazdzierniku-2026-r-,56,156.html); sprawdzono go 24.11.2026. Tak przeliczone kwoty nie pochodzą z nowego badania zawodów. Widełki według regionu i doświadczenia też są szacunkiem. |
-| Pensje w ofertach (`cbopOffers`, jeśli są dostępne) | Zestawienia z [ofert zgłoszonych do urzędów pracy](https://oferty.praca.gov.pl/). Dane dla wersji 0.1.0 pobrano 1.12.2026. Kwota w ogłoszeniu to propozycja, nie wypłacona pensja. |
+| Szacunki (`decilesIndexed`, `bandEstimate`) | Kwoty z października 2024 podnosimy o wzrost przeciętnej płacy w sektorze przedsiębiorstw. Dane dołączone do serwera korzystają ze [wskaźnika za październik 2026](https://stat.gov.pl/sygnalne/komunikaty-i-obwieszczenia/lista-komunikatow-i-obwieszczen/obwieszczenie-w-sprawie-przecietnego-miesiecznego-wynagrodzenia-w-sektorze-przedsiebiorstw-w-pazdzierniku-2026-r-,56,156.html), sprawdzonego 24.11.2026. Tak przeliczone kwoty nie pochodzą z nowego badania zawodów. Widełki według regionu i doświadczenia też są szacunkiem. |
+| Pensje w ofertach (`cbopOffers`, jeśli są dostępne) | Zestawienia z [ofert zgłoszonych do urzędów pracy](https://oferty.praca.gov.pl/). Dane dołączone do serwera pobrano 1.12.2026. Kwota w ogłoszeniu to propozycja, nie wypłacona pensja. |
 | Stawki z przepisów i wyliczenia | Tabele płac, minima ustawowe, podatki i składki mają odnośniki do aktów prawnych (Dz.U., M.P.) i źródeł ZUS. Na przykład [stawki składek społecznych ZUS](https://www.zus.pl/baza-wiedzy/skladki-wskazniki-odsetki/skladki/wysokosc-skladek-na-ubezpieczenia-spoleczne) sprawdzono 2.11.2026. Każde źródło w `source.sources` ma własną datę `checked`. |
 
 Wyliczenia i szacunki służą do porównań. Nie są poradą podatkową ani prawną i nie przesądzają o ofercie czy wypłacie konkretnej osoby. Zobacz [metodologię](https://widelkiplacowe.pl/metodologia/).

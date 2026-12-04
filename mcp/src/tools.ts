@@ -1,7 +1,7 @@
-// Tool schemas, read-only annotations and dispatch for the Polish wire contract.
+// Tool schemas, read-only annotations and dispatch for the English wire contract.
 
-import { INDEX, periodGen } from '../../src/lib/pay.ts';
-import { ERROR_DISCLAIMER, ToolInputError, serviceProvenance, type ToolName } from './envelope.ts';
+import { INDEX } from '../../src/lib/pay.ts';
+import { ERROR_DISCLAIMER, ToolInputError, fmtPeriod, serviceProvenance, type ToolName } from './envelope.ts';
 import { searchOccupations, getOccupationSalaries } from './occupations.ts';
 import { calculateNetPay, calculatorErrorProvenance, compareContracts } from './calculators.ts';
 
@@ -26,26 +26,26 @@ const READ_ONLY_ANNOTATIONS = {
   openWorldHint: false,
 } as const;
 
-const currentIndexLabel = periodGen(INDEX.to.period);
+const currentIndexLabel = fmtPeriod(INDEX.to.period);
 
 export const TOOLS: McpToolDefinition[] = [
   {
-    name: 'szukaj_zawodu',
-    title: 'Wyszukaj zawód i kod grupy GUS',
+    name: 'find_occupation',
+    title: 'Find an occupation and its GUS group code',
     description:
-      'Zamienia polską lub angielską nazwę stanowiska (np. „programista”, „główna księgowa”, „lekarz weterynarii”, „kierowca tira”, „pielęgniarka”) na kanoniczny slug zawodu i trzycyfrowy kod grupy zawodów GUS (KZiS). Zawsze wywołaj to narzędzie przed sprawdz_zarobki_zawodu, żeby nie zgadywać identyfikatorów.',
+      'Looks up Polish or English job titles (e.g. "software engineer", "główna księgowa", "truck driver", "nurse") and returns canonical occupation slugs and Statistics Poland (GUS) occupation group codes (KZiS) where available. Always call this tool before get_occupation_salary so you do not have to guess identifiers.',
     inputSchema: {
       type: 'object',
       properties: {
         query: {
           type: 'string',
-          description: 'Nazwa zawodu, stanowiska lub kod grupy GUS, np. „programista”, „główna księgowa”, „magazynier”, „senior java Warszawa”.',
+          description: 'Occupation, job title or GUS group code, e.g. "software engineer", "główna księgowa", "senior java Warszawa" or "251".',
           minLength: 1,
           maxLength: 160,
         },
         limit: {
           type: 'integer',
-          description: 'Maksymalna liczba zwracanych dopasowań (od 1 do 15, domyślnie 5).',
+          description: 'Maximum number of matches to return (1 to 15, default 5).',
           minimum: 1,
           maximum: 15,
           default: 5,
@@ -55,83 +55,84 @@ export const TOOLS: McpToolDefinition[] = [
       additionalProperties: false,
     },
     annotations: {
-      title: 'Wyszukaj zawód i kod grupy GUS',
+      title: 'Find an occupation and its GUS group code',
       ...READ_ONLY_ANNOTATIONS,
     },
   },
   {
-    name: 'sprawdz_zarobki_zawodu',
-    title: 'Sprawdź pensje i decyle GUS dla zawodu',
+    name: 'get_occupation_salary',
+    title: 'Get salary data and GUS deciles for an occupation',
     description:
-      `Zwraca dane o pensjach w zawodzie: surowe decyle od D1 do D9 z badania GUS za październik 2024 r. (obserwacja), szacunek po przeliczeniu wskaźnikiem płac GUS do ${currentIndexLabel} (szacunek), kwotę na rękę i koszt firmy przy medianie, szacunkowe widełki dla poziomu doświadczenia i województwa, ustawowe minimum lub stawki z przepisów dla służb i urzędów (przepis), pole method, źródła z datą oraz link do widelkiplacowe.pl z utm_source=mcp. Wymaga parametru slug albo code z narzędzia szukaj_zawodu.`,
+      `Returns salary data for an occupation: D1 to D9 from the October 2024 GUS survey (observation), pay indexed to ${currentIndexLabel} with GUS wage growth (estimate), take-home pay and employer cost at the median (calculation), estimated ranges by experience and region, and minimum or public-service pay set by law (statutory), where available. Includes the method, dated sources and a widelkiplacowe.pl link with utm_source=mcp. Supply a slug or code returned by find_occupation.`,
     inputSchema: {
       type: 'object',
       properties: {
         slug: {
           type: 'string',
-          description: 'Kanoniczny slug zawodu z wyniku szukaj_zawodu, np. „programista”, „ksiegowa”, „pielegniarka”, „nauczyciel”, „policjant”, „sedzia”.',
+          description: 'Canonical occupation slug from find_occupation, e.g. "programista", "ksiegowa", "pielegniarka", "nauczyciel", "policjant" or "sedzia".',
         },
         code: {
           type: 'string',
-          description: 'Kod grupy zawodów GUS (KZiS) z wyniku szukaj_zawodu, np. „251”, „241”, „331”, „222”.',
+          description: 'GUS occupation group code (KZiS) from find_occupation, e.g. "251", "241", "331" or "222".',
         },
         level: {
           type: 'string',
-          enum: ['typowy', 'junior', 'mid', 'senior', 'lead'],
-          description: 'Poziom doświadczenia do szacunku widełek (domyślnie „typowy”).',
-          default: 'typowy',
+          enum: ['typical', 'junior', 'mid', 'senior', 'lead'],
+          description: 'Experience level used to estimate the salary range (default "typical").',
+          default: 'typical',
         },
         region: {
           type: 'string',
-          description: 'Region Polski z bazy GUS: „polska”, „warszawa”, „mazowieckie-reg” lub nazwa województwa (np. „małopolskie”, „dolnośląskie”, „śląskie”, „pomorskie”). Domyślnie „polska”.',
+          description: 'Canonical GUS region slug returned by find_occupation, e.g. "polska" (nationwide, the default), "warszawa" (Warsaw), "mazowieckie-reg" (Mazovia outside the Warsaw capital region) or "małopolskie".',
           default: 'polska',
         },
       },
+      anyOf: [{ required: ['slug'] }, { required: ['code'] }],
       additionalProperties: false,
     },
     annotations: {
-      title: 'Sprawdź pensje i decyle GUS dla zawodu',
+      title: 'Get salary data and GUS deciles for an occupation',
       ...READ_ONLY_ANNOTATIONS,
     },
   },
   {
-    name: 'policz_netto',
-    title: 'Policz pensję brutto i na rękę na umowie o pracę (2026 i 2027)',
+    name: 'calculate_net_pay',
+    title: 'Calculate gross and take-home pay for Polish employment (2026 and 2027)',
     description:
-      'Liczy pensję na umowie o pracę w Polsce na rok 2026 lub 2027 (brutto na rękę oraz odwrotnie: z kwoty na rękę ze stycznia na brutto) tym samym kodem co widelkiplacowe.pl. Zwraca średnią miesięczną wypłatę, wszystkie 12 miesięcy (próg PIT 120 000 zł i limit 30-krotności ZUS), składki ZUS, zdrowotną, zaliczkę PIT, PPK, ulgę dla młodych, łączny koszt firmy, status skali PIT 2027, źródła prawne oraz link z utm_source=mcp.',
+      'Calculates pay on a Polish employment contract for 2026 or 2027: gross to take-home pay, or January take-home pay to gross. Uses the same calculator as widelkiplacowe.pl. Returns average and month-by-month take-home pay, social insurance (ZUS), health insurance, income tax (PIT), employee capital plan (PPK) and under-26 relief details, total employer cost, 2027 PIT status, legal sources and a link with utm_source=mcp.',
     inputSchema: {
       type: 'object',
       properties: {
         amount: {
           type: 'number',
-          description: 'Miesięczna kwota w PLN (od 1 do 1 000 000).',
+          description: 'Monthly amount in PLN (1 to 1,000,000).',
           minimum: 1,
           maximum: 1000000,
         },
         mode: {
           type: 'string',
-          enum: ['brutto', 'netto'],
-          description: 'Czy podana kwota to pensja brutto na umowie ("brutto"), czy wypłata na rękę ze stycznia ("netto"). Domyślnie "brutto".',
-          default: 'brutto',
+          enum: ['gross', 'net'],
+          description: 'Whether amount is contractual gross pay ("gross") or January take-home pay ("net"). Defaults to "gross".',
+          default: 'gross',
         },
         year: {
           type: 'integer',
           enum: [2026, 2027],
-          description: 'Rok stawek podatkowych i składkowych (2026 lub 2027; gdy pominięty, serwer wybiera bieżący rok kalendarzowy).',
+          description: 'Tax and contribution rate year (2026 or 2027). If omitted, the server switches from 2026 to 2027 at midnight in Poland on 1 January 2027.',
         },
         ppk: {
           type: 'boolean',
-          description: 'Uczestnictwo w PPK (wpłata pracownika 2%, wpłata firmy 1,5%). Domyślnie false.',
+          description: 'Participation in the employee capital plan (PPK): 2% employee contribution and 1.5% employer contribution. Defaults to false.',
           default: false,
         },
         under26: {
           type: 'boolean',
-          description: 'Ulga dla młodych do 26. roku życia (zwolnienie z PIT do 85 528 zł przychodu w roku). Domyślnie false.',
+          description: 'Apply the under-26 income tax exemption to up to 85,528 PLN of eligible annual earnings. Defaults to false.',
           default: false,
         },
-        kupPodwyzszone: {
+        higherDeductibleExpenses: {
           type: 'boolean',
-          description: 'Podwyższone koszty uzyskania przychodu 300 zł miesięcznie (dojazd z innej miejscowości) zamiast 250 zł. Domyślnie false.',
+          description: 'Use the higher monthly tax-deductible employment expense allowance for eligible commuters (300 PLN instead of 250 PLN). Defaults to false.',
           default: false,
         },
       },
@@ -139,117 +140,118 @@ export const TOOLS: McpToolDefinition[] = [
       additionalProperties: false,
     },
     annotations: {
-      title: 'Policz pensję brutto i na rękę na umowie o pracę (2026 i 2027)',
+      title: 'Calculate gross and take-home pay for Polish employment (2026 and 2027)',
       ...READ_ONLY_ANNOTATIONS,
     },
   },
   {
-    name: 'porownaj_umowy',
-    title: 'Porównaj umowę o pracę, B2B i umowę zlecenie',
+    name: 'compare_contracts',
+    title: 'Compare employment, B2B and mandate contracts in Poland',
     description:
-      'Porównuje wypłatę na rękę i koszty dla umowy o pracę (UoP), działalności gospodarczej (B2B: ryczałt, liniowy 19%, skala 12% i 32%; pełny ZUS, preferencyjny ZUS, ulga na start; koszty i dni bez faktury) oraz umowy zlecenia. Wylicza stawkę równoważną B2B (break-even) i pozwala porównać dwie konkretne oferty (np. gross na etacie wobec b2bRate netto na fakturze). Zawsze zawiera stałe pole disclaimer (wyliczenie, nie porada podatkowa).',
+      'Uses 2026 rates to compare take-home pay and costs for an employment contract (umowa o pracę), self-employment (B2B) and a contract of mandate (umowa zlecenie). Calculates the B2B invoice rate needed to match employment take-home pay, and can compare specific offers using b2bRate. This is a calculation, not tax advice; see disclaimer.',
     inputSchema: {
       type: 'object',
       properties: {
         gross: {
           type: 'number',
-          description: 'Miesięczna pensja brutto na umowie o pracę w PLN (wymagane, jeśli nie podano uopNet).',
+          description: 'Monthly gross pay on an employment contract in PLN. Required if employmentNet is omitted.',
           minimum: 1,
           maximum: 1000000,
         },
-        uopNet: {
+        employmentNet: {
           type: 'number',
-          description: 'Miesięczna wypłata na rękę na etacie ze stycznia w PLN (alternatywa dla gross).',
+          description: 'January take-home pay on an employment contract in PLN, as an alternative to gross.',
           minimum: 1,
           maximum: 700000,
         },
         b2bRate: {
           type: 'number',
-          description: 'Opcjonalna konkretna miesięczna stawka netto na fakturze B2B (bez VAT) do bezpośredniego porównania dwóch ofert.',
-          minimum: 1,
-          maximum: 1000000,
-        },
-        zlecenieGross: {
-          type: 'number',
-          description: 'Opcjonalna kwota brutto na umowie zleceniu (domyślnie równa gross z etatu).',
+          description: 'Optional B2B invoice amount in PLN for a full month, excluding VAT, for a direct comparison of two offers.',
           minimum: 1,
           maximum: 1000000,
         },
         ppk: {
           type: 'boolean',
-          description: 'PPK na umowie o pracę (domyślnie false).',
+          description: 'Include employee capital plan (PPK) contributions in the employment calculation. Defaults to false.',
           default: false,
         },
         under26: {
           type: 'boolean',
-          description: 'Ulga dla młodych do 26. roku życia na etacie (domyślnie false).',
+          description: 'Apply the under-26 income tax exemption in the employment calculation. Defaults to false.',
           default: false,
         },
-        kupPodwyzszone: {
+        higherDeductibleExpenses: {
           type: 'boolean',
-          description: 'Podwyższone koszty uzyskania przychodu 300 zł na etacie (domyślnie false).',
+          description: 'Use the higher 300 PLN monthly tax-deductible expense allowance for eligible commuters in the employment calculation. Defaults to false.',
           default: false,
         },
         b2bForm: {
           type: 'string',
-          enum: ['ryczalt', 'liniowy', 'skala'],
-          description: 'Forma opodatkowania na B2B: "ryczalt", "liniowy" (19%) lub "skala" (12% i 32%). Domyślnie "ryczalt".',
-          default: 'ryczalt',
+          enum: ['flat_rate', 'flat_tax', 'progressive'],
+          description: 'B2B tax regime: "flat_rate" (flat-rate tax on revenue), "flat_tax" (19% tax on income) or "progressive" (12% and 32% tax on income). Defaults to "flat_rate".',
+          default: 'flat_rate',
         },
-        b2bRyczaltRate: {
+        b2bFlatRate: {
           type: 'number',
-          description: 'Ustawowa stawka ryczałtu na B2B jako ułamek (np. 0.085, 0.12, 0.14, 0.15, 0.17). Domyślnie 0.12.',
+          description: 'Statutory B2B flat-rate tax on revenue, as a fraction (e.g. 0.085 for 8.5% or 0.12 for 12%). Defaults to 0.12.',
           default: 0.12,
         },
-        b2bZus: {
+        b2bSocialInsurance: {
           type: 'string',
-          enum: ['full', 'pref', 'start'],
-          description: 'Składki ZUS na B2B: "full" (pełny ZUS), "pref" (preferencyjny ZUS przez 24 mies.) lub "start" (ulga na start przez 6 mies.). Domyślnie "full".',
+          enum: ['full', 'reduced', 'start_relief'],
+          description: 'B2B social insurance (ZUS): "full" (standard contributions), "reduced" (preferential contributions for up to 24 months) or "start_relief" (start-up relief for up to six months). Defaults to "full".',
           default: 'full',
         },
         b2bSick: {
           type: 'boolean',
-          description: 'Dobrowolna składka chorobowa na B2B (domyślnie true).',
+          description: 'Include voluntary sickness insurance contributions for B2B. Defaults to true.',
           default: true,
         },
         b2bCosts: {
           type: 'number',
-          description: 'Miesięczne koszty prowadzenia firmy na B2B bez VAT w PLN (domyślnie 300).',
+          description: 'Monthly B2B business expenses in PLN, excluding VAT. Defaults to 300.',
           minimum: 0,
           maximum: 500000,
           default: 300,
         },
         b2bUnpaidDays: {
           type: 'integer',
-          description: 'Liczba dni roboczych w roku bez faktury na B2B, np. urlop i święta (domyślnie 28: 20 dni urlopu + 8 świąt w dni robocze 2026 r.). Wpisz 0 przy płatnym urlopie na B2B.',
+          description: 'Working days per year not billed under B2B. Defaults to 28 (20 days of leave and eight weekday public holidays in 2026). Use 0 if all working days are paid.',
           minimum: 0,
           maximum: 261,
           default: 28,
         },
-        zlecenieSick: {
+        mandateGross: {
+          type: 'number',
+          description: 'Monthly gross pay in PLN on the contract of mandate. Defaults to the employment gross amount.',
+          minimum: 1,
+          maximum: 1000000,
+        },
+        mandateSick: {
           type: 'boolean',
-          description: 'Dobrowolna składka chorobowa na umowie zleceniu (domyślnie false).',
+          description: 'Include voluntary sickness insurance contributions on the contract of mandate. Defaults to false.',
           default: false,
         },
-        zleceniePit2: {
+        mandatePit2: {
           type: 'boolean',
-          description: 'Złożony PIT-2 na umowie zleceniu (300 zł mniej zaliczki PIT miesięcznie, domyślnie true).',
+          description: 'Apply the PIT-2 declaration to the contract of mandate, reducing monthly income tax withholding by up to 300 PLN. Defaults to true.',
           default: true,
         },
-        zlecenieStudent: {
+        mandateStudent: {
           type: 'boolean',
-          description: 'Uczeń lub student do 26. roku życia na umowie zleceniu (brak ZUS i PIT, domyślnie false).',
+          description: 'Treat the worker as an eligible school or university student under 26 for social insurance and youth tax relief. Defaults to false.',
           default: false,
         },
-        zlecenieUnder26: {
+        mandateUnder26: {
           type: 'boolean',
-          description: 'Ulga dla młodych do 26. roku życia na umowie zleceniu bez statusu ucznia lub studenta (domyślnie dziedziczy parametr under26).',
+          description: 'Apply under-26 income tax relief to the contract of mandate without assuming student status. Defaults to the value of under26.',
         },
       },
+      anyOf: [{ required: ['gross'] }, { required: ['employmentNet'] }],
       additionalProperties: false,
     },
     annotations: {
-      title: 'Porównaj umowę o pracę, B2B i umowę zlecenie',
+      title: 'Compare employment, B2B and mandate contracts in Poland',
       ...READ_ONLY_ANNOTATIONS,
     },
   },
@@ -262,10 +264,10 @@ export interface CallToolOutcome {
 }
 
 const handlers = {
-  szukaj_zawodu: searchOccupations,
-  sprawdz_zarobki_zawodu: getOccupationSalaries,
-  policz_netto: calculateNetPay,
-  porownaj_umowy: compareContracts,
+  find_occupation: searchOccupations,
+  get_occupation_salary: getOccupationSalaries,
+  calculate_net_pay: calculateNetPay,
+  compare_contracts: compareContracts,
 } satisfies Record<ToolName, unknown>;
 
 function isToolName(name: string): name is ToolName {
@@ -277,7 +279,7 @@ function toolResult(payload: Record<string, unknown>): CallToolOutcome {
 }
 
 export function toolInputFailure(name: string, args: unknown, error: string): CallToolOutcome {
-  const context = name === 'policz_netto' || name === 'porownaj_umowy'
+  const context = name === 'calculate_net_pay' || name === 'compare_contracts'
     ? calculatorErrorProvenance(name, args)
     : serviceProvenance('/widelki-dla-stanowiska/');
   return { ...toolResult({ error, ...context, disclaimer: ERROR_DISCLAIMER }), isError: true };
@@ -285,10 +287,10 @@ export function toolInputFailure(name: string, args: unknown, error: string): Ca
 
 export function callMcpTool(name: string, rawArgs: unknown): CallToolOutcome {
   if (!isToolName(name)) {
-    throw Object.assign(new Error(`Nieznane narzędzie: ${name}`), { code: -32602 });
+    throw Object.assign(new Error(`Unknown tool: ${name}`), { code: -32602 });
   }
   if (rawArgs !== undefined && (typeof rawArgs !== 'object' || rawArgs === null || Array.isArray(rawArgs))) {
-    throw new ToolInputError('Argumenty wywołania narzędzia muszą być obiektem JSON.');
+    throw new ToolInputError('Tool arguments must be a JSON object.');
   }
   const args = (rawArgs ?? {}) as Record<string, unknown>;
 

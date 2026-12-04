@@ -3,10 +3,10 @@ import { CONTACT_EMAIL, LEGAL_UPDATED } from '../../src/data/site.ts';
 export const SITE_ORIGIN = 'https://widelkiplacowe.pl';
 
 export type ToolName =
-  | 'szukaj_zawodu'
-  | 'sprawdz_zarobki_zawodu'
-  | 'policz_netto'
-  | 'porownaj_umowy';
+  | 'find_occupation'
+  | 'get_occupation_salary'
+  | 'calculate_net_pay'
+  | 'compare_contracts';
 
 export interface SourceItem {
   name: string;
@@ -49,27 +49,29 @@ export class ToolInputError extends Error {
   }
 }
 
-export const withContact = (text: string): string => `${text} Kontakt: ${CONTACT_EMAIL}.`;
+export const withContact = (text: string): string => `${text} Contact: ${CONTACT_EMAIL}.`;
 
 export const CALC_DISCLAIMER = withContact(
-  'Wyliczenie na podstawie przepisów wskazanych w polu source. To nie jest porada podatkowa ani prawna i nie zastępuje rozmowy z księgowym. Serwis nie wskazuje, którą umowę albo formę opodatkowania wybrać.',
+  'This calculation uses the legislation listed in source. It is not tax or legal advice and does not replace speaking to an accountant. The service does not recommend a contract type or tax regime.',
 );
 
 export const SALARY_DISCLAIMER = withContact(
-  'Szacunek na danych GUS dla umów o pracę w firmach od 10 osób, podniesiony o wzrost przeciętnego wynagrodzenia w sektorze przedsiębiorstw. Konkretna firma może płacić inaczej. To nie jest porada podatkowa ani prawna.',
+  'The estimate uses Statistics Poland (GUS) data on employment contracts at companies with at least 10 employees, adjusted for growth in average pay in the enterprise sector. Actual pay may vary by employer. This is not tax or legal advice.',
 );
 
-export const ERROR_DISCLAIMER = withContact('Nie zwrócono wyniku ani wyliczenia.');
+export const ERROR_DISCLAIMER = withContact('No result or calculation was returned.');
 
-const plInt = new Intl.NumberFormat('pl-PL', { maximumFractionDigits: 0 });
-const pl2 = new Intl.NumberFormat('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const plFlex = new Intl.NumberFormat('pl-PL', { minimumFractionDigits: 0, maximumFractionDigits: 4 });
+const enInt = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 0 });
+const en2 = new Intl.NumberFormat('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const enFlex = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 4 });
+const enPeriod = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 
-export const fmtInt = (v: number): string => plInt.format(Math.round(v));
-export const fmtZl0 = (v: number): string => `${plInt.format(Math.round(v))} zł`;
-export const fmtZl2 = (v: number): string => `${pl2.format(v)} zł`;
+export const fmtInt = (v: number): string => enInt.format(Math.round(v));
+export const fmtZl0 = (v: number): string => `${fmtInt(v)} PLN`;
+export const fmtZl2 = (v: number): string => `${en2.format(v)} PLN`;
 export const fmtZlAuto = (v: number): string => (Number.isInteger(v) ? fmtZl0(v) : fmtZl2(v));
-export const fmtNum = (v: number): string => plFlex.format(v);
+export const fmtNum = (v: number): string => enFlex.format(v);
+export const fmtPeriod = (period: string): string => enPeriod.format(new Date(`${period}-01T00:00:00Z`));
 
 // Switch to the new rate year at midnight in Poland, evaluated per request.
 export function getCurrentRatesYear(now: Date = new Date()): 2026 | 2027 {
@@ -86,7 +88,7 @@ export function assertAllowedKeys(
   for (const key of Object.keys(args)) {
     if (!allowed.has(key)) {
       throw new ToolInputError(
-        `Nieznany parametr „${key}” w narzędziu ${toolName}. Dozwolone pola: ${allowedKeys.join(', ')}.`,
+        `Unknown parameter "${key}" for ${toolName}. Allowed parameters: ${allowedKeys.join(', ')}.`,
       );
     }
   }
@@ -109,7 +111,7 @@ export function provenance(
 
 // A response without a result cites the service terms, not payroll legislation.
 export function serviceProvenance(path = '/'): Provenance {
-  const terms = { name: 'Regulamin widełkipłacowe.pl', url: withUtm('/regulamin/'), checked: LEGAL_UPDATED };
+  const terms = { name: 'widelkiplacowe.pl Terms of Service', url: withUtm('/regulamin/'), checked: LEGAL_UPDATED };
   return provenance(path, null, terms.name, [terms]);
 }
 

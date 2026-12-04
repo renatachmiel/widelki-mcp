@@ -45,22 +45,29 @@ import {
 const r2 = (v: number) => Math.round(v * 100) / 100;
 
 const MONTH_NAMES = [
-  'styczeń', 'luty', 'marzec', 'kwiecień', 'maj', 'czerwiec',
-  'lipiec', 'sierpień', 'wrzesień', 'październik', 'listopad', 'grudzień',
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
 ];
 
-const MONTH_GEN = [
-  'stycznia', 'lutego', 'marca', 'kwietnia', 'maja', 'czerwca',
-  'lipca', 'sierpnia', 'września', 'października', 'listopada', 'grudnia',
-];
+const B2B_FORMS = {
+  flat_rate: 'ryczalt',
+  flat_tax: 'liniowy',
+  progressive: 'skala',
+} as const satisfies Record<string, Form>;
+
+const B2B_SOCIAL_INSURANCE = {
+  full: 'full',
+  reduced: 'pref',
+  start_relief: 'start',
+} as const satisfies Record<string, Zus>;
 
 // Statutory flat-rate tax brackets for registered business revenue.
-const ALLOWED_RYCZALT_RATES = [0.02, 0.03, 0.055, 0.085, 0.1, 0.12, 0.125, 0.14, 0.15, 0.17] as const;
+const ALLOWED_FLAT_RATES = [0.02, 0.03, 0.055, 0.085, 0.1, 0.12, 0.125, 0.14, 0.15, 0.17] as const;
 
 function parsePlnAmount(val: unknown, fieldLabel: string, min = 1, max = 1_000_000): number {
   if (typeof val !== 'number' || !Number.isFinite(val) || val < min || val > max) {
     throw new ToolInputError(
-      `Wpisz w polu ${fieldLabel} liczbę od ${fmtZlAuto(min)} do ${fmtZl0(max)} miesięcznie.`,
+      `Enter a monthly amount from ${fmtZlAuto(min)} to ${fmtZl0(max)} in ${fieldLabel}.`,
     );
   }
   return r2(val);
@@ -69,46 +76,54 @@ function parsePlnAmount(val: unknown, fieldLabel: string, min = 1, max = 1_000_0
 function parseOptionalBool(val: unknown, fallback: boolean, fieldName: string): boolean {
   if (val === undefined) return fallback;
   if (typeof val !== 'boolean') {
-    throw new ToolInputError(`Wpisz w polu ${fieldName} wartość logiczną true albo false.`);
+    throw new ToolInputError(`Enter true or false in ${fieldName}.`);
   }
   return val;
 }
 
-function parseRyczaltRate(val: unknown): number {
+function parseB2bChoice<T extends string>(
+  val: unknown, options: Record<string, T>, fallback: T, error: string,
+): [string, T] {
+  const entry = Object.entries(options).find(([name, value]) => val === undefined ? value === fallback : name === val);
+  if (!entry) throw new ToolInputError(error);
+  return entry;
+}
+
+function parseFlatRate(val: unknown): number {
   if (typeof val !== 'number' || !Number.isFinite(val)) {
     throw new ToolInputError(
-      'Podaj stawkę ryczałtu w polu b2bRyczaltRate jako ułamek (np. 0.12 dla 12% lub 0.085 dla 8,5%).',
+      'Enter the flat rate in b2bFlatRate as a decimal (for example, 0.12 for 12% or 0.085 for 8.5%).',
     );
   }
   const normalized = val >= 2 && val <= 17 ? Math.round((val / 100) * 10_000) / 10_000 : Math.round(val * 10_000) / 10_000;
-  const matched = ALLOWED_RYCZALT_RATES.find((r) => Math.abs(r - normalized) < 1e-6);
+  const matched = ALLOWED_FLAT_RATES.find((r) => Math.abs(r - normalized) < 1e-6);
   if (!matched) {
     throw new ToolInputError(
-      'Nieobsługiwana stawka ryczałtu w polu b2bRyczaltRate. Dozwolone ustawowe stawki ryczałtu: 0.02 (2%), 0.03 (3%), 0.055 (5,5%), 0.085 (8,5%), 0.10 (10%), 0.12 (12%), 0.125 (12,5%), 0.14 (14%), 0.15 (15%), 0.17 (17%).',
+      'Unsupported value for b2bFlatRate. Statutory flat rates: 0.02 (2%), 0.03 (3%), 0.055 (5.5%), 0.085 (8.5%), 0.10 (10%), 0.12 (12%), 0.125 (12.5%), 0.14 (14%), 0.15 (15%), 0.17 (17%).',
     );
   }
   return matched;
 }
 
-const NET_ALLOWED_KEYS = ['amount', 'mode', 'year', 'ppk', 'under26', 'kupPodwyzszone'] as const;
+const NET_ALLOWED_KEYS = ['amount', 'mode', 'year', 'ppk', 'under26', 'higherDeductibleExpenses'] as const;
 const COMPARE_ALLOWED_KEYS = [
   'gross',
-  'uopNet',
+  'employmentNet',
   'b2bRate',
-  'zlecenieGross',
+  'mandateGross',
   'ppk',
   'under26',
-  'kupPodwyzszone',
+  'higherDeductibleExpenses',
   'b2bForm',
-  'b2bRyczaltRate',
-  'b2bZus',
+  'b2bFlatRate',
+  'b2bSocialInsurance',
   'b2bSick',
   'b2bCosts',
   'b2bUnpaidDays',
-  'zlecenieSick',
-  'zleceniePit2',
-  'zlecenieStudent',
-  'zlecenieUnder26',
+  'mandateSick',
+  'mandatePit2',
+  'mandateStudent',
+  'mandateUnder26',
 ] as const;
 
 function netRatesYear(requested: unknown): RatesYear | null {
@@ -116,24 +131,50 @@ function netRatesYear(requested: unknown): RatesYear | null {
   return requested === 2026 || requested === 2027 ? requested : null;
 }
 
+// Keep the original citation titles and URLs, but do not expose the site snapshot's Polish notes.
+const SOURCE_NOTES = {
+  zusRates: 'Employee and employer social insurance contribution rates',
+  pitScale: 'Income tax rates, thresholds and tax-free allowance',
+  pitAct: 'Personal income tax rules, reliefs and employee declarations',
+  healthAct: 'Health insurance contribution base',
+  min2026: 'Monthly minimum wage and minimum hourly rate in 2026',
+  cap2026: 'Annual pension and disability contribution base cap in 2026',
+  min2027: 'Monthly minimum wage and minimum hourly rate in 2027',
+  cap2027: 'Annual pension and disability contribution base cap in 2027',
+  pit2027: 'Legislative record for the proposed 2027 income tax scale',
+  ppkWho: 'Employee and employer contributions to PPK',
+  youth: 'Income tax relief for workers under 26, including on eligible mandate contracts',
+  kasU26: 'Tax authority guidance on the under-26 relief',
+  zus2026: 'Social insurance contribution bases for businesses in 2026',
+  zusHealth: 'Health insurance contributions under flat-rate turnover tax',
+  bizHealth: 'Health insurance rules for businesses under different tax regimes',
+  zusCivil: 'Mandate contract contributions, students under 26 and voluntary sickness insurance',
+} satisfies Record<keyof typeof S, string>;
+
+function englishSource(key: keyof typeof S): SourceItem {
+  return { ...S[key], note: SOURCE_NOTES[key] };
+}
+
 export function netPaySources(year: RatesYear, ppk = false, under26 = false): SourceItem[] {
-  return [
-    S.zusRates, S.pitScale, S.pitAct, S.healthAct,
-    ...(year === 2026 ? [S.min2026, S.cap2026] : [S.min2027, S.cap2027, S.pit2027]),
-    ...(ppk ? [S.ppkWho] : []),
-    ...(under26 ? [S.youth, S.kasU26] : []),
+  const keys: (keyof typeof S)[] = [
+    'zusRates', 'pitScale', 'pitAct', 'healthAct',
+    ...(year === 2026 ? (['min2026', 'cap2026'] as const) : (['min2027', 'cap2027', 'pit2027'] as const)),
   ];
+  if (ppk) keys.push('ppkWho');
+  if (under26) keys.push('youth', 'kasU26');
+  return keys.map(englishSource);
 }
 
 function comparisonSources(youth = false): SourceItem[] {
-  return [
-    S.zusRates, S.zus2026, S.zusHealth, S.bizHealth, S.pitScale, S.pitAct, S.zusCivil, S.min2026, S.cap2026,
-    ...(youth ? [S.youth] : []),
+  const keys: (keyof typeof S)[] = [
+    'zusRates', 'zus2026', 'zusHealth', 'bizHealth', 'pitScale', 'pitAct', 'zusCivil', 'min2026', 'cap2026',
   ];
+  if (youth) keys.push('youth');
+  return keys.map(englishSource);
 }
 
-export function calculatorErrorProvenance(tool: 'policz_netto' | 'porownaj_umowy', args: unknown) {
-  const isNet = tool === 'policz_netto';
+export function calculatorErrorProvenance(tool: 'calculate_net_pay' | 'compare_contracts', args: unknown) {
+  const isNet = tool === 'calculate_net_pay';
   const path = isNet ? '/kalkulator-wynagrodzen/' : '/kalkulator-b2b-uop/';
   if (args !== undefined && (!args || typeof args !== 'object' || Array.isArray(args))) return serviceProvenance(path);
   const requested = (args as Record<string, unknown> | undefined)?.year;
@@ -143,25 +184,25 @@ export function calculatorErrorProvenance(tool: 'policz_netto' | 'porownaj_umowy
 }
 
 export function calculateNetPay(rawArgs: Record<string, unknown>): McpToolEnvelope<Record<string, unknown>> {
-  assertAllowedKeys(rawArgs, NET_ALLOWED_KEYS, 'policz_netto');
+  assertAllowedKeys(rawArgs, NET_ALLOWED_KEYS, 'calculate_net_pay');
 
   const inputAmount = parsePlnAmount(rawArgs.amount, 'amount', 1, 1_000_000);
-  const mode = rawArgs.mode === undefined ? 'brutto' : rawArgs.mode;
-  if (mode !== 'brutto' && mode !== 'netto') {
-    throw new ToolInputError('Wpisz w polu mode wartość "brutto" albo "netto".');
+  const mode = rawArgs.mode === undefined ? 'gross' : rawArgs.mode;
+  if (mode !== 'gross' && mode !== 'net') {
+    throw new ToolInputError('Enter "gross" or "net" in mode.');
   }
 
   const year = netRatesYear(rawArgs.year);
-  if (year === null) throw new ToolInputError('Wpisz w polu year liczbę całkowitą 2026 albo 2027.');
+  if (year === null) throw new ToolInputError('Enter the integer 2026 or 2027 in year.');
 
   const ppk = parseOptionalBool(rawArgs.ppk, false, 'ppk');
   const under26 = parseOptionalBool(rawArgs.under26, false, 'under26');
-  const kupPodwyzszone = parseOptionalBool(rawArgs.kupPodwyzszone, false, 'kupPodwyzszone');
+  const higherDeductibleExpenses = parseOptionalBool(rawArgs.higherDeductibleExpenses, false, 'higherDeductibleExpenses');
 
   const rates = year === 2027 ? T2027 : T;
-  const uopOpts: UopOpts = { kupFar: kupPodwyzszone, ppk, under26, t: rates };
+  const uopOpts: UopOpts = { kupFar: higherDeductibleExpenses, ppk, under26, t: rates };
 
-  const gross = mode === 'netto' ? grossFromNet(inputAmount, uopOpts) : inputAmount;
+  const gross = mode === 'net' ? grossFromNet(inputAmount, uopOpts) : inputAmount;
   const result = uop(gross, uopOpts);
   const withPpkPreview = ppk ? result : uop(gross, { ...uopOpts, ppk: true });
 
@@ -170,37 +211,43 @@ export function calculateNetPay(rawArgs: Record<string, unknown>): McpToolEnvelo
   const annualEmployerCost = r2(result.erCost * 12);
 
   // First-month contributions match the breakdown on the amount page.
-  const firstMonthEmerRent = r2(gross * (rates.eeEmer + rates.eeRent));
-  const firstMonthChorobowa = r2(gross * rates.eeChor);
+  const firstMonthPensionAndDisability = r2(gross * (rates.eeEmer + rates.eeRent));
+  const firstMonthSicknessInsurance = r2(gross * rates.eeChor);
 
-  const isCanonicalAmount = mode === 'brutto' && (AMOUNTS as readonly number[]).includes(gross);
+  const isCanonicalAmount = mode === 'gross' && (AMOUNTS as readonly number[]).includes(gross);
   const canonicalPath = isCanonicalAmount ? amountPath(gross) : '/kalkulator-wynagrodzen/';
 
-  const kupVal = kupPodwyzszone ? rates.kupFar : rates.kup;
+  const deductibleExpensesMonthly = higherDeductibleExpenses ? rates.kupFar : rates.kup;
   const method =
-    `Wyliczenie 12 miesięcy umowy o pracę w ${year} roku przy stałej pensji ${fmtZlAuto(gross)} brutto, ` +
-    `kosztach uzyskania przychodu ${fmtZl0(kupVal)} miesięcznie, kwocie zmniejszającej podatek ${fmtZl0(rates.pitReduce)} miesięcznie (PIT-2), ` +
-    `${ppk ? 'z wpłatą do PPK (2% pracownik, 1,5% firma)' : 'bez PPK'}, ` +
-    `${under26 ? `z ulgą dla młodych (bez podatku do ${fmtZl0(rates.youthLimit)} przychodu w roku)` : 'bez ulgi dla młodych'}. ` +
-    `Próg podatkowy wynosi ${fmtZl0(rates.pitThreshold)} dochodu, a roczny limit podstawy składek emerytalnej i rentowej to ${fmtZl0(rates.capER)}.`;
+    `Calculation for 12 months under an employment contract in ${year}, with a fixed gross salary of ${fmtZlAuto(gross)}, ` +
+    `${fmtZl0(deductibleExpensesMonthly)} in monthly deductible expenses, a monthly tax reduction of ${fmtZl0(rates.pitReduce)} (PIT-2), ` +
+    `${ppk ? 'with PPK contributions (2% employee, 1.5% employer)' : 'without PPK'}, ` +
+    `${under26 ? `with under-26 tax relief (no income tax on up to ${fmtZl0(rates.youthLimit)} of annual earnings)` : 'without under-26 tax relief'}. ` +
+    `The tax threshold is ${fmtZl0(rates.pitThreshold)} of taxable income. The annual base for old-age and disability pension contributions is capped at ${fmtZl0(rates.capER)}.`;
 
   const thresholdInfo = result.thresholdMonth
-    ? ` Od ${MONTH_GEN[result.thresholdMonth - 1]} dochód przekracza ${fmtZl0(rates.pitThreshold)} i wypłata zmienia się z ${fmtZl2(result.months[0])} w styczniu do ${fmtZl2(result.months[11])} w grudniu.`
+    ? ` Taxable income passes ${fmtZl0(rates.pitThreshold)} in ${MONTH_NAMES[result.thresholdMonth - 1]}, and take-home pay changes from ${fmtZl2(result.months[0])} in January to ${fmtZl2(result.months[11])} in December.`
     : '';
   const minWageNote = gross < rates.minWage
-    ? ` Kwota ${fmtZlAuto(gross)} brutto jest niższa niż najniższa krajowa na pełny etat w ${year} roku (${fmtZl0(rates.minWage)} brutto), więc dotyczy części etatu.`
+    ? ` A gross salary of ${fmtZlAuto(gross)} is below the ${year} full-time minimum wage (${fmtZl0(rates.minWage)} gross), so this calculation applies to part-time work.`
     : '';
+  const pit2027Bill = 'Sejm bill no. 3293';
+  const pit2027Status = PIT2027.inForce
+    ? 'In force'
+    : PIT2027.vetoed
+      ? 'Vetoed by the President'
+      : 'Pending enactment';
   const pit2027Note = year === 2027
     ? PIT2027.inForce
-      ? ' Wyliczenie na 2027 rok bierze pod uwagę nową skalę podatkową z Dziennika Ustaw.'
-      : ` Skala PIT na 2027 rok pozostaje bez zmian: 12% do 120 000 zł i 32% powyżej (ustawa z druku 3293: ${PIT2027.status}, stan na ${PIT2027.checked}).`
+      ? ' The 2027 calculation uses the new income tax scale published in Dz.U. (Journal of Laws).'
+      : ` The 2027 income tax scale remains unchanged: 12% up to ${fmtZl0(rates.pitThreshold)} and 32% above that (${pit2027Bill}: ${pit2027Status}; checked ${PIT2027.checked}).`
     : '';
 
   const explanation =
-    (mode === 'netto'
-      ? `Żeby dostać ${fmtZlAuto(inputAmount)} na rękę w styczniu ${year} roku, pensja na umowie o pracę wynosi ok. ${fmtZlAuto(gross)} brutto miesięcznie. `
+    (mode === 'net'
+      ? `To take home ${fmtZlAuto(inputAmount)} in January ${year} under an employment contract, you need a gross monthly salary of about ${fmtZlAuto(gross)}. `
       : '') +
-    `Z pensji ${fmtZlAuto(gross)} brutto na umowie o pracę w ${year} roku zostaje średnio ${fmtZl2(result.net)} na rękę miesięcznie (${fmtZl2(result.months[0])} w styczniu), a firma płaci łącznie średnio ${fmtZl2(result.erCost)} miesięcznie.` +
+    `On a gross salary of ${fmtZlAuto(gross)} under an employment contract in ${year}, average monthly take-home pay is ${fmtZl2(result.net)} (${fmtZl2(result.months[0])} in January). The employer pays an average total of ${fmtZl2(result.erCost)} per month.` +
     thresholdInfo +
     minWageNote +
     pit2027Note;
@@ -208,38 +255,38 @@ export function calculateNetPay(rawArgs: Record<string, unknown>): McpToolEnvelo
   const otherYear: 2026 | 2027 = year === 2026 ? 2027 : 2026;
   const nextSteps = [
     {
-      tool: 'porownaj_umowy' as const,
-      description: `Porównaj ${fmtZlAuto(gross)} brutto na etacie z B2B i umową zlecenie`,
-      arguments: { gross, ppk, under26, kupPodwyzszone },
+      tool: 'compare_contracts' as const,
+      description: `Compare ${fmtZlAuto(gross)} gross under an employment contract with B2B and a mandate contract`,
+      arguments: { gross, ppk, under26, higherDeductibleExpenses },
     },
     {
-      tool: 'policz_netto' as const,
-      description: `Sprawdź tę samą pensję ${fmtZlAuto(gross)} brutto na stawkach ${otherYear} roku`,
-      arguments: { amount: gross, mode: 'brutto', year: otherYear, ppk, under26, kupPodwyzszone },
+      tool: 'calculate_net_pay' as const,
+      description: `Check the same gross salary of ${fmtZlAuto(gross)} using ${otherYear} rates`,
+      arguments: { amount: gross, mode: 'gross', year: otherYear, ppk, under26, higherDeductibleExpenses },
     },
     ...(!ppk
       ? [
           {
-            tool: 'policz_netto' as const,
-            description: `Policz opcję z PPK (2% pracownik, 1,5% firma) dla ${fmtZlAuto(gross)} brutto`,
-            arguments: { amount: gross, mode: 'brutto', year, ppk: true, under26, kupPodwyzszone },
+            tool: 'calculate_net_pay' as const,
+            description: `Calculate ${fmtZlAuto(gross)} gross with PPK (2% employee, 1.5% employer)`,
+            arguments: { amount: gross, mode: 'gross', year, ppk: true, under26, higherDeductibleExpenses },
           },
         ]
       : []),
   ];
 
-  const potential2027Gain = year === 2027 && PIT_PENDING ? pitGain(gross, { kupFar: kupPodwyzszone, ppk, under26 }) : 0;
+  const potential2027Gain = year === 2027 && PIT_PENDING ? pitGain(gross, { kupFar: higherDeductibleExpenses, ppk, under26 }) : 0;
 
   return createEnvelope({
     ratesYear: year,
     data: {
-      type: 'wyliczenie',
+      type: 'calculation',
       year,
       mode,
       inputAmount,
       assumptions: {
-        kupMonthly: kupVal,
-        kupPodwyzszone,
+        deductibleExpensesMonthly,
+        higherDeductibleExpenses,
         pit2MonthlyReduction: rates.pitReduce,
         ppk,
         under26,
@@ -259,8 +306,8 @@ export function calculateNetPay(rawArgs: Record<string, unknown>): McpToolEnvelo
       })),
       deductionsAvgMonthly: {
         socialTotal: result.social,
-        emerytalnaIRentowaFirstMonth: firstMonthEmerRent,
-        chorobowaFirstMonth: firstMonthChorobowa,
+        pensionAndDisabilityFirstMonth: firstMonthPensionAndDisability,
+        sicknessInsuranceFirstMonth: firstMonthSicknessInsurance,
         health: result.health,
         pit: result.pit,
         ppkEmployee: result.ppk,
@@ -282,9 +329,9 @@ export function calculateNetPay(rawArgs: Record<string, unknown>): McpToolEnvelo
         ? {
             inForce: PIT2027.inForce,
             vetoed: PIT2027.vetoed,
-            status: PIT2027.status,
+            status: pit2027Status,
             checked: PIT2027.checked,
-            print: PIT2027.print,
+            print: pit2027Bill,
             printUrl: PIT2027.printUrl,
             potentialMonthlyGainIfEnacted: potential2027Gain,
             hypotheticalNetIfEnacted: PIT_PENDING ? uop(gross, { ...uopOpts, t: T2027_NEW }).net : null,
@@ -305,36 +352,36 @@ export function calculateNetPay(rawArgs: Record<string, unknown>): McpToolEnvelo
 }
 
 export function compareContracts(rawArgs: Record<string, unknown>): McpToolEnvelope<Record<string, unknown>> {
-  assertAllowedKeys(rawArgs, COMPARE_ALLOWED_KEYS, 'porownaj_umowy');
+  assertAllowedKeys(rawArgs, COMPARE_ALLOWED_KEYS, 'compare_contracts');
 
-  if (rawArgs.gross === undefined && rawArgs.uopNet === undefined) {
+  if (rawArgs.gross === undefined && rawArgs.employmentNet === undefined) {
     throw new ToolInputError(
-      'Wpisz miesięczną pensję brutto na etacie w polu gross albo kwotę na rękę ze stycznia w polu uopNet.',
+      'Enter the gross monthly employment salary in gross or the January take-home pay in employmentNet.',
     );
   }
 
   const ppk = parseOptionalBool(rawArgs.ppk, false, 'ppk');
   const under26 = parseOptionalBool(rawArgs.under26, false, 'under26');
-  const kupPodwyzszone = parseOptionalBool(rawArgs.kupPodwyzszone, false, 'kupPodwyzszone');
-  const uopOpts: UopOpts = { kupFar: kupPodwyzszone, ppk, under26, t: T };
+  const higherDeductibleExpenses = parseOptionalBool(rawArgs.higherDeductibleExpenses, false, 'higherDeductibleExpenses');
+  const uopOpts: UopOpts = { kupFar: higherDeductibleExpenses, ppk, under26, t: T };
 
   const gross = rawArgs.gross !== undefined
     ? parsePlnAmount(rawArgs.gross, 'gross', 1, 1_000_000)
-    : grossFromNet(parsePlnAmount(rawArgs.uopNet, 'uopNet', 1, 700_000), uopOpts);
+    : grossFromNet(parsePlnAmount(rawArgs.employmentNet, 'employmentNet', 1, 700_000), uopOpts);
 
-  const b2bForm = (rawArgs.b2bForm === undefined ? B2B_DEFAULTS.form : rawArgs.b2bForm) as Form;
-  if (b2bForm !== 'ryczalt' && b2bForm !== 'liniowy' && b2bForm !== 'skala') {
-    throw new ToolInputError('Wpisz w polu b2bForm wartość "ryczalt", "liniowy" albo "skala".');
-  }
+  const [b2bForm, privateForm] = parseB2bChoice(
+    rawArgs.b2bForm, B2B_FORMS, B2B_DEFAULTS.form,
+    'Enter "flat_rate", "flat_tax", or "progressive" in b2bForm.',
+  );
 
-  const b2bRyczaltRate = rawArgs.b2bRyczaltRate === undefined
+  const b2bFlatRate = rawArgs.b2bFlatRate === undefined
     ? B2B_DEFAULTS.ryczaltRate
-    : parseRyczaltRate(rawArgs.b2bRyczaltRate);
+    : parseFlatRate(rawArgs.b2bFlatRate);
 
-  const b2bZus = (rawArgs.b2bZus === undefined ? B2B_DEFAULTS.zus : rawArgs.b2bZus) as Zus;
-  if (b2bZus !== 'full' && b2bZus !== 'pref' && b2bZus !== 'start') {
-    throw new ToolInputError('Wpisz w polu b2bZus wartość "full" (pełny ZUS), "pref" (preferencyjny) albo "start" (ulga na start).');
-  }
+  const [b2bSocialInsurance, privateZus] = parseB2bChoice(
+    rawArgs.b2bSocialInsurance, B2B_SOCIAL_INSURANCE, B2B_DEFAULTS.zus,
+    'Enter "full", "reduced", or "start_relief" in b2bSocialInsurance.',
+  );
 
   const b2bSick = parseOptionalBool(rawArgs.b2bSick, B2B_DEFAULTS.sick, 'b2bSick');
   const b2bCosts = rawArgs.b2bCosts === undefined ? B2B_DEFAULTS.costs : parsePlnAmount(rawArgs.b2bCosts, 'b2bCosts', 0, 500_000);
@@ -347,33 +394,33 @@ export function compareContracts(rawArgs: Record<string, unknown>): McpToolEnvel
       rawArgs.b2bUnpaidDays < 0 ||
       rawArgs.b2bUnpaidDays > T.weekdays
     ) {
-      throw new ToolInputError(`Wpisz w polu b2bUnpaidDays liczbę całkowitą od 0 do ${T.weekdays} dni w roku.`);
+      throw new ToolInputError(`Enter a whole number from 0 to ${T.weekdays} for unpaid days per year in b2bUnpaidDays.`);
     }
     b2bUnpaidDays = rawArgs.b2bUnpaidDays;
   }
 
   const b2bOpts: B2bOpts = {
-    form: b2bForm,
-    ryczaltRate: b2bRyczaltRate,
-    zus: b2bZus,
+    form: privateForm,
+    ryczaltRate: b2bFlatRate,
+    zus: privateZus,
     sick: b2bSick,
     costs: b2bCosts,
     unpaidDays: b2bUnpaidDays,
   };
 
   const b2bOfferedRate = rawArgs.b2bRate !== undefined ? parsePlnAmount(rawArgs.b2bRate, 'b2bRate', 1, 1_000_000) : null;
-  const zlecenieGross = rawArgs.zlecenieGross !== undefined
-    ? parsePlnAmount(rawArgs.zlecenieGross, 'zlecenieGross', 1, 1_000_000)
+  const mandateGross = rawArgs.mandateGross !== undefined
+    ? parsePlnAmount(rawArgs.mandateGross, 'mandateGross', 1, 1_000_000)
     : gross;
 
-  const zlecenieSick = parseOptionalBool(rawArgs.zlecenieSick, false, 'zlecenieSick');
-  const zleceniePit2 = parseOptionalBool(rawArgs.zleceniePit2, true, 'zleceniePit2');
-  const zlecenieStudent = parseOptionalBool(rawArgs.zlecenieStudent, false, 'zlecenieStudent');
-  const zlecenieUnder26 = parseOptionalBool(rawArgs.zlecenieUnder26, under26, 'zlecenieUnder26');
+  const mandateSick = parseOptionalBool(rawArgs.mandateSick, false, 'mandateSick');
+  const mandatePit2 = parseOptionalBool(rawArgs.mandatePit2, true, 'mandatePit2');
+  const mandateStudent = parseOptionalBool(rawArgs.mandateStudent, false, 'mandateStudent');
+  const mandateUnder26 = parseOptionalBool(rawArgs.mandateUnder26, under26, 'mandateUnder26');
 
   // Compare all contracts using the shared 2026 rates.
   const uopRes = uop(gross, uopOpts);
-  const uop2027Res = uop2027(gross, { kupFar: kupPodwyzszone, ppk, under26 });
+  const uop2027Res = uop2027(gross, { kupFar: higherDeductibleExpenses, ppk, under26 });
 
   const beCandidate = breakEven(uopRes.net, b2bOpts);
   const beCheck = b2b(beCandidate, b2bOpts);
@@ -382,120 +429,120 @@ export function compareContracts(rawArgs: Record<string, unknown>): McpToolEnvel
   const breakEvenNote = beReachable
     ? null
     : b2bUnpaidDays >= T.weekdays
-      ? 'Przy 261 dniach bez faktury przychód na B2B wynosi 0 zł, więc nie da się wyliczyć stawki równoważnej.'
-      : `Przy kosztach firmy ${fmtZlAuto(b2bCosts)} miesięcznie i ${b2bUnpaidDays} dniach bez faktury stawka równoważna przekracza górny zakres wyszukiwania kalkulatora (${fmtZl0(beCandidate)}). Zmniejsz koszty lub dni bez faktury albo podaj konkretną stawkę w polu b2bRate.`;
+      ? `With ${T.weekdays} non-billable days, B2B revenue is ${fmtZl0(0)}, so no break-even invoice rate can be calculated.`
+      : `With monthly business costs of ${fmtZlAuto(b2bCosts)} and ${b2bUnpaidDays} non-billable days, the break-even rate exceeds the calculator's search limit (${fmtZl0(beCandidate)}). Reduce costs or non-billable days, or enter a specific rate in b2bRate.`;
 
   const b2bSameNominal = b2b(gross, b2bOpts);
   const b2bAtEmployerBudget = b2b(uopRes.erCost, b2bOpts);
   const b2bOffered = b2bOfferedRate !== null ? b2b(b2bOfferedRate, b2bOpts) : null;
-  const zusDetails = zusSocial(b2bZus, b2bSick);
+  const zusDetails = zusSocial(privateZus, b2bSick);
 
-  const zlSelected = zlecenie(zlecenieGross, {
-    sick: zlecenieSick,
-    pit2: zleceniePit2,
-    student: zlecenieStudent,
-    under26: zlecenieUnder26,
+  const mandateSelected = zlecenie(mandateGross, {
+    sick: mandateSick,
+    pit2: mandatePit2,
+    student: mandateStudent,
+    under26: mandateUnder26,
   });
 
-  const zlVariants = {
-    standardWithPit2: zlecenie(zlecenieGross, { sick: false, pit2: true }),
-    standardWithoutPit2: zlecenie(zlecenieGross, { sick: false, pit2: false }),
-    withSickAndPit2: zlecenie(zlecenieGross, { sick: true, pit2: true }),
-    under26NoSchool: zlecenie(zlecenieGross, { under26: true, sick: false, pit2: false }),
-    studentUnder26: zlecenie(zlecenieGross, { student: true }),
+  const mandateVariants = {
+    standardWithPit2: zlecenie(mandateGross, { sick: false, pit2: true }),
+    standardWithoutPit2: zlecenie(mandateGross, { sick: false, pit2: false }),
+    withSickAndPit2: zlecenie(mandateGross, { sick: true, pit2: true }),
+    under26NoSchool: zlecenie(mandateGross, { under26: true, sick: false, pit2: false }),
+    studentUnder26: zlecenie(mandateGross, { student: true }),
   };
 
   const formLabel =
-    b2bForm === 'ryczalt'
-      ? `ryczałt ${fmtNum(Math.round(b2bRyczaltRate * 1000) / 10)}%`
-      : b2bForm === 'liniowy'
-        ? 'podatek liniowy 19%'
-        : 'skala podatkowa 12% i 32%';
+    privateForm === 'ryczalt'
+      ? `${fmtNum(Math.round(b2bFlatRate * 1000) / 10)}% flat-rate tax on revenue`
+      : privateForm === 'liniowy'
+        ? '19% flat tax'
+        : '12% and 32% progressive tax rates';
   const zusLabel =
-    b2bZus === 'full' ? 'pełny ZUS' : b2bZus === 'pref' ? 'preferencyjny ZUS' : 'ulga na start';
+    privateZus === 'full' ? 'full ZUS contributions' : privateZus === 'pref' ? 'reduced ZUS contributions' : 'ZUS start-up relief';
 
   const method =
-    `Porównanie średniego miesiąca w skali 12 miesięcy na stawkach 2026 roku: ` +
-    `umowa o pracę (${fmtZlAuto(gross)} brutto, koszty ${fmtZl0(kupPodwyzszone ? T.kupFar : T.kup)}, PIT-2 ${fmtZl0(T.pitReduce)}, ${ppk ? 'z PPK' : 'bez PPK'}${under26 ? ', ulga do 26 lat' : ''}), ` +
-    `B2B (${formLabel}, ${zusLabel} ${b2bSick ? 'z chorobowym' : 'bez chorobowego'}, koszty firmy ${fmtZlAuto(b2bCosts)} miesięcznie, ${b2bUnpaidDays} dni bez faktury z ${T.weekdays} dni roboczych w roku) ` +
-    `oraz umowa zlecenie (${fmtZlAuto(zlecenieGross)} brutto, jedyna praca, koszty 20%).`;
+    `Comparison of monthly averages over 12 months using 2026 rates: ` +
+    `employment contract (${fmtZlAuto(gross)} gross, ${fmtZl0(higherDeductibleExpenses ? T.kupFar : T.kup)} in deductible expenses, ${fmtZl0(T.pitReduce)} PIT-2 reduction, ${ppk ? 'with PPK' : 'without PPK'}${under26 ? ', with under-26 tax relief' : ''}), ` +
+    `B2B (${formLabel}, ${zusLabel} ${b2bSick ? 'with sickness insurance' : 'without sickness insurance'}, monthly business costs of ${fmtZlAuto(b2bCosts)}, ${b2bUnpaidDays} non-billable days out of ${T.weekdays} weekdays per year), ` +
+    `and mandate contract (${fmtZlAuto(mandateGross)} gross, only job, 20% deductible expenses).`;
 
   const beSentence = beInvoiceNet !== null
-    ? `Żeby na B2B (${formLabel}, ${zusLabel}, koszty ${fmtZlAuto(b2bCosts)}, ${b2bUnpaidDays} dni bez faktury) zostało średnio tyle samo na rękę, faktura za pełny miesiąc musi wynosić ok. ${fmtZl0(beInvoiceNet)} netto (bez VAT).`
+    ? `To match that average take-home pay under B2B (${formLabel}, ${zusLabel}, ${fmtZlAuto(b2bCosts)} in monthly costs, ${b2bUnpaidDays} non-billable days), a full month's invoice needs to be about ${fmtZl0(beInvoiceNet)} before VAT.`
     : breakEvenNote!;
 
   const offeredDiff = b2bOffered ? r2(b2bOffered.net - uopRes.net) : 0;
   const offeredSentence = b2bOffered
-    ? ` Przy ofercie B2B ${fmtZlAuto(b2bOfferedRate!)} netto na fakturze średnio na rękę zostaje ${fmtZl2(b2bOffered.net)} miesięcznie (${offeredDiff >= 0 ? `+${fmtZl2(offeredDiff)}` : fmtZl2(offeredDiff)} względem etatu).`
+    ? ` A B2B offer of ${fmtZlAuto(b2bOfferedRate!)} per invoice before VAT gives an average monthly take-home of ${fmtZl2(b2bOffered.net)} (${offeredDiff >= 0 ? `+${fmtZl2(offeredDiff)}` : fmtZl2(offeredDiff)} compared with employment).`
     : '';
 
   const explanation =
-    `Przy ${fmtZlAuto(gross)} brutto na umowie o pracę średnio na rękę zostaje ${fmtZl2(uopRes.net)} miesięcznie, a firma płaci łącznie ${fmtZl2(uopRes.erCost)}. ` +
+    `At ${fmtZlAuto(gross)} gross under an employment contract, average monthly take-home pay is ${fmtZl2(uopRes.net)} and total employer cost is ${fmtZl2(uopRes.erCost)}. ` +
     beSentence +
     offeredSentence +
-    ` Na umowie zleceniu z kwoty ${fmtZlAuto(zlecenieGross)} brutto zostaje ${fmtZl2(zlSelected.net)} na rękę.`;
+    ` Under a mandate contract, ${fmtZlAuto(mandateGross)} gross gives ${fmtZl2(mandateSelected.net)} take-home pay.`;
 
   const sharedCompareArgs: Record<string, unknown> = {
     gross,
     ...(b2bOfferedRate !== null ? { b2bRate: b2bOfferedRate } : {}),
-    ...(rawArgs.zlecenieGross !== undefined ? { zlecenieGross } : {}),
+    ...(rawArgs.mandateGross !== undefined ? { mandateGross } : {}),
     ppk,
     under26,
-    kupPodwyzszone,
-    b2bZus,
+    higherDeductibleExpenses,
+    b2bSocialInsurance,
     b2bSick,
     b2bCosts,
     b2bUnpaidDays,
-    zlecenieSick,
-    zleceniePit2,
-    zlecenieStudent,
-    zlecenieUnder26,
+    mandateSick,
+    mandatePit2,
+    mandateStudent,
+    mandateUnder26,
   };
 
   const nextSteps = [
-    ...(b2bForm === 'ryczalt'
+    ...(privateForm === 'ryczalt'
       ? [
           {
-            tool: 'porownaj_umowy' as const,
-            description: 'Sprawdź to samo porównanie na podatku liniowym 19% zamiast ryczałtu',
+            tool: 'compare_contracts' as const,
+            description: 'Run the same comparison with the 19% flat tax instead of the flat-rate tax on revenue',
             arguments: {
               ...sharedCompareArgs,
-              b2bForm: 'liniowy',
+              b2bForm: 'flat_tax',
             },
           },
         ]
       : [
           {
-            tool: 'porownaj_umowy' as const,
-            description: 'Sprawdź to samo porównanie na ryczałcie 12%',
+            tool: 'compare_contracts' as const,
+            description: 'Run the same comparison with the 12% flat-rate tax on revenue',
             arguments: {
               ...sharedCompareArgs,
-              b2bForm: 'ryczalt',
-              b2bRyczaltRate: 0.12,
+              b2bForm: 'flat_rate',
+              b2bFlatRate: 0.12,
             },
           },
         ]),
     {
-      tool: 'policz_netto' as const,
-      description: `Zobacz wypłatę na etacie w każdym miesiącu roku dla ${fmtZlAuto(gross)} brutto`,
-      arguments: { amount: gross, mode: 'brutto', year: 2026, ppk, under26, kupPodwyzszone },
+      tool: 'calculate_net_pay' as const,
+      description: `See your take-home pay for each month of the year on ${fmtZlAuto(gross)} gross under an employment contract`,
+      arguments: { amount: gross, mode: 'gross', year: 2026, ppk, under26, higherDeductibleExpenses },
     },
     {
-      tool: 'szukaj_zawodu' as const,
-      description: 'Wyszukaj swój zawód, żeby zestawić ofertę z danymi GUS',
+      tool: 'find_occupation' as const,
+      description: 'Find your occupation to compare the offer with GUS data',
     },
   ];
 
   return createEnvelope({
     ratesYear: 2026,
     data: {
-      type: 'wyliczenie',
+      type: 'calculation',
       ratesYear: 2026,
       disclaimer: CALC_DISCLAIMER,
       assumptions: {
         uop: {
           gross,
-          kupMonthly: kupPodwyzszone ? T.kupFar : T.kup,
+          deductibleExpensesMonthly: higherDeductibleExpenses ? T.kupFar : T.kup,
           pit2MonthlyReduction: T.pitReduce,
           ppk,
           under26,
@@ -504,8 +551,8 @@ export function compareContracts(rawArgs: Record<string, unknown>): McpToolEnvel
         },
         b2b: {
           form: b2bForm,
-          ryczaltRate: b2bForm === 'ryczalt' ? b2bRyczaltRate : null,
-          zus: b2bZus,
+          flatRate: privateForm === 'ryczalt' ? b2bFlatRate : null,
+          zus: b2bSocialInsurance,
           zusMonthlyTotal: zusDetails.total,
           zusBase: zusDetails.base,
           sickInsurance: b2bSick,
@@ -513,13 +560,13 @@ export function compareContracts(rawArgs: Record<string, unknown>): McpToolEnvel
           unpaidDaysPerYear: b2bUnpaidDays,
           weekdaysInYear: T.weekdays,
         },
-        zlecenie: {
-          gross: zlecenieGross,
-          sickInsurance: zlecenieSick,
-          pit2: zleceniePit2,
-          studentUnder26: zlecenieStudent,
-          under26: zlecenieUnder26,
-          note: 'Jedna umowa zlecenie jako jedyny tytuł do ubezpieczeń ZUS (koszty uzyskania 20%).',
+        mandate: {
+          gross: mandateGross,
+          sickInsurance: mandateSick,
+          pit2: mandatePit2,
+          studentUnder26: mandateStudent,
+          under26: mandateUnder26,
+          note: 'One mandate contract as the sole basis for ZUS coverage (20% deductible expenses).',
         },
       },
       uop: {
@@ -583,27 +630,27 @@ export function compareContracts(rawArgs: Record<string, unknown>): McpToolEnvel
             }
           : null,
       },
-      zlecenie: {
-        selected: zlSelected,
-        diffVsUopNetMonthly: r2(zlSelected.net - uopRes.net),
-        variants: zlVariants,
+      mandate: {
+        selected: mandateSelected,
+        diffVsUopNetMonthly: r2(mandateSelected.net - uopRes.net),
+        variants: mandateVariants,
       },
       nonMonetaryDifferences: {
-        paidLeave: 'Umowa o pracę daje 20 albo 26 dni płatnego urlopu wypoczynkowego rocznie. Na B2B i umowie zleceniu płatne wolne masz tylko wtedy, gdy wynika z umowy.',
-        sickLeave80: `Miesięczna podstawa zasiłku chorobowego (80%) wynosi ok. ${fmtZl2(uopRes.sickPay)} na etacie wobec ${fmtZl2(b2bSameNominal.sickPay)} na B2B (${zusLabel}${b2bSick ? '' : ', bez dobrowolnego chorobowego'}).`,
-        pensionContributionMonthly: `Na konto emerytalne w ZUS trafia średnio ${fmtZl2(uopRes.pension)} miesięcznie na etacie (część pracownika i firmy) wobec ${fmtZl2(b2bSameNominal.pension)} miesięcznie na B2B (${zusLabel}).`,
-        employmentProtection: 'Umowa o pracę podlega Kodeksowi pracy (okres wypowiedzenia, nadgodziny, ochrona stosunku pracy). Kontrakt B2B to umowa między firmami w Kodeksie cywilnym.',
+        paidLeave: 'An employment contract provides 20 or 26 days of paid annual leave. Under B2B and mandate contracts, paid leave is available only if the contract provides for it.',
+        sickLeave80: `Estimated monthly sick pay at the 80% rate is about ${fmtZl2(uopRes.sickPay)} under an employment contract and ${fmtZl2(b2bSameNominal.sickPay)} under B2B (${zusLabel}${b2bSick ? '' : ', without voluntary sickness insurance'}).`,
+        pensionContributionMonthly: `The ZUS pension account receives an average of ${fmtZl2(uopRes.pension)} per month under an employment contract (employee and employer shares), compared with ${fmtZl2(b2bSameNominal.pension)} per month under B2B (${zusLabel}).`,
+        employmentProtection: 'Employment contracts are governed by the Labour Code, including rules on notice periods, overtime and employment protection. B2B contracts are agreements between businesses governed by the Civil Code.',
       },
       relatedUrls: {
         b2bCalculator: withUtm('/kalkulator-b2b-uop/'),
-        zlecenieCalculator: withUtm('/umowa-zlecenie-ile-na-reke/'),
+        mandateCalculator: withUtm('/umowa-zlecenie-ile-na-reke/'),
         guideB2bVsUop: withUtm('/b2b-czy-umowa-o-prace/'),
       },
     },
     explanation,
     nextSteps,
     primarySource: S.pitAct.name,
-    sources: comparisonSources(under26 || zlecenieUnder26 || zlecenieStudent),
+    sources: comparisonSources(under26 || mandateUnder26 || mandateStudent),
     pathOrUrl: '/kalkulator-b2b-uop/',
     disclaimer: CALC_DISCLAIMER,
     method,

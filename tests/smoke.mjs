@@ -56,7 +56,7 @@ async function tool(name, args, year, isError = false) {
 
 const init = await rpc('initialize', {
   protocolVersion: protocol, capabilities: {},
-  clientInfo: { name: 'public-smoke-test', version: '0.1.0' },
+  clientInfo: { name: 'public-smoke-test', version: '0.2.0' },
 });
 assert.equal(init.protocolVersion, protocol);
 assert.equal(init.serverInfo.name, 'widelkiplacowe-mcp');
@@ -72,19 +72,19 @@ assert.equal(await notification.text(), '');
 const listed = await rpc('tools/list');
 checkProvenance(listed._meta['widelkiplacowe.pl/provenance'], null);
 const names = listed.tools.map(({ name }) => name).sort();
-assert.deepEqual(names, ['policz_netto', 'porownaj_umowy', 'sprawdz_zarobki_zawodu', 'szukaj_zawodu']);
+assert.deepEqual(names, ['calculate_net_pay', 'compare_contracts', 'find_occupation', 'get_occupation_salary']);
 assert.ok(listed.tools.every(({ annotations }) => annotations.readOnlyHint && !annotations.destructiveHint));
 
 // Only synthetic amounts and a generic occupation are sent.
-const search = await tool('szukaj_zawodu', { query: 'programista', limit: 1 }, null);
+const search = await tool('find_occupation', { query: 'programista', limit: 1 }, null);
 const { code } = search.matches[0];
 assert.equal(code, '251');
 const currentRates = Date.now() >= Date.parse('2027-01-01T00:00:00+01:00') ? 2027 : 2026;
-const pay = await tool('sprawdz_zarobki_zawodu', { code }, currentRates);
+const pay = await tool('get_occupation_salary', { code }, currentRates);
 assert.equal(pay.rawDeciles2024.period, '2024-10');
-const net = await tool('policz_netto', { amount: 10_000, year: 2027 }, 2027);
+const net = await tool('calculate_net_pay', { amount: 10_000, year: 2027 }, 2027);
 assert.ok(net.net > 0 && net.net < net.gross);
-const contracts = await tool('porownaj_umowy', { gross: 10_000 }, 2026);
+const contracts = await tool('compare_contracts', { gross: 10_000 }, 2026);
 assert.ok(contracts.uop.netAvgMonthly > 0);
-await tool('policz_netto', { amount: -1, year: 2027 }, 2027, true);
+await tool('calculate_net_pay', { amount: -1, year: 2027 }, 2027, true);
 console.log(`Smoke passed: initialize, tools/list, ${names.join(', ')}, and error provenance.`);

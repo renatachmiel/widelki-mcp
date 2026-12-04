@@ -4,6 +4,16 @@ This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+## 0.2.0
+
+### Breaking
+
+- The MCP tool contract now uses English. `szukaj_zawodu` → `find_occupation`, `sprawdz_zarobki_zawodu` → `get_occupation_salary`, `policz_netto` → `calculate_net_pay`, and `porownaj_umowy` → `compare_contracts`. The old tool names, renamed parameters and replaced enum values are not accepted as aliases.
+- `get_occupation_salary`: `level` now uses `typical` instead of `typowy`. `calculate_net_pay`: `mode` now uses `gross` or `net` instead of `brutto` or `netto`. Both `calculate_net_pay` and `compare_contracts` now use `higherDeductibleExpenses` instead of `kupPodwyzszone`.
+- `compare_contracts`: `employmentNet` replaces `uopNet`; `b2bFlatRate` replaces `b2bRyczaltRate`; `b2bForm` now accepts `flat_rate`, `flat_tax` or `progressive` instead of `ryczalt`, `liniowy` or `skala`. `b2bSocialInsurance` replaces `b2bZus` and takes `full`, `reduced` or `start_relief` (formerly `full`, `pref` or `start`).
+- `compare_contracts`: `mandateGross`, `mandateSick`, `mandatePit2`, `mandateStudent` and `mandateUnder26` replace `zlecenieGross`, `zlecenieSick`, `zleceniePit2`, `zlecenieStudent` and `zlecenieUnder26`, respectively.
+- Server metadata, instructions, tool descriptions, validation errors and tool results use English, including renamed response fields and enum values. Recheck any code that reads the results. Occupation queries still accept Polish and English names, and original occupation and source names are preserved.
+
 ## [0.1.0] - 2026-12-04
 
 ### Added
