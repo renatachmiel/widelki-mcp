@@ -1,9 +1,14 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "pl.widelkiplacowe/kalkulatory-plac",
-  "title": "Widełki Płacowe",
-  "description": "Look up Polish occupational pay, calculate take-home pay, and compare employment contracts.",
-  "version": "0.1.0",
+  "title": "Widełki Płacowe – Polish salary and take-home pay",
+  "description": "Salary data and take-home pay for Poland (Polska).",
+  "_meta": {
+    "io.modelcontextprotocol.registry/publisher-provided": {
+      "keywords": ["salary", "payroll", "Poland", "take-home pay", "wynagrodzenia", "zarobki", "Polska", "kalkulator wynagrodzeń"]
+    }
+  },
+  "version": "0.2.0",
   "websiteUrl": "https://widelkiplacowe.pl",
   "remotes": [
     {

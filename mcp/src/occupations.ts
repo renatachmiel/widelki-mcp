@@ -2,7 +2,7 @@
 
 import gus from '../../public/data/gus-2024.json';
 import oferty from '../../public/data/oferty.json';
-import { group, employerCost, SOURCE, INDEX, UPDATED, periodGen, fromPeriod } from '../../src/lib/pay.ts';
+import { group, employerCost, SOURCE, INDEX, UPDATED } from '../../src/lib/pay.ts';
 import { T, uop } from '../../src/lib/b2b.ts';
 import { T2027 } from '../../src/lib/pay2027.ts';
 import { ROLES, type Role } from '../../src/data/roles.ts';
@@ -13,9 +13,6 @@ import { netPaySources } from './calculators.ts';
 import {
   assertAllowedKeys,
   createEnvelope,
-  fmtInt,
-  fmtNum,
-  fmtZl0,
   getCurrentRatesYear,
   SALARY_DISCLAIMER,
   ToolInputError,
@@ -24,8 +21,17 @@ import {
   type McpToolEnvelope,
   type SourceItem,
 } from './envelope.ts';
+import {
+  fmtInt,
+  fmtNum,
+  fmtPln,
+  englishPeriod,
+  cbopNote,
+  describeRole,
+  describeStatutory,
+} from './occupation-copy.ts';
 
-export type LevelKey = 'typowy' | 'junior' | 'mid' | 'senior' | 'lead';
+export type LevelKey = 'typical' | 'junior' | 'mid' | 'senior' | 'lead';
 
 interface GusGroupRaw {
   c: string;
@@ -41,8 +47,6 @@ interface OfertyGroup {
   ranged: number;
   r?: Record<string, { n: number; p25: number; med: number; p75: number; ranged: number }>;
 }
-
-const stripHtml = (s: string): string => s.replace(/<[^>]+>/g, '');
 
 const gusGroups = gus.groups as GusGroupRaw[];
 const byCode = new Map<string, GusGroupRaw>(gusGroups.map((g) => [g.c, g]));
@@ -142,14 +146,15 @@ interface PhraseCandidate {
   code: string | null;
   roleSlug: string | null;
   priority: number; // Tie breaker: role page, then public office, then general alias.
+  addedEnglish?: true;
 }
 
 const PHRASE_CANDIDATES: PhraseCandidate[] = [];
 
 // Uniformed services.
 const UNIFORMED_PHRASES: Record<string, string[]> = {
-  policjant: ['policjant', 'policjantka', 'policja', 'funkcjonariusz policji'],
-  strazak: ['strazak', 'straz pozarna', 'panstwowa straz pozarna', 'psp'],
+  policjant: ['policjant', 'policjantka', 'policja', 'funkcjonariusz policji', 'police officer', 'policeman', 'policewoman'],
+  strazak: ['strazak', 'straz pozarna', 'panstwowa straz pozarna', 'psp', 'firefighter', 'fire fighter'],
 };
 for (const u of UNIFORMED) {
   for (const p of [u.slug, norm(u.name), ...(UNIFORMED_PHRASES[u.slug] ?? [])]) {
@@ -159,17 +164,17 @@ for (const u of UNIFORMED) {
 
 // Public and judicial offices.
 const OFFICIAL_PHRASES: Record<string, string[]> = {
-  prezydent: ['prezydent polski', 'prezydent rp', 'prezydent'],
-  premier: ['premier', 'prezes rady ministrow'],
-  minister: ['minister', 'wiceminister', 'podsekretarz stanu'],
-  posel: ['posel', 'poslanka', 'posel na sejm'],
+  prezydent: ['prezydent polski', 'prezydent rp', 'prezydent', 'president of poland', 'polish president', 'president'],
+  premier: ['premier', 'prezes rady ministrow', 'prime minister'],
+  minister: ['minister', 'wiceminister', 'podsekretarz stanu', 'deputy minister', 'undersecretary of state'],
+  posel: ['posel', 'poslanka', 'posel na sejm', 'member of parliament', 'member of the sejm', 'mp'],
   senator: ['senator'],
-  wojewoda: ['wojewoda', 'wicewojewoda'],
-  wojt: ['wojt', 'wojt gminy'],
-  burmistrz: ['burmistrz', 'prezydent miasta'],
-  sedzia: ['sedzia', 'sedzia sadu'],
-  prokurator: ['prokurator'],
-  'kurator-sadowy': ['kurator sadowy', 'kurator zawodowy'],
+  wojewoda: ['wojewoda', 'wicewojewoda', 'voivode', 'provincial governor'],
+  wojt: ['wojt', 'wojt gminy', 'rural mayor', 'head of a rural municipality'],
+  burmistrz: ['burmistrz', 'prezydent miasta', 'mayor', 'city mayor'],
+  sedzia: ['sedzia', 'sedzia sadu', 'judge'],
+  prokurator: ['prokurator', 'prosecutor'],
+  'kurator-sadowy': ['kurator sadowy', 'kurator zawodowy', 'probation officer', 'court probation officer'],
 };
 for (const o of OFFICIALS_LIVE) {
   for (const p of [o.slug, norm(o.name), ...(OFFICIAL_PHRASES[o.slug] ?? [])]) {
@@ -194,21 +199,82 @@ for (const entry of ALIAS_LIST) {
   PHRASE_CANDIDATES.push({ phrase: entry.a, kind: 'gus', code: entry.code, roleSlug, priority: 1 });
 }
 
+// Supplement the website's existing English aliases with unambiguous role-page titles.
+const ENGLISH_ROLES: Record<string, string[]> = {
+  nauczyciel: ['school teacher'],
+  pielegniarka: ['registered nurse'],
+  lekarz: ['physician', 'medical doctor'],
+  'ratownik-medyczny': ['paramedic'],
+  elektryk: ['electrician'],
+  programista: ['programmer'],
+  stewardessa: ['flight attendant', 'cabin crew'],
+  fizjoterapeuta: ['physiotherapist', 'physical therapist'],
+  psycholog: ['psychologist'],
+  weterynarz: ['veterinarian', 'veterinary surgeon'],
+  'opiekun-medyczny': ['healthcare assistant'],
+  dentysta: ['dentist'],
+  farmaceuta: ['pharmacist'],
+  maszynista: ['train driver'],
+  architekt: ['architect'],
+  'inzynier-budownictwa': ['civil engineer'],
+  'mechanik-samochodowy': ['car mechanic', 'auto mechanic'],
+  polozna: ['midwife'],
+  'operator-koparki': ['excavator operator'],
+  gornik: ['miner'],
+  'diagnosta-laboratoryjny': ['medical laboratory scientist'],
+  dietetyk: ['dietitian', 'dietician'],
+  elektroradiolog: ['radiographer', 'radiologic technologist'],
+  logopeda: ['speech therapist', 'speech language pathologist'],
+  'kierowca-autobusu': ['bus driver'],
+  'opiekunka-w-zlobku': ['nursery worker', 'childcare worker'],
+  'opiekun-osob-starszych': ['elderly care worker'],
+  terapeuta: ['occupational therapist'],
+  hydraulik: ['plumber'],
+  automatyk: ['automation technician'],
+  mechatronik: ['mechatronics technician'],
+  'monter-instalacji': ['pipe fitter', 'pipefitter'],
+  'pilot-samolotu': ['airline pilot', 'commercial pilot'],
+  marynarz: ['sailor', 'seafarer'],
+  'asystentka-stomatologiczna': ['dental assistant'],
+  'dyrektor-szkoly': ['school principal', 'head teacher'],
+  informatyk: ['it technician'],
+  kurier: ['courier', 'delivery driver'],
+  'instruktor-jazdy': ['driving instructor'],
+  'agent-nieruchomosci': ['real estate agent', 'estate agent'],
+  smieciarz: ['waste collector', 'garbage collector'],
+  aktor: ['actor', 'actress'],
+  kominiarz: ['chimney sweep'],
+  krupier: ['croupier', 'casino dealer'],
+  dziennikarz: ['journalist'],
+  listonosz: ['postal worker', 'mail carrier', 'postman'],
+  kucharz: ['line cook'],
+  kelner: ['waiter', 'waitress'],
+  fryzjer: ['hairdresser', 'hair stylist'],
+  stolarz: ['furniture maker', 'furniture joiner', 'woodworker'],
+};
+for (const [slug, phrases] of Object.entries(ENGLISH_ROLES)) {
+  const role = rolesBySlug.get(slug);
+  if (!role) continue;
+  for (const phrase of phrases) {
+    PHRASE_CANDIDATES.push({ phrase, kind: 'gus', code: role.code, roleSlug: slug, priority: 1, addedEnglish: true });
+  }
+}
+
 // Longest matching phrase wins, as in the website search.
 PHRASE_CANDIDATES.sort((a, b) => b.phrase.length - a.phrase.length || b.priority - a.priority);
 
 export const LEVELS: Record<LevelKey, { n: string; lo: number; mid: number; hi: number }> = {
-  typowy: { n: 'typowy', lo: 25, mid: 50, hi: 75 },
-  junior: { n: 'początkujący', lo: 10, mid: 25, hi: 40 },
-  mid: { n: 'samodzielny', lo: 30, mid: 45, hi: 60 },
-  senior: { n: 'doświadczony', lo: 50, mid: 65, hi: 80 },
-  lead: { n: 'ekspert', lo: 70, mid: 80, hi: 90 },
+  typical: { n: 'Typical', lo: 25, mid: 50, hi: 75 },
+  junior: { n: 'Junior', lo: 10, mid: 25, hi: 40 },
+  mid: { n: 'Mid-level', lo: 30, mid: 45, hi: 60 },
+  senior: { n: 'Senior', lo: 50, mid: 65, hi: 80 },
+  lead: { n: 'Lead', lo: 70, mid: 80, hi: 90 },
 };
 
 const LEVEL_RX: [LevelKey, RegExp][] = [
   ['lead', /\b(lead|leader|principal|staff|ekspert|expert|glowny|naczelny)\b/],
   ['senior', /\b(senior|sr|starszy|starsza|doswiadczony|doswiadczona)\b/],
-  ['junior', /\b(junior|jr|mlodszy|mlodsza|stazysta|stazystka|staz|intern|internship|trainee|praktykant|asystent|absolwent)\b/],
+  ['junior', /\b(junior|jr|mlodszy|mlodsza|poczatkujacy|poczatkujaca|entry[ -]level|stazysta|stazystka|staz|intern|internship|trainee|praktykant|asystent|absolwent)\b/],
   ['mid', /\b(mid|regular|samodzielny|samodzielna)\b/],
 ];
 
@@ -231,6 +297,22 @@ const CITIES: Record<string, string[]> = {
   opolskie: ['opole', 'opolu', 'opolskie'],
   lubuskie: ['zielona gora', 'gorzow', 'gorzow wielkopolski', 'lubuskie'],
 };
+
+const ENGLISH_REGIONS = [
+  ['masovia excluding warsaw', 'mazowieckie-reg'],
+  ['kuyavian-pomeranian', 'kujawsko-pomorskie'],
+  ['warmian-masurian', 'warmińsko-mazurskie'],
+  ['west pomerania', 'zachodniopomorskie'],
+  ['lower silesian', 'dolnośląskie'],
+  ['lower silesia', 'dolnośląskie'],
+  ['greater poland', 'wielkopolskie'],
+  ['lesser poland', 'małopolskie'],
+  ['subcarpathia', 'podkarpackie'],
+  ['holy cross', 'świętokrzyskie'],
+  ['pomerania', 'pomorskie'],
+  ['silesian', 'śląskie'],
+  ['silesia', 'śląskie'],
+] as const; // More specific phrases precede their overlapping aliases.
 
 const STOP = new Set([
   'praca', 'pracownik', 'specjalista', 'specjalistka', 'osoba', 'oferta',
@@ -281,21 +363,29 @@ function suggestCodes(raw: string, maxCount = 5): string[] {
 function resolveRegionSlug(input: unknown): string {
   if (input === undefined) return 'polska';
   if (typeof input !== 'string') {
-    throw new ToolInputError('Parametr region musi być tekstem, np. „polska”, „warszawa” albo „małopolskie”.');
+    throw new ToolInputError('The region parameter must be a string, such as "polska", "warszawa", or "małopolskie".');
   }
   const raw = input.trim().toLowerCase();
-  if (!raw || raw === 'polska' || raw === 'cala polska' || raw === 'cała polska') return 'polska';
-  const regions = gus.regions as Record<string, { n: string; i: number }>;
-  if (regions[raw]) return raw;
   const n = norm(raw);
+  if (!raw || ['polska', 'cala polska', 'poland', 'nationwide', 'all of poland'].includes(n)) return 'polska';
+  const regions = gus.regions as Record<string, { n: string; i: number }>;
+  if (Object.hasOwn(regions, raw)) return raw;
   for (const [slug, r] of Object.entries(regions)) {
     if (norm(slug) === n || norm(r.n) === n) return slug;
   }
+  const exactEnglishRegion = ENGLISH_REGIONS.find(([phrase]) => n === phrase);
+  if (exactEnglishRegion) return exactEnglishRegion[1];
+  // Give an exact place alias precedence over a shorter alias within it.
   for (const [slug, list] of Object.entries(CITIES)) {
-    if (list.some((c) => norm(c) === n || hasWord(n, norm(c)))) return slug;
+    if (list.includes(n)) return slug;
   }
+  for (const [slug, list] of Object.entries(CITIES)) {
+    if (list.some((c) => hasWord(n, c))) return slug;
+  }
+  const englishRegion = ENGLISH_REGIONS.find(([phrase]) => hasWord(n, phrase));
+  if (englishRegion) return englishRegion[1];
   throw new ToolInputError(
-    `Nieznany region „${input}”. Wpisz „polska”, „warszawa”, „mazowieckie-reg” albo nazwę województwa (np. „małopolskie”, „dolnośląskie”, „śląskie”, „pomorskie”, „wielkopolskie”).`,
+    `Unknown region "${input}". Use "polska" for all of Poland, "warszawa", "mazowieckie-reg", or a voivodeship name such as "małopolskie".`,
   );
 }
 
@@ -323,12 +413,12 @@ function offersForGroup(code: string, regionSlug: string) {
     : null;
   const picked = reg ?? g;
   return {
-    type: 'obserwacja' as const,
+    type: 'observation' as const,
     count: picked.n,
     p25Gross: picked.p25,
     medianGross: picked.med,
     p75Gross: picked.p75,
-    scope: reg ? (gus.regions as Record<string, { n: string }>)[regionSlug].n : 'cała Polska',
+    scope: reg ? (gus.regions as Record<string, { n: string }>)[regionSlug].n : 'All of Poland',
     fetched: oferty.source.fetched,
   };
 }
@@ -359,50 +449,60 @@ export interface SearchOccupationResult {
 
 const SEARCH_ALLOWED_KEYS = ['query', 'limit'] as const;
 const SALARY_ALLOWED_KEYS = ['slug', 'code', 'level', 'region'] as const;
+const GUS_TABLES = 'Table 13 (deciles by occupation group); Table 2 (regional wages in the private sector)';
 
 export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnvelope<SearchOccupationResult> {
-  assertAllowedKeys(rawArgs, SEARCH_ALLOWED_KEYS, 'szukaj_zawodu');
+  assertAllowedKeys(rawArgs, SEARCH_ALLOWED_KEYS, 'find_occupation');
 
   if (typeof rawArgs.query !== 'string') {
     throw new ToolInputError(
-      'Wpisz nazwę zawodu lub stanowiska jako tekst w polu query (np. „programista”, „główna księgowa”, „pielęgniarka”).',
+      'Enter an occupation or job title in query, such as "software developer", "główna księgowa", or "nurse".',
     );
   }
   const query = rawArgs.query.trim();
   if (!query || query.length > 160) {
     throw new ToolInputError(
-      'Wpisz nazwę zawodu w polu query o długości od 1 do 160 znaków, np. „programista” albo „księgowa”.',
+      'Enter a job title of 1 to 160 characters in query, such as "software developer" or "księgowa".',
     );
   }
 
   let limit = 5;
   if (rawArgs.limit !== undefined) {
     if (typeof rawArgs.limit !== 'number' || !Number.isInteger(rawArgs.limit) || rawArgs.limit < 1 || rawArgs.limit > 15) {
-      throw new ToolInputError('Wpisz w polu limit liczbę całkowitą od 1 do 15.');
+      throw new ToolInputError('The limit parameter must be an integer from 1 to 15.');
     }
     limit = rawArgs.limit;
   }
 
   const qNorm = norm(query);
 
-  let detectedLevel: LevelKey = 'typowy';
+  let detectedLevel: LevelKey = 'typical';
   for (const [k, rx] of LEVEL_RX) {
     if (rx.test(qNorm)) {
       detectedLevel = k;
       break;
     }
   }
-  let detectedRegion = 'polska';
-  outer: for (const [slug, list] of Object.entries(CITIES)) {
-    for (const c of list) {
-      if (hasWord(qNorm, c)) {
-        detectedRegion = slug;
-        break outer;
+  // The regional Mazowieckie slug contains the Warsaw alias "mazowieckie".
+  let detectedRegion = hasWord(qNorm, 'mazowieckie-reg') ? 'mazowieckie-reg' : 'polska';
+  if (detectedRegion === 'polska' && hasWord(qNorm, 'masovia excluding warsaw')) {
+    detectedRegion = 'mazowieckie-reg';
+  }
+  if (detectedRegion === 'polska') {
+    outer: for (const [slug, list] of Object.entries(CITIES)) {
+      for (const c of [norm(slug), ...list]) {
+        if (hasWord(qNorm, c)) {
+          detectedRegion = slug;
+          break outer;
+        }
       }
     }
   }
+  if (detectedRegion === 'polska') {
+    detectedRegion = ENGLISH_REGIONS.find(([phrase]) => hasWord(qNorm, phrase))?.[1] ?? 'polska';
+  }
   let detectedContract: 'uop' | 'b2b' = 'uop';
-  if (/\bb2b\b|kontrakt|faktur/.test(qNorm)) detectedContract = 'b2b';
+  if (/\bb2b\b|kontrakt|faktur|\b(invoice|invoicing|self[ -]employed)\b/.test(qNorm)) detectedContract = 'b2b';
 
   const matches: OccupationMatch[] = [];
   const seenKey = new Set<string>();
@@ -428,16 +528,19 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
     });
   }
 
-  // Try all phrases in descending length.
-  for (const cand of PHRASE_CANDIDATES) {
-    if (!hasWord(qNorm, cand.phrase)) continue;
+  // Keep the existing precedence and avoid adding a less specific English
+  // result inside an established title (e.g. architect in software architect).
+  const phraseMatches = PHRASE_CANDIDATES.filter((cand) => hasWord(qNorm, cand.phrase));
+  for (const cand of phraseMatches) {
+    if (cand.addedEnglish && phraseMatches.some((known) =>
+      !known.addedEnglish && known.phrase.length > cand.phrase.length && hasWord(known.phrase, cand.phrase))) continue;
 
     if (cand.kind === 'statutory_uniformed') {
       const u = uniformedBySlug.get(cand.roleSlug!)!;
       pushMatch({
         kind: 'statutory_uniformed',
         code: null,
-        groupName: `${u.name} (służba mundurowa poza badaniem GUS)`,
+        groupName: `${u.name} (uniformed service outside the GUS survey)`,
         roleSlug: u.slug,
         roleName: u.name,
         relatedCodes: [],
@@ -453,7 +556,7 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
       pushMatch({
         kind: 'statutory_official',
         code: null,
-        groupName: `${o.name} (pensja z ustaw i rozporządzeń)`,
+        groupName: `${o.name} (pay set by legislation)`,
         roleSlug: o.slug,
         roleName: o.name,
         relatedCodes: hint ? [hint] : [],
@@ -526,7 +629,7 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
   );
   const ambiguous = distinctTargets.size > 1 || (matches.length > 0 && matches[0].matchQuality === 'fuzzy');
   const availableRegions = ['polska', ...Object.keys(gus.regions).filter((r) => r !== 'mazowieckie')];
-  const availableLevels: LevelKey[] = ['typowy', 'junior', 'mid', 'senior', 'lead'];
+  const availableLevels: LevelKey[] = ['typical', 'junior', 'mid', 'senior', 'lead'];
 
   const top = matches[0];
   const topArgKey = top
@@ -537,26 +640,26 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
 
   const explanation = top
     ? ambiguous
-      ? `Dla zapytania „${query}” pasuje kilka grup zawodów. Pierwsze trafienie to ${top.groupName}${top.code ? ` (kod GUS ${top.code})` : ''}. Sprawdź z rozmówcą zakres zadań albo porównaj obie grupy w narzędziu sprawdz_zarobki_zawodu.`
-      : `Rozpoznaliśmy zawód: ${top.groupName}${top.code ? ` (kod GUS ${top.code})` : ''}. Wywołaj sprawdz_zarobki_zawodu z parametrem ${topArgKey}.`
-    : `Nie znaleźliśmy grupy zawodów GUS dla zapytania „${query}”. Poproś rozmówcę o prostszą polską nazwę stanowiska, np. „księgowa”, „programista”, „elektryk” lub „kierowca C+E”.`;
+      ? `Several occupations match "${query}". The first match is ${top.groupName}${top.code ? ` (GUS code ${top.code})` : ''}. Clarify the duties or compare the matches with get_occupation_salary.`
+      : `Matched ${top.groupName}${top.code ? ` (GUS code ${top.code})` : ''}. Call get_occupation_salary with ${topArgKey}.`
+    : `No occupation matched "${query}". Try a simpler title in English or Polish, such as "accountant", "programista", "electrician", or "kierowca C+E".`;
 
   const nextSteps = top
     ? [
         {
-          tool: 'sprawdz_zarobki_zawodu' as const,
-          description: `Sprawdź pensje dla trafienia: ${top.roleName ?? top.groupName}`,
+          tool: 'get_occupation_salary' as const,
+          description: `Look up pay for ${top.roleName ?? top.groupName}`,
           arguments: {
             ...(top.roleSlug ? { slug: top.roleSlug } : { code: top.code }),
-            ...(detectedLevel !== 'typowy' ? { level: detectedLevel } : {}),
+            ...(detectedLevel !== 'typical' ? { level: detectedLevel } : {}),
             ...(detectedRegion !== 'polska' ? { region: detectedRegion } : {}),
           },
         },
         ...(matches[1]
           ? [
               {
-                tool: 'sprawdz_zarobki_zawodu' as const,
-                description: `Porównaj z drugą pasującą grupą: ${matches[1].groupName}${matches[1].code ? ` (GUS ${matches[1].code})` : ''}`,
+                tool: 'get_occupation_salary' as const,
+                description: `Compare the next match: ${matches[1].groupName}${matches[1].code ? ` (GUS code ${matches[1].code})` : ''}`,
                 arguments: matches[1].roleSlug && !matches[1].code
                   ? { slug: matches[1].roleSlug }
                   : { code: matches[1].code },
@@ -566,16 +669,17 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
       ]
     : [
         {
-          tool: 'szukaj_zawodu' as const,
-          description: 'Poproś rozmówcę o prostszą polską nazwę zawodu i wyszukaj ponownie',
+          tool: 'find_occupation' as const,
+          description: 'Ask for a simpler occupation title in Polish or English and search again',
         },
       ];
 
   const sources: SourceItem[] = [
     {
-      name: `${SOURCE.name} (${SOURCE.tables})`,
+      name: SOURCE.name,
       url: SOURCE.url,
       checked: SOURCE.checked,
+      note: GUS_TABLES,
     },
   ];
 
@@ -599,8 +703,8 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
     sources,
     asOfDate: UPDATED,
     pathOrUrl: top ? top.url : `/widelki-dla-stanowiska/?q=${encodeURIComponent(query)}`,
-    disclaimer: withContact('Wyszukiwarka dopasowuje nazwy zawodów. Dopasowanie nie jest wyliczeniem pensji.'),
-    method: 'Dopasowanie nazwy stanowiska do trzycyfrowej grupy Klasyfikacji Zawodów i Specjalności (KZiS) z badania GUS oraz do stron zawodów na widelkiplacowe.pl (dłuższa dopasowana fraza ma pierwszeństwo).',
+    disclaimer: withContact('An occupation match is not a pay calculation.'),
+    method: 'Matches job titles to Statistics Poland (GUS) occupation groups in Poland’s Classification of Occupations and Specialisations (KZiS) and occupation pages on widelkiplacowe.pl. Longer matching phrases take precedence.',
   });
 }
 
@@ -615,29 +719,29 @@ function buildStatutoryResponse(
     checked: entry.checked,
   }));
 
-  const defaultMethod = kind === 'statutory_uniformed'
-    ? 'GUS nie bada pensji w służbach mundurowych. Kwoty pochodzą z rozporządzeń MSWiA, ustawy budżetowej oraz oficjalnych ogłoszeń o naborze do służby.'
-    : 'GUS nie podaje decyli płac dla tego urzędu. Kwoty wynikają bezpośrednio z ustaw i rozporządzeń wskazanych w polu source.';
-  const method = entry.sourcesIntro ? stripHtml(entry.sourcesIntro) : defaultMethod;
+  const { summary, payTable, secondaryTable, netNote, factors, heroNote } = describeStatutory(entry);
+  const method = kind === 'statutory_uniformed'
+    ? 'The GUS survey does not cover uniformed-service pay. Figures come from the cited regulations, budget act or official recruitment notices.'
+    : 'GUS does not report pay deciles for this office. The figures come from the legislation and any official wage notices cited in source.';
 
   const hintGroup = gusHintCode ? byCode.get(gusHintCode) : null;
   const explanation =
-    `${entry.name}: ${entry.answer.label} to ${entry.answer.value} ${entry.answer.unit}${/miesięcznie/.test(`${entry.answer.label} ${entry.answer.unit}`) ? '' : ' miesięcznie'}. ` +
-    `${stripHtml(entry.heroNote ?? method)} Dane sprawdzone ${entry.checked}.`;
+    `${entry.name}: ${summary.label} is ${summary.value} (${summary.unit}). ` +
+    `${heroNote ?? method} Sources checked ${entry.checked}.`;
 
   const nextSteps = [
     ...(gusHintCode && hintGroup
       ? [
           {
-            tool: 'sprawdz_zarobki_zawodu' as const,
-            description: `Sprawdź ogólne pensje GUS w szerokiej grupie ${gusHintCode}: ${hintGroup.n}`,
+            tool: 'get_occupation_salary' as const,
+            description: `Look up general pay data for the broad GUS group ${gusHintCode}: ${hintGroup.n}`,
             arguments: { code: gusHintCode },
           },
         ]
       : []),
     {
-      tool: 'szukaj_zawodu' as const,
-      description: 'Wyszukaj inny zawód na widelkiplacowe.pl do porównania',
+      tool: 'find_occupation' as const,
+      description: 'Find another occupation to compare',
     },
   ];
 
@@ -645,35 +749,15 @@ function buildStatutoryResponse(
     ratesYear: 2026, // The statutory tables use 2026 rates regardless of request date.
     data: {
       kind,
-      type: 'przepis',
+      type: 'statutory',
       slug: entry.slug,
       name: entry.name,
       method,
-      summary: {
-        label: entry.answer.label,
-        value: entry.answer.value,
-        unit: `${entry.answer.unit} / mies.`,
-        highlights: entry.answer.rows,
-      },
-      payTable: {
-        heading: entry.start.heading,
-        lead: entry.start.lead,
-        columns: entry.start.cols,
-        rows: entry.start.rows,
-        note: stripHtml(entry.start.note),
-      },
-      secondaryTable: entry.table2
-        ? {
-            heading: entry.table2.heading,
-            lead: entry.table2.lead,
-            rowHeader: entry.table2.th,
-            valueHeader: entry.table2.col ?? 'Kwota brutto',
-            rows: entry.table2.rows,
-            note: stripHtml(entry.table2.note),
-          }
-        : null,
-      netNote: stripHtml(entry.netNote),
-      factors: entry.factors.map(stripHtml),
+      summary,
+      payTable,
+      secondaryTable,
+      netNote,
+      factors,
       gusBroadGroupCode: gusHintCode ?? null,
       gusBroadGroupName: hintGroup?.n ?? null,
       canonicalUrl: withUtm(`/zarobki/${entry.slug}/`),
@@ -685,23 +769,23 @@ function buildStatutoryResponse(
     asOfDate: entry.checked,
     pathOrUrl: `/zarobki/${entry.slug}/`,
     disclaimer: withContact(
-      'Zestawienie kwot z ustaw, rozporządzeń i oficjalnych ogłoszeń o naborze ze wskazanych źródeł. Faktyczna wypłata zależy od stopnia, funkcji i stażu pracy. To nie jest porada podatkowa ani prawna.',
+      'Figures are based on the cited legislation and official recruitment notices. Actual pay may depend on rank, duties and length of service. This is not tax or legal advice.',
     ),
     method,
   });
 }
 
 export function getOccupationSalaries(rawArgs: Record<string, unknown>): McpToolEnvelope<Record<string, unknown>> {
-  assertAllowedKeys(rawArgs, SALARY_ALLOWED_KEYS, 'sprawdz_zarobki_zawodu');
+  assertAllowedKeys(rawArgs, SALARY_ALLOWED_KEYS, 'get_occupation_salary');
 
   if (rawArgs.slug !== undefined && typeof rawArgs.slug !== 'string') {
-    throw new ToolInputError('Parametr slug musi być tekstem pobranym z narzędzia szukaj_zawodu, np. „programista”.');
+    throw new ToolInputError('The slug parameter must be a string from find_occupation, such as "programista".');
   }
   if (rawArgs.code !== undefined && typeof rawArgs.code !== 'string') {
-    throw new ToolInputError('Parametr code musi być tekstem z kodem grupy GUS, np. „251”.');
+    throw new ToolInputError('The code parameter must be a GUS group code as a string, such as "251".');
   }
   if (rawArgs.level !== undefined && typeof rawArgs.level !== 'string') {
-    throw new ToolInputError('Parametr level musi mieć jedną z wartości: typowy, junior, mid, senior, lead.');
+    throw new ToolInputError('The level parameter must be one of: typical, junior, mid, senior, lead.');
   }
 
   const rawSlug = rawArgs.slug ? rawArgs.slug.trim().toLowerCase() : '';
@@ -709,13 +793,13 @@ export function getOccupationSalaries(rawArgs: Record<string, unknown>): McpTool
 
   if (!rawSlug && !rawCode) {
     throw new ToolInputError(
-      'Podaj parametr slug (np. „programista”) albo code (np. „251”) z narzędzia szukaj_zawodu. Nie zgaduj identyfikatorów.',
+      'Provide a slug (such as "programista") or code (such as "251") from find_occupation.',
     );
   }
 
-  const levelKey = (rawArgs.level ? rawArgs.level.trim().toLowerCase() : 'typowy') as LevelKey;
-  if (!(levelKey in LEVELS)) {
-    throw new ToolInputError('Parametr level musi mieć jedną z wartości: typowy, junior, mid, senior, lead.');
+  const levelKey = (rawArgs.level ? rawArgs.level.trim().toLowerCase() : 'typical') as LevelKey;
+  if (!Object.hasOwn(LEVELS, levelKey)) {
+    throw new ToolInputError('The level parameter must be one of: typical, junior, mid, senior, lead.');
   }
   const regionSlug = resolveRegionSlug(rawArgs.region);
 
@@ -723,7 +807,7 @@ export function getOccupationSalaries(rawArgs: Record<string, unknown>): McpTool
   if (rawSlug && uniformedBySlug.has(rawSlug)) {
     if (rawCode) {
       throw new ToolInputError(
-        `Zawód „${rawSlug}” nie ma grupy w badaniu GUS, więc nie łącz go z kodem „${rawCode}”. Podaj sam slug: "${rawSlug}" albo sam code: "${rawCode}".`,
+        `"${rawSlug}" has no GUS survey group. Pass slug "${rawSlug}" or code "${rawCode}" separately.`,
       );
     }
     return buildStatutoryResponse(uniformedBySlug.get(rawSlug)!, 'statutory_uniformed');
@@ -735,7 +819,7 @@ export function getOccupationSalaries(rawArgs: Record<string, unknown>): McpTool
     const hintCode = OFFICIAL_GUS_HINTS[rawSlug];
     if (rawCode && rawCode !== hintCode) {
       throw new ToolInputError(
-        `Stanowisko „${rawSlug}” nie pasuje do kodu grupy GUS „${rawCode}”. Wywołaj narzędzie z samym slug: "${rawSlug}" albo z samym code: "${rawCode}".`,
+        `"${rawSlug}" does not match GUS group code "${rawCode}". Call the tool with slug "${rawSlug}" or code "${rawCode}" separately.`,
       );
     }
     return buildStatutoryResponse(off, 'statutory_official', hintCode);
@@ -745,22 +829,22 @@ export function getOccupationSalaries(rawArgs: Record<string, unknown>): McpTool
   const role = rawSlug ? rolesBySlug.get(rawSlug) ?? null : null;
   if (rawSlug && !role) {
     throw new ToolInputError(
-      `Nieznany slug zawodu „${rawSlug}”. Najpierw wywołaj narzędzie szukaj_zawodu, żeby pobrać poprawny slug albo kod grupy GUS.`,
+      `Unknown occupation slug "${rawSlug}". Call find_occupation for a valid slug or GUS group code.`,
     );
   }
   if (role && rawCode && role.code !== rawCode) {
     const isRelated = role.extra?.includes(rawCode);
     throw new ToolInputError(
       isRelated
-        ? `Slug „${rawSlug}” należy do grupy GUS ${role.code}, a „${rawCode}” to grupa pokrewna. Aby sprawdzić grupę ${rawCode}, wywołaj narzędzie z samym code: "${rawCode}" bez pola slug.`
-        : `Slug „${rawSlug}” należy do grupy GUS ${role.code}, co nie zgadza się z podanym kodem „${rawCode}”. Podaj tylko jedno z tych pól zgodnie z wynikiem szukaj_zawodu.`,
+        ? `Slug "${rawSlug}" belongs to GUS group ${role.code}; "${rawCode}" is a related group. To look up the related group, pass code "${rawCode}" without the slug.`
+        : `Slug "${rawSlug}" belongs to GUS group ${role.code}, not "${rawCode}". Use the slug or code returned by find_occupation.`,
     );
   }
 
   const code = rawCode || role!.code;
   if (!byCode.has(code)) {
     throw new ToolInputError(
-      `Nieznany kod grupy GUS „${code}”. Najpierw wywołaj narzędzie szukaj_zawodu, żeby znaleźć poprawny kod KZiS.`,
+      `Unknown GUS group code "${code}". Call find_occupation for a valid classification code.`,
     );
   }
 
@@ -784,7 +868,7 @@ export function getOccupationSalaries(rawArgs: Record<string, unknown>): McpTool
   // Interpolate the GUS deciles; mark any adjustment to the full-time minimum wage.
   const levelInfo = LEVELS[levelKey];
   const regionsMap = gus.regions as Record<string, { n: string; i: number }>;
-  const regionName = regionSlug === 'polska' ? 'Polska' : regionsMap[regionSlug].n;
+  const regionName = regionSlug === 'polska' ? 'Poland' : regionsMap[regionSlug].n;
   const regionFactor = regionSlug === 'polska' ? 1 : regionsMap[regionSlug].i / 100;
   const scaleFactor = INDEX.factor * regionFactor;
   const r100 = (v: number) => Math.round(v / 100) * 100;
@@ -798,6 +882,7 @@ export function getOccupationSalaries(rawArgs: Record<string, unknown>): McpTool
   const bandHigh = Math.max(rawBandHigh, floor);
 
   const cbop = offersForGroup(code, regionSlug);
+  const roleCopy = matchedRole ? describeRole(matchedRole) : null;
   const relatedGroups = (matchedRole?.extra ?? []).map((extraCode) => {
     const eg = group(extraCode);
     return {
@@ -808,23 +893,26 @@ export function getOccupationSalaries(rawArgs: Record<string, unknown>): McpTool
   });
 
   const pctGrowth = fmtNum(Math.round((INDEX.factor - 1) * 1000) / 10);
+  const from = englishPeriod(INDEX.from.period);
+  const to = englishPeriod(INDEX.to.period);
+  const observationPeriod = englishPeriod(SOURCE.period);
   const method =
-    `Badanie GUS „Struktura wynagrodzeń według zawodów w październiku 2024 r.” (${SOURCE.tables}, grupa ${code} „${g0.name}”, pełny etat na umowie o pracę w firmach od 10 osób, pensja z października razem z premiami i dodatkami). ` +
-    `Kwoty z października 2024 r. podnieśliśmy o wzrost przeciętnego wynagrodzenia w sektorze przedsiębiorstw od ${periodGen(INDEX.from.period)} (${fmtZl0(INDEX.from.value)}) do ${periodGen(INDEX.to.period)} (${fmtZl0(INDEX.to.value)}, mnożnik ${fmtNum(INDEX.factor)}, +${pctGrowth}%) i zaokrągliliśmy do 10 zł` +
-    (floored ? `, a kwoty poniżej dzisiejszej płacy minimalnej podnieśliśmy do ${fmtZl0(floor)} brutto.` : '.');
+    `${SOURCE.name} (${GUS_TABLES}; group ${code}: ${g0.name}). The survey covers full-time employment contracts in firms with at least 10 employees and includes bonuses and allowances paid in ${observationPeriod}. ` +
+    `We adjusted the ${observationPeriod} figures using the change in average enterprise-sector pay from ${from} (${fmtPln(INDEX.from.value)}) to ${to} (${fmtPln(INDEX.to.value)}; factor ${fmtNum(INDEX.factor)}, +${pctGrowth}%), then rounded to the nearest PLN 10` +
+    (floored ? ` and raised values below the current full-time minimum wage to ${fmtPln(floor)} gross.` : '.');
 
   const sources: SourceItem[] = [
     {
-      name: `${SOURCE.name} (${SOURCE.tables})`,
+      name: SOURCE.name,
       url: SOURCE.url,
       checked: SOURCE.checked,
-      note: `grupa zawodów GUS ${code}: ${g0.name}`,
+      note: `${GUS_TABLES}. GUS occupation group ${code}: ${g0.name}.`,
     },
     {
-      name: `GUS: obwieszczenie w sprawie przeciętnego miesięcznego wynagrodzenia w sektorze przedsiębiorstw (${periodGen(INDEX.to.period)}: ${fmtNum(INDEX.to.value)} zł)`,
+      name: 'GUS: obwieszczenie w sprawie przeciętnego miesięcznego wynagrodzenia w sektorze przedsiębiorstw',
       url: INDEX.to.url,
       checked: UPDATED,
-      note: `przeliczenie od ${periodGen(INDEX.from.period)} (${fmtNum(INDEX.from.value)} zł), mnożnik ${fmtNum(INDEX.factor)}`,
+      note: `Average monthly enterprise-sector wage: ${to}, ${fmtPln(INDEX.to.value)}, up from ${fmtPln(INDEX.from.value)} in ${from}; adjustment factor ${fmtNum(INDEX.factor)}.`,
     },
     ...netPaySources(currentYear),
   ];
@@ -835,7 +923,7 @@ export function getOccupationSalaries(rawArgs: Record<string, unknown>): McpTool
         name: ms.name,
         url: ms.url,
         checked: matchedRole.minimum.checked,
-        note: matchedRole.minimum.heading,
+        note: roleCopy?.minimum?.heading,
       });
     }
   }
@@ -844,7 +932,7 @@ export function getOccupationSalaries(rawArgs: Record<string, unknown>): McpTool
       name: oferty.source.name,
       url: oferty.source.url,
       checked: oferty.source.fetched,
-      note: oferty.source.method,
+      note: cbopNote(oferty.source.method, OFF_MIN_N, OFF_REGION_MIN_N),
     });
   }
 
@@ -852,41 +940,40 @@ export function getOccupationSalaries(rawArgs: Record<string, unknown>): McpTool
     ? `/zarobki/${matchedRole.slug}/`
     : `/widelki-dla-stanowiska/?q=${encodeURIComponent(g0.name)}`;
 
-  const labelTitle = matchedRole ? `${matchedRole.name} (grupa GUS ${code}: ${g0.name})` : `${g0.name} (grupa GUS ${code})`;
+  const labelTitle = matchedRole ? `${matchedRole.name} (GUS group ${code}: ${g0.name})` : `${g0.name} (GUS group ${code})`;
 
   // Handle a flat lower tail at the 2024 minimum wage.
-  const spreadSentence = flat
-    ? `Co najmniej połowa osób w tym zawodzie zarabia na umowie o pracę ok. ${fmtZl0(medianGross)} brutto miesięcznie (ok. ${fmtZl0(medianNetRounded10)} na rękę w ${currentYear} r.), a co dziesiąta zarabia ponad ${fmtZl0(d[8])} brutto.`
-    : nFlat >= 3
-      ? `Połowa osób w tym zawodzie zarabia na umowie o pracę więcej niż ok. ${fmtZl0(medianGross)} brutto miesięcznie (ok. ${fmtZl0(medianNetRounded10)} na rękę w ${currentYear} r.). Co dziesiąta zarabia ponad ${fmtZl0(d[8])} brutto, a co najmniej ${nFlat} na 10 osób zarabia w okolicach najniższej krajowej.`
-      : floored
-        ? `Połowa osób w tym zawodzie zarabia na umowie o pracę więcej niż ok. ${fmtZl0(medianGross)} brutto miesięcznie (ok. ${fmtZl0(medianNetRounded10)} na rękę w ${currentYear} r.). Co dziesiąta zarabia ponad ${fmtZl0(d[8])} brutto, a co dziesiąta dostaje płacę minimalną albo niewiele więcej.`
-        : `Połowa osób w tym zawodzie zarabia na umowie o pracę więcej niż ok. ${fmtZl0(medianGross)} brutto miesięcznie (ok. ${fmtZl0(medianNetRounded10)} na rękę w ${currentYear} r.). Co dziesiąta zarabia mniej niż ${fmtZl0(d[0])} brutto, a co dziesiąta więcej niż ${fmtZl0(d[8])} brutto.`;
+  const spreadSentence =
+    `Estimated median monthly pay on an employment contract is ${fmtPln(medianGross)} gross (about ${fmtPln(medianNetRounded10)} net under ${currentYear} rates). About one in ten earns more than ${fmtPln(d[8])} gross.` +
+    (flat ? ' The observed 10th percentile and median were the same.'
+      : nFlat >= 3 ? ` At least ${nFlat} in ten earn around the minimum wage.`
+        : floored ? ' About one in ten earns the minimum wage or slightly more.'
+          : ` About one in ten earns less than ${fmtPln(d[0])} gross.`);
 
   const explanation =
-    `${labelTitle}, dane GUS przeliczone do płac ${fromPeriod(INDEX.to.period)} (surowa mediana z października 2024 r.: ${fmtZl0(g0.raw[4])} brutto). ` +
+    `${labelTitle}. GUS data adjusted to ${to} pay levels (observed median in ${observationPeriod}: ${fmtPln(g0.raw[4])} gross). ` +
     `${spreadSentence} ` +
-    (levelKey !== 'typowy' || regionSlug !== 'polska'
-      ? `Dla poziomu „${levelInfo.n}” i regionu „${regionName}” szacunkowe widełki to ok. ${fmtInt(bandLow)}–${fmtZl0(bandHigh)} brutto (środek ${fmtZl0(bandMid)}). `
+    (levelKey !== 'typical' || regionSlug !== 'polska'
+      ? `For ${levelInfo.n.toLowerCase()} level in ${regionName}, the estimated gross range is PLN ${fmtInt(bandLow)}–${fmtInt(bandHigh)} (central estimate ${fmtPln(bandMid)}). `
       : '') +
-    'Dane GUS obejmują wyłącznie umowy o pracę w firmach od 10 osób, bez kontraktów B2B i umów zlecenie.';
+    'GUS covers employment contracts in firms with at least 10 employees and excludes B2B and civil-law mandate contracts.';
 
   const nextSteps = [
     {
-      tool: 'policz_netto' as const,
-      description: `Policz dokładną wypłatę na rękę miesiąc po miesiącu dla mediany ${fmtZl0(medianGross)} brutto`,
-      arguments: { amount: medianGross, mode: 'brutto', year: currentYear },
+      tool: 'calculate_net_pay' as const,
+      description: `Calculate month-by-month take-home pay for the gross median of ${fmtPln(medianGross)}`,
+      arguments: { amount: medianGross, mode: 'gross', year: currentYear },
     },
     {
-      tool: 'porownaj_umowy' as const,
-      description: `Porównaj ${fmtZl0(medianGross)} brutto na etacie z B2B i umową zlecenie`,
+      tool: 'compare_contracts' as const,
+      description: `Compare ${fmtPln(medianGross)} gross on an employment contract with B2B and a civil-law mandate contract`,
       arguments: { gross: medianGross },
     },
     ...(relatedGroups[0]
       ? [
           {
-            tool: 'sprawdz_zarobki_zawodu' as const,
-            description: `Porównaj z pokrewną grupą GUS ${relatedGroups[0].code}: ${relatedGroups[0].groupName}`,
+            tool: 'get_occupation_salary' as const,
+            description: `Compare with related GUS group ${relatedGroups[0].code}: ${relatedGroups[0].groupName}`,
             arguments: { code: relatedGroups[0].code },
           },
         ]
@@ -902,9 +989,9 @@ export function getOccupationSalaries(rawArgs: Record<string, unknown>): McpTool
       roleSlug: matchedRole?.slug ?? null,
       roleName: matchedRole?.name ?? null,
       method,
-      unit: 'PLN brutto / mies.',
+      unit: 'PLN gross per month',
       rawDeciles2024: {
-        type: 'obserwacja',
+        type: 'observation',
         period: SOURCE.period,
         d1: g0.raw[0],
         d2: g0.raw[1],
@@ -918,7 +1005,7 @@ export function getOccupationSalaries(rawArgs: Record<string, unknown>): McpTool
         values: g0.raw,
       },
       decilesIndexed: {
-        type: 'szacunek',
+        type: 'estimate',
         period: INDEX.to.period,
         indexFactor: INDEX.factor,
         minWageFloor: floor,
@@ -936,7 +1023,7 @@ export function getOccupationSalaries(rawArgs: Record<string, unknown>): McpTool
         unflooredValues: g0.d,
       },
       netAndEmployerCostAtMedian: {
-        type: 'wyliczenie',
+        type: 'calculation',
         ratesYear: currentYear,
         medianGross,
         medianNetUoPRounded10: medianNetRounded10,
@@ -947,7 +1034,7 @@ export function getOccupationSalaries(rawArgs: Record<string, unknown>): McpTool
         employerCostExact: uopMedian.erCost,
       },
       bandEstimate: {
-        type: 'szacunek',
+        type: 'estimate',
         level: levelKey,
         levelLabel: levelInfo.n,
         percentiles: [levelInfo.lo, levelInfo.mid, levelInfo.hi],
@@ -962,24 +1049,14 @@ export function getOccupationSalaries(rawArgs: Record<string, unknown>): McpTool
         unflooredLowGross: rawBandLow,
         unflooredMidGross: rawBandMid,
         unflooredHighGross: rawBandHigh,
-        note: 'Widełki dla poziomu i regionu to szacunek na decylach GUS oraz relacji płac w województwie z Tabl. 2 GUS (zaokrąglone do 100 zł, nie niżej niż płaca minimalna na pełny etat). GUS nie dzieli pracowników na juniorów i seniorów.',
+        note: 'The range uses GUS deciles and regional wage ratios from GUS Table 2, rounded to the nearest PLN 100 and floored at the full-time minimum wage. GUS does not report experience levels.',
       },
-      statutoryMinimum: matchedRole?.minimum
-        ? {
-            type: 'przepis',
-            heading: matchedRole.minimum.heading,
-            lead: matchedRole.minimum.lead,
-            columnHeader: matchedRole.minimum.th,
-            rows: matchedRole.minimum.rows,
-            checked: matchedRole.minimum.checked,
-          }
-        : null,
+      statutoryMinimum: roleCopy?.minimum ?? null,
       cbopOffers: cbop,
       relatedGroups,
-      limitationsNote: matchedRole?.note
-        ? stripHtml(matchedRole.note)
-        : 'Dane GUS obejmują umowy o pracę w firmach od 10 osób. Nie obejmują działalności gospodarczej (B2B), umów zlecenie i o dzieło ani firm do 9 osób.',
-      factors: matchedRole?.factors ?? [],
+      limitationsNote: roleCopy?.limitationsNote ??
+        'GUS covers employment contracts in firms with at least 10 employees. It excludes self-employment (B2B), civil-law contracts and smaller firms.',
+      factors: roleCopy?.factors ?? [],
       canonicalUrl: withUtm(canonicalPath),
     },
     explanation,

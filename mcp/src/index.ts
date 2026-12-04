@@ -6,8 +6,8 @@ import { ERROR_DISCLAIMER, ToolInputError, serviceProvenance, withUtm } from './
 
 export const SERVER_INFO = {
   name: 'widelkiplacowe-mcp',
-  title: 'Widełki Płacowe (Polska)',
-  version: '0.1.0',
+  title: 'Widełki Płacowe – Polish salary and take-home pay',
+  version: '0.2.0',
 } as const;
 
 export const SUPPORTED_PROTOCOL_VERSIONS = [
@@ -139,7 +139,7 @@ function isJsonRpcMessage(msg: unknown): msg is JsonRpcRequest {
 
 function handleSingleMessage(msg: unknown): { response: JsonRpcResponse | null; negotiatedVersion?: string } {
   if (!isJsonRpcMessage(msg)) {
-    return { response: rpcError(null, -32600, 'Nieprawidłowe żądanie JSON-RPC 2.0.') };
+    return { response: rpcError(null, -32600, 'Invalid JSON-RPC 2.0 request.') };
   }
 
   const hasId = Object.prototype.hasOwnProperty.call(msg, 'id');
@@ -152,7 +152,7 @@ function handleSingleMessage(msg: unknown): { response: JsonRpcResponse | null; 
 
   const params = msg.params;
   if (params !== undefined && (typeof params !== 'object' || params === null || Array.isArray(params))) {
-    return { response: rpcError(id, -32602, 'Pole params musi być obiektem JSON.') };
+    return { response: rpcError(id, -32602, 'The params field must be a JSON object.') };
   }
 
   switch (msg.method) {
@@ -181,7 +181,7 @@ function handleSingleMessage(msg: unknown): { response: JsonRpcResponse | null; 
     case 'tools/call': {
       const toolName = typeof params?.name === 'string' ? params.name : '';
       if (!toolName) {
-        return { response: rpcError(id, -32602, 'Brak nazwy narzędzia w polu params.name.') };
+        return { response: rpcError(id, -32602, 'Missing tool name in params.name.') };
       }
       try {
         const outcome = callMcpTool(toolName, params?.arguments);
@@ -205,8 +205,8 @@ function handleSingleMessage(msg: unknown): { response: JsonRpcResponse | null; 
         const isUnknownTool = (err as { code?: unknown })?.code === -32602;
         return {
           response: isUnknownTool
-            ? rpcError(id, -32602, `Nieznane narzędzie: ${toolName}`)
-            : rpcError(id, -32603, 'Wewnętrzny błąd serwera MCP.'),
+            ? rpcError(id, -32602, `Unknown tool: ${toolName}`)
+            : rpcError(id, -32603, 'Internal MCP server error.'),
         };
       }
     }
@@ -218,7 +218,7 @@ function handleSingleMessage(msg: unknown): { response: JsonRpcResponse | null; 
       return { response: controlResult(id, { prompts: [] }) };
 
     default:
-      return { response: rpcError(id, -32601, `Nieobsługiwana metoda MCP: ${msg.method}`) };
+      return { response: rpcError(id, -32601, `Unsupported MCP method: ${msg.method}`) };
   }
 }
 
@@ -256,7 +256,7 @@ export default {
         supportedProtocolVersions: SUPPORTED_PROTOCOL_VERSIONS,
         tools: TOOLS.map((t) => t.name),
         siteUrl: withUtm('/'),
-        license: { data: 'CC BY 4.0 (link do strony źródłowej z pola url jest obowiązkowy)', code: 'MIT' },
+        license: { data: 'CC BY 4.0 (the source page link in url is required)', code: 'MIT' },
         methodologyUrl: withUtm('/metodologia/'),
       });
     }
@@ -267,20 +267,20 @@ export default {
     }
 
     if (!isEndpoint) {
-      return httpError('Nie znaleziono zasobu. Endpoint MCP jest dostępny pod /mcp.', 404);
+      return httpError('Resource not found. The MCP endpoint is available at /mcp.', 404);
     }
 
     // Stateless mode does not provide an SSE stream or a session to delete.
     if (method === 'GET' || method === 'DELETE') {
       return httpError(
-        'Serwer działa w trybie bezstanowym. Wyślij żądanie JSON-RPC 2.0 metodą POST na adres /mcp.',
+        'The server is stateless. Send a JSON-RPC 2.0 request using POST /mcp.',
         405,
         { Allow: 'POST, OPTIONS' },
       );
     }
 
     if (method !== 'POST') {
-      return httpError('Metoda niedozwolona.', 405, { Allow: 'POST, OPTIONS' });
+      return httpError('Method not allowed.', 405, { Allow: 'POST, OPTIONS' });
     }
 
     if (env.LIMITER) {
@@ -289,11 +289,11 @@ export default {
       try {
         ({ success } = await env.LIMITER.limit({ key: ip }));
       } catch {
-        return jsonResponse(rpcError(null, -32603, 'Nie udało się sprawdzić limitu zapytań.'), 503);
+        return jsonResponse(rpcError(null, -32603, 'Could not check the rate limit.'), 503);
       }
       if (!success) {
         return jsonResponse(
-          rpcError(null, -32000, `Za dużo zapytań: limit to ${RATE_LIMIT_PER_MINUTE} żądań na minutę z jednego adresu. Spróbuj ponownie za minutę.`),
+          rpcError(null, -32000, `Too many requests: the limit is ${RATE_LIMIT_PER_MINUTE} requests per minute per IP address. Try again in one minute.`),
           429,
           { 'Retry-After': '60' },
         );
@@ -303,7 +303,7 @@ export default {
     const headerProtocol = request.headers.get('mcp-protocol-version');
     if (headerProtocol !== null && !(SUPPORTED_PROTOCOL_VERSIONS as readonly string[]).includes(headerProtocol)) {
       return jsonResponse(
-        rpcError(null, -32600, `Nieobsługiwana wersja protokołu MCP: ${headerProtocol}`, {
+        rpcError(null, -32600, `Unsupported MCP protocol version: ${headerProtocol}`, {
           supported: SUPPORTED_PROTOCOL_VERSIONS,
         }),
         400,
@@ -313,7 +313,7 @@ export default {
     const contentType = request.headers.get('content-type') ?? '';
     if (!contentType.toLowerCase().includes('application/json')) {
       return jsonResponse(
-        rpcError(null, -32700, 'Nagłówek Content-Type musi mieć wartość application/json.'),
+        rpcError(null, -32700, 'The Content-Type header must be application/json.'),
         415,
       );
     }
@@ -323,26 +323,26 @@ export default {
       rawBody = await readBodyLimited(request, MAX_BODY_BYTES);
     } catch (err) {
       if (err instanceof PayloadTooLargeError) {
-        return jsonResponse(rpcError(null, -32600, 'Treść żądania przekracza limit 64 KB.'), 413);
+        return jsonResponse(rpcError(null, -32600, 'The request body exceeds the 64 KiB limit.'), 413);
       }
-      return jsonResponse(rpcError(null, -32700, 'Nie udało się odczytać treści żądania.'), 400);
+      return jsonResponse(rpcError(null, -32700, 'Could not read the request body.'), 400);
     }
 
     let parsed: unknown;
     try {
       parsed = JSON.parse(rawBody);
     } catch {
-      return jsonResponse(rpcError(null, -32700, 'Nieprawidłowy format JSON w treści żądania.'), 400);
+      return jsonResponse(rpcError(null, -32700, 'Invalid JSON in the request body.'), 400);
     }
 
     const activeProtocol = headerProtocol ?? LATEST_PROTOCOL_VERSION;
 
     if (Array.isArray(parsed)) {
       if (parsed.length === 0) {
-        return jsonResponse(rpcError(null, -32600, 'Pusta tablica wsadowa JSON-RPC.'), 400);
+        return jsonResponse(rpcError(null, -32600, 'Empty JSON-RPC batch.'), 400);
       }
       if (parsed.length > 20) {
-        return jsonResponse(rpcError(null, -32600, 'Maksymalnie 20 wywołań w jednym żądaniu wsadowym.'), 400);
+        return jsonResponse(rpcError(null, -32600, 'A batch may contain at most 20 calls.'), 400);
       }
       const responses: JsonRpcResponse[] = [];
       let negotiated: string = activeProtocol;
