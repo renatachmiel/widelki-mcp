@@ -619,7 +619,8 @@ test('English 0.2 tool contract rejects old names and validates follow-up calls'
   assert.deepEqual(schemas.compare_contracts.properties.b2bSocialInsurance.enum, ['full', 'reduced', 'start_relief']);
   assert.equal(tools.some(({ inputSchema }) => Object.hasOwn(inputSchema, 'anyOf')), false);
   for (const tool of tools) {
-    const [, keywords] = tool.description.split('\nPL: ');
+    const [english, keywords] = tool.description.split('\nPL: ');
+    assert.equal((english.match(/[.!?](?:\s|$)/g) || []).length, 1, `${tool.name} English description is not one sentence`);
     assert.ok(keywords, `${tool.name} is missing the Polish keyword line`);
     assert.ok(keywords.split(/\s+/).length <= 15, `${tool.name} Polish keywords are too long`);
   }

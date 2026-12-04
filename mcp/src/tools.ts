@@ -33,7 +33,7 @@ export const TOOLS: McpToolDefinition[] = [
     name: 'find_occupation',
     title: 'Find an occupation and its GUS group code',
     description:
-      'Looks up Polish or English job titles and returns the occupation slug and GUS group code. Call this before get_occupation_salary.\nPL: ile zarabia, zarobki, widełki płacowe, pensja, kod zawodu GUS',
+      'Looks up Polish or English job titles and returns the occupation slug and GUS group code for get_occupation_salary.\nPL: ile zarabia, zarobki, widełki płacowe, pensja, kod zawodu GUS',
     inputSchema: {
       type: 'object',
       properties: {
@@ -63,7 +63,7 @@ export const TOOLS: McpToolDefinition[] = [
     name: 'get_occupation_salary',
     title: 'Get salary data and GUS deciles for an occupation',
     description:
-      `Returns observed, estimated and statutory pay for an occupation, indexed to ${currentIndexLabel}, plus take-home pay at the median. Use a slug or code from find_occupation.\nPL: ile zarabia, zarobki, widełki, mediana, pensja brutto`,
+      `Returns observed, estimated and statutory pay for an occupation, indexed to ${currentIndexLabel}, plus median take-home pay, for a slug or code from find_occupation.\nPL: ile zarabia, zarobki, widełki, mediana, pensja brutto`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -147,7 +147,7 @@ export const TOOLS: McpToolDefinition[] = [
     name: 'compare_contracts',
     title: 'Compare employment, B2B and mandate contracts in Poland',
     description:
-      'Compares 2026 take-home pay for an employment contract, B2B and a contract of mandate, including the B2B rate that matches employment pay. This is a calculation, not tax advice.\nPL: umowa o pracę, B2B, zlecenie, UoP, na rękę, faktura',
+      'Compares 2026 take-home pay for an employment contract, B2B and a contract of mandate, including the matching B2B rate.\nPL: umowa o pracę, B2B, zlecenie, UoP, na rękę, faktura',
     inputSchema: {
       type: 'object',
       properties: {
