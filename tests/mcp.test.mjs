@@ -64,6 +64,10 @@ test('Registry manifest describes the same version and only the hosted transport
   assert.equal(manifest.version, workerModule.SERVER_INFO.version);
   assert.equal(manifest.version, pkg.version);
   assert.equal(manifest.packages, undefined);
+  assert.equal(manifest.title, 'Widełki Płacowe – Polish salary and take-home pay');
+  assert.ok(manifest.description.length <= 100);
+  assert.match(manifest.description, /Poland/);
+  assert.match(manifest.description, /Polska/);
   assert.deepEqual(manifest.remotes, [{ type: 'streamable-http', url: 'https://mcp.widelkiplacowe.pl/mcp' }]);
 });
 
@@ -613,6 +617,17 @@ test('English 0.2 tool contract rejects old names and validates follow-up calls'
   assert.ok(schemas.calculate_net_pay.properties.higherDeductibleExpenses);
   assert.deepEqual(schemas.compare_contracts.properties.b2bForm.enum, ['flat_rate', 'flat_tax', 'progressive']);
   assert.deepEqual(schemas.compare_contracts.properties.b2bSocialInsurance.enum, ['full', 'reduced', 'start_relief']);
+  assert.equal(tools.some(({ inputSchema }) => Object.hasOwn(inputSchema, 'anyOf')), false);
+  for (const tool of tools) {
+    const [, keywords] = tool.description.split('\nPL: ');
+    assert.ok(keywords, `${tool.name} is missing the Polish keyword line`);
+    assert.ok(keywords.split(/\s+/).length <= 15, `${tool.name} Polish keywords are too long`);
+  }
+  const listed = await mcpPost({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} });
+  const init = await listed.json();
+  assert.equal(init.result.serverInfo.title, 'Widełki Płacowe – Polish salary and take-home pay');
+  assert.match(init.result.instructions, /Answer in the user's language/);
+  assert.match(init.result.instructions, /ile zarabia księgowa/);
 
   for (const name of ['szukaj_zawodu', 'sprawdz_zarobki_zawodu', 'policz_netto', 'porownaj_umowy']) {
     const r = await mcpPost({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: {} } });

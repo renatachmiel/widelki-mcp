@@ -13,6 +13,7 @@ This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `compare_contracts`: `employmentNet` replaces `uopNet`; `b2bFlatRate` replaces `b2bRyczaltRate`; `b2bForm` now accepts `flat_rate`, `flat_tax` or `progressive` instead of `ryczalt`, `liniowy` or `skala`. `b2bSocialInsurance` replaces `b2bZus` and takes `full`, `reduced` or `start_relief` (formerly `full`, `pref` or `start`).
 - `compare_contracts`: `mandateGross`, `mandateSick`, `mandatePit2`, `mandateStudent` and `mandateUnder26` replace `zlecenieGross`, `zlecenieSick`, `zleceniePit2`, `zlecenieStudent` and `zlecenieUnder26`, respectively.
 - Server metadata, instructions, tool descriptions, validation errors and tool results use English, including renamed response fields and enum values. Recheck any code that reads the results. Occupation queries still accept Polish and English names, and original occupation and source names are preserved.
+- Each tool description ends with a short Polish keyword line. The server title is “Widełki Płacowe – Polish salary and take-home pay”. Instructions tell the assistant to answer in the user’s language and route Polish pay questions to these tools.
 
 ## [0.1.0] - 2026-12-04
 

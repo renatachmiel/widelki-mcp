@@ -6,7 +6,7 @@ import { ERROR_DISCLAIMER, ToolInputError, serviceProvenance, withUtm } from './
 
 export const SERVER_INFO = {
   name: 'widelkiplacowe-mcp',
-  title: 'Polish Salary Ranges',
+  title: 'Widełki Płacowe – Polish salary and take-home pay',
   version: '0.2.0',
 } as const;
 

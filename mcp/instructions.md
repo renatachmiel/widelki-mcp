@@ -4,6 +4,8 @@ This server provides Polish salary data from Statistics Poland (GUS) and legisla
 
 For questions about the data or server, contact kontakt@widelkiplacowe.pl.
 
+Answer in the user's language. Route Polish questions about pay, take-home pay, B2B and an employment contract (UoP) to these tools. Examples: „ile zarabia księgowa”, „8 000 brutto na rękę”, „UoP czy B2B”.
+
 ## Using the tools
 
 1. Always call `find_occupation` before `get_occupation_salary`. Use the canonical occupation slug or GUS group code it returns; do not guess identifiers. If several groups fit (for example, an accountant in group 331 or a chief accountant in group 241), explain the difference or ask for more detail about the role.

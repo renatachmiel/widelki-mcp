@@ -33,7 +33,7 @@ export const TOOLS: McpToolDefinition[] = [
     name: 'find_occupation',
     title: 'Find an occupation and its GUS group code',
     description:
-      'Looks up Polish or English job titles (e.g. "software engineer", "główna księgowa", "truck driver", "nurse") and returns canonical occupation slugs and Statistics Poland (GUS) occupation group codes (KZiS) where available. Always call this tool before get_occupation_salary so you do not have to guess identifiers.',
+      'Looks up Polish or English job titles and returns the occupation slug and GUS group code. Call this before get_occupation_salary.\nPL: ile zarabia, zarobki, widełki płacowe, pensja, kod zawodu GUS',
     inputSchema: {
       type: 'object',
       properties: {
@@ -63,7 +63,7 @@ export const TOOLS: McpToolDefinition[] = [
     name: 'get_occupation_salary',
     title: 'Get salary data and GUS deciles for an occupation',
     description:
-      `Returns salary data for an occupation: D1 to D9 from the October 2024 GUS survey (observation), pay indexed to ${currentIndexLabel} with GUS wage growth (estimate), take-home pay and employer cost at the median (calculation), estimated ranges by experience and region, and minimum or public-service pay set by law (statutory), where available. Includes the method, dated sources and a widelkiplacowe.pl link with utm_source=mcp. Supply a slug or code returned by find_occupation.`,
+      `Returns observed, estimated and statutory pay for an occupation, indexed to ${currentIndexLabel}, plus take-home pay at the median. Use a slug or code from find_occupation.\nPL: ile zarabia, zarobki, widełki, mediana, pensja brutto`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -87,7 +87,6 @@ export const TOOLS: McpToolDefinition[] = [
           default: 'polska',
         },
       },
-      anyOf: [{ required: ['slug'] }, { required: ['code'] }],
       additionalProperties: false,
     },
     annotations: {
@@ -99,7 +98,7 @@ export const TOOLS: McpToolDefinition[] = [
     name: 'calculate_net_pay',
     title: 'Calculate gross and take-home pay for Polish employment (2026 and 2027)',
     description:
-      'Calculates pay on a Polish employment contract for 2026 or 2027: gross to take-home pay, or January take-home pay to gross. Uses the same calculator as widelkiplacowe.pl. Returns average and month-by-month take-home pay, social insurance (ZUS), health insurance, income tax (PIT), employee capital plan (PPK) and under-26 relief details, total employer cost, 2027 PIT status, legal sources and a link with utm_source=mcp.',
+      'Calculates 2026 or 2027 employment pay from gross to take-home, or from January take-home pay back to gross, with the same calculator as widelkiplacowe.pl.\nPL: brutto, netto, na rękę, wypłata, kalkulator wynagrodzeń',
     inputSchema: {
       type: 'object',
       properties: {
@@ -148,7 +147,7 @@ export const TOOLS: McpToolDefinition[] = [
     name: 'compare_contracts',
     title: 'Compare employment, B2B and mandate contracts in Poland',
     description:
-      'Uses 2026 rates to compare take-home pay and costs for an employment contract (umowa o pracę), self-employment (B2B) and a contract of mandate (umowa zlecenie). Calculates the B2B invoice rate needed to match employment take-home pay, and can compare specific offers using b2bRate. This is a calculation, not tax advice; see disclaimer.',
+      'Compares 2026 take-home pay for an employment contract, B2B and a contract of mandate, including the B2B rate that matches employment pay. This is a calculation, not tax advice.\nPL: umowa o pracę, B2B, zlecenie, UoP, na rękę, faktura',
     inputSchema: {
       type: 'object',
       properties: {
@@ -247,7 +246,6 @@ export const TOOLS: McpToolDefinition[] = [
           description: 'Apply under-26 income tax relief to the contract of mandate without assuming student status. Defaults to the value of under26.',
         },
       },
-      anyOf: [{ required: ['gross'] }, { required: ['employmentNet'] }],
       additionalProperties: false,
     },
     annotations: {

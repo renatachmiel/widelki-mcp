@@ -1,8 +1,13 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "pl.widelkiplacowe/kalkulatory-plac",
-  "title": "Polish Salary Ranges",
-  "description": "Polish salary data, take-home pay calculations, and employment, B2B, and mandate comparisons.",
+  "title": "Widełki Płacowe – Polish salary and take-home pay",
+  "description": "Salary data and take-home pay for Poland (Polska).",
+  "_meta": {
+    "io.modelcontextprotocol.registry/publisher-provided": {
+      "keywords": ["salary", "payroll", "Poland", "take-home pay", "wynagrodzenia", "zarobki", "Polska", "kalkulator wynagrodzeń"]
+    }
+  },
   "version": "0.2.0",
   "websiteUrl": "https://widelkiplacowe.pl",
   "remotes": [
