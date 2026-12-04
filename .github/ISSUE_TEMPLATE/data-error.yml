@@ -1,0 +1,21 @@
+name: Data or calculation error
+description: Report a wrong amount, occupation match, rate or source.
+title: "Data: "
+body:
+  - type: markdown
+    attributes:
+      value: Use a made-up example. Do not include payslips, names or private records.
+  - type: textarea
+    id: calculation
+    attributes:
+      label: What did you ask and what did you get?
+      description: Include the tool name, example arguments, amount type, period or ratesYear, and the result URL if available.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+      description: If possible, link the official survey table, act or contribution notice. Distinguish an observed figure from an estimate.
+    validations:
+      required: true

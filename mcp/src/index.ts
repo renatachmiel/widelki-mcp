@@ -1,0 +1,367 @@
+// Stateless, read-only MCP Worker. Accept JSON-RPC on POST /mcp and POST /.
+
+import { SERVER_INSTRUCTIONS } from './instructions.ts';
+import { TOOLS, callMcpTool, toolInputFailure } from './tools.ts';
+import { ERROR_DISCLAIMER, ToolInputError, serviceProvenance, withUtm } from './envelope.ts';
+
+export const SERVER_INFO = {
+  name: 'widelkiplacowe-mcp',
+  title: 'Widełki Płacowe (Polska)',
+  version: '0.1.0',
+} as const;
+
+export const SUPPORTED_PROTOCOL_VERSIONS = [
+  '2025-11-25',
+  '2025-06-18',
+  '2025-03-26',
+  '2024-11-05',
+] as const;
+
+const LATEST_PROTOCOL_VERSION = SUPPORTED_PROTOCOL_VERSIONS[0];
+const MAX_BODY_BYTES = 65_536;
+const SERVICE = serviceProvenance();
+const SERVICE_LINKS = [
+  `<${SERVICE.url}>; rel="cite-as"`,
+  ...SERVICE.source.sources.map((s) => `<${s.url}>; rel="describedby"`),
+].join(', ');
+
+interface JsonRpcRequest {
+  jsonrpc: '2.0';
+  id?: string | number | null;
+  method: string;
+  params?: Record<string, unknown>;
+}
+
+interface JsonRpcResponse {
+  jsonrpc: '2.0';
+  id: string | number | null;
+  result?: unknown;
+  error?: {
+    code: number;
+    message: string;
+    data?: unknown;
+  };
+}
+
+class PayloadTooLargeError extends Error {}
+
+async function readBodyLimited(request: Request, maxBytes: number): Promise<string> {
+  const contentLength = request.headers.get('content-length');
+  if (contentLength !== null) {
+    const declared = Number(contentLength);
+    if (Number.isFinite(declared) && declared > maxBytes) {
+      throw new PayloadTooLargeError();
+    }
+  }
+  if (!request.body) return '';
+
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value) {
+        total += value.byteLength;
+        if (total > maxBytes) {
+          await reader.cancel();
+          throw new PayloadTooLargeError();
+        }
+        chunks.push(value);
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder('utf-8').decode(merged);
+}
+
+function baseHeaders(protocolVersion: string = LATEST_PROTOCOL_VERSION): Record<string, string> {
+  return {
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Methods': 'POST, GET, DELETE, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, Accept, MCP-Protocol-Version, Mcp-Session-Id, Last-Event-ID',
+    'Access-Control-Expose-Headers': 'MCP-Protocol-Version, Link, X-Rates-Year, Retry-After, Allow',
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+    'MCP-Protocol-Version': protocolVersion,
+  };
+}
+
+function jsonResponse(body: unknown, status = 200, extraHeaders: Record<string, string> = {}): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      ...baseHeaders(),
+      'Content-Type': 'application/json; charset=utf-8',
+      ...extraHeaders,
+    },
+  });
+}
+
+function rpcError(id: string | number | null, code: number, message: string, details?: Record<string, unknown>): JsonRpcResponse {
+  return {
+    jsonrpc: '2.0',
+    id,
+    error: { code, message, data: { ...SERVICE, disclaimer: ERROR_DISCLAIMER, ...details } },
+  };
+}
+
+// Bodyless responses carry provenance in HTTP headers.
+function emptyResponse(status: number, protocolVersion?: string, headers?: Record<string, string>): Response {
+  return new Response(null, { status, headers: {
+    ...baseHeaders(protocolVersion), Link: SERVICE_LINKS, 'X-Rates-Year': 'null', ...headers,
+  } });
+}
+
+function httpError(message: string, status: number, headers?: Record<string, string>): Response {
+  return jsonResponse({ error: message, ...SERVICE, disclaimer: ERROR_DISCLAIMER }, status, headers);
+}
+
+function controlResult(id: JsonRpcResponse['id'], fields: Record<string, unknown> = {}): JsonRpcResponse {
+  return { jsonrpc: '2.0', id, result: { ...fields, _meta: { 'widelkiplacowe.pl/provenance': SERVICE } } };
+}
+
+function isJsonRpcMessage(msg: unknown): msg is JsonRpcRequest {
+  if (typeof msg !== 'object' || msg === null || Array.isArray(msg)) return false;
+  const m = msg as Record<string, unknown>;
+  return m.jsonrpc === '2.0' && typeof m.method === 'string' && m.method.length > 0 &&
+    (m.id == null || typeof m.id === 'string' || (typeof m.id === 'number' && Number.isFinite(m.id)));
+}
+
+function handleSingleMessage(msg: unknown): { response: JsonRpcResponse | null; negotiatedVersion?: string } {
+  if (!isJsonRpcMessage(msg)) {
+    return { response: rpcError(null, -32600, 'Nieprawidłowe żądanie JSON-RPC 2.0.') };
+  }
+
+  const hasId = Object.prototype.hasOwnProperty.call(msg, 'id');
+  const id = hasId ? (msg.id ?? null) : null;
+
+  // Notifications have no id and must not receive a JSON-RPC response.
+  if (!hasId) {
+    return { response: null };
+  }
+
+  const params = msg.params;
+  if (params !== undefined && (typeof params !== 'object' || params === null || Array.isArray(params))) {
+    return { response: rpcError(id, -32602, 'Pole params musi być obiektem JSON.') };
+  }
+
+  switch (msg.method) {
+    case 'initialize': {
+      const requested = typeof params?.protocolVersion === 'string' ? params.protocolVersion : '';
+      const negotiated = (SUPPORTED_PROTOCOL_VERSIONS as readonly string[]).includes(requested)
+        ? requested
+        : LATEST_PROTOCOL_VERSION;
+      return {
+        negotiatedVersion: negotiated,
+        response: controlResult(id, {
+          protocolVersion: negotiated,
+          capabilities: { tools: { listChanged: false } },
+          serverInfo: SERVER_INFO,
+          instructions: SERVER_INSTRUCTIONS,
+        }),
+      };
+    }
+
+    case 'ping':
+      return { response: controlResult(id) };
+
+    case 'tools/list':
+      return { response: controlResult(id, { tools: TOOLS }) };
+
+    case 'tools/call': {
+      const toolName = typeof params?.name === 'string' ? params.name : '';
+      if (!toolName) {
+        return { response: rpcError(id, -32602, 'Brak nazwy narzędzia w polu params.name.') };
+      }
+      try {
+        const outcome = callMcpTool(toolName, params?.arguments);
+        return {
+          response: {
+            jsonrpc: '2.0',
+            id,
+            result: outcome,
+          },
+        };
+      } catch (err) {
+        if (err instanceof ToolInputError) {
+          return {
+            response: {
+              jsonrpc: '2.0',
+              id,
+              result: toolInputFailure(toolName, params?.arguments, err.message),
+            },
+          };
+        }
+        const isUnknownTool = (err as { code?: unknown })?.code === -32602;
+        return {
+          response: isUnknownTool
+            ? rpcError(id, -32602, `Nieznane narzędzie: ${toolName}`)
+            : rpcError(id, -32603, 'Wewnętrzny błąd serwera MCP.'),
+        };
+      }
+    }
+
+    case 'resources/list':
+      return { response: controlResult(id, { resources: [] }) };
+
+    case 'prompts/list':
+      return { response: controlResult(id, { prompts: [] }) };
+
+    default:
+      return { response: rpcError(id, -32601, `Nieobsługiwana metoda MCP: ${msg.method}`) };
+  }
+}
+
+// The production binding applies an approximate per-location, per-IP limit.
+// Node tests may omit the binding or supply a fake limiter.
+interface RateLimiter {
+  limit(options: { key: string }): Promise<{ success: boolean }>;
+}
+interface Env {
+  LIMITER?: RateLimiter;
+}
+const RATE_LIMIT_PER_MINUTE = 60;
+
+export default {
+  async fetch(request: Request, env: Env = {}): Promise<Response> {
+    const url = new URL(request.url);
+    const path = url.pathname.replace(/\/+$/, '') || '/';
+    const method = request.method.toUpperCase();
+
+    if (method === 'OPTIONS') {
+      return emptyResponse(204);
+    }
+
+    if (method === 'GET' && (path === '/' || path === '/health')) {
+      return jsonResponse({
+        ...SERVICE,
+        name: SERVER_INFO.name,
+        title: SERVER_INFO.title,
+        version: SERVER_INFO.version,
+        transport: 'streamable-http',
+        stateless: true,
+        readOnly: true,
+        auth: 'none',
+        mcpEndpoint: '/mcp',
+        supportedProtocolVersions: SUPPORTED_PROTOCOL_VERSIONS,
+        tools: TOOLS.map((t) => t.name),
+        siteUrl: withUtm('/'),
+        license: { data: 'CC BY 4.0 (link do strony źródłowej z pola url jest obowiązkowy)', code: 'MIT' },
+        methodologyUrl: withUtm('/metodologia/'),
+      });
+    }
+
+    const isEndpoint = path === '/mcp' || path === '/';
+    if (method === 'HEAD') {
+      return isEndpoint ? emptyResponse(405, undefined, { Allow: 'POST, OPTIONS' }) : emptyResponse(404);
+    }
+
+    if (!isEndpoint) {
+      return httpError('Nie znaleziono zasobu. Endpoint MCP jest dostępny pod /mcp.', 404);
+    }
+
+    // Stateless mode does not provide an SSE stream or a session to delete.
+    if (method === 'GET' || method === 'DELETE') {
+      return httpError(
+        'Serwer działa w trybie bezstanowym. Wyślij żądanie JSON-RPC 2.0 metodą POST na adres /mcp.',
+        405,
+        { Allow: 'POST, OPTIONS' },
+      );
+    }
+
+    if (method !== 'POST') {
+      return httpError('Metoda niedozwolona.', 405, { Allow: 'POST, OPTIONS' });
+    }
+
+    if (env.LIMITER) {
+      const ip = request.headers.get('cf-connecting-ip') ?? 'unknown';
+      let success: boolean;
+      try {
+        ({ success } = await env.LIMITER.limit({ key: ip }));
+      } catch {
+        return jsonResponse(rpcError(null, -32603, 'Nie udało się sprawdzić limitu zapytań.'), 503);
+      }
+      if (!success) {
+        return jsonResponse(
+          rpcError(null, -32000, `Za dużo zapytań: limit to ${RATE_LIMIT_PER_MINUTE} żądań na minutę z jednego adresu. Spróbuj ponownie za minutę.`),
+          429,
+          { 'Retry-After': '60' },
+        );
+      }
+    }
+
+    const headerProtocol = request.headers.get('mcp-protocol-version');
+    if (headerProtocol !== null && !(SUPPORTED_PROTOCOL_VERSIONS as readonly string[]).includes(headerProtocol)) {
+      return jsonResponse(
+        rpcError(null, -32600, `Nieobsługiwana wersja protokołu MCP: ${headerProtocol}`, {
+          supported: SUPPORTED_PROTOCOL_VERSIONS,
+        }),
+        400,
+      );
+    }
+
+    const contentType = request.headers.get('content-type') ?? '';
+    if (!contentType.toLowerCase().includes('application/json')) {
+      return jsonResponse(
+        rpcError(null, -32700, 'Nagłówek Content-Type musi mieć wartość application/json.'),
+        415,
+      );
+    }
+
+    let rawBody: string;
+    try {
+      rawBody = await readBodyLimited(request, MAX_BODY_BYTES);
+    } catch (err) {
+      if (err instanceof PayloadTooLargeError) {
+        return jsonResponse(rpcError(null, -32600, 'Treść żądania przekracza limit 64 KB.'), 413);
+      }
+      return jsonResponse(rpcError(null, -32700, 'Nie udało się odczytać treści żądania.'), 400);
+    }
+
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(rawBody);
+    } catch {
+      return jsonResponse(rpcError(null, -32700, 'Nieprawidłowy format JSON w treści żądania.'), 400);
+    }
+
+    const activeProtocol = headerProtocol ?? LATEST_PROTOCOL_VERSION;
+
+    if (Array.isArray(parsed)) {
+      if (parsed.length === 0) {
+        return jsonResponse(rpcError(null, -32600, 'Pusta tablica wsadowa JSON-RPC.'), 400);
+      }
+      if (parsed.length > 20) {
+        return jsonResponse(rpcError(null, -32600, 'Maksymalnie 20 wywołań w jednym żądaniu wsadowym.'), 400);
+      }
+      const responses: JsonRpcResponse[] = [];
+      let negotiated: string = activeProtocol;
+      for (const item of parsed) {
+        const res = handleSingleMessage(item);
+        if (res.negotiatedVersion) negotiated = res.negotiatedVersion;
+        if (res.response !== null) responses.push(res.response);
+      }
+      if (responses.length === 0) {
+        return emptyResponse(202, negotiated);
+      }
+      return jsonResponse(responses, 200, { 'MCP-Protocol-Version': negotiated });
+    }
+
+    const single = handleSingleMessage(parsed);
+    const negotiated = single.negotiatedVersion ?? activeProtocol;
+    if (single.response === null) {
+      return emptyResponse(202, negotiated);
+    }
+    return jsonResponse(single.response, 200, { 'MCP-Protocol-Version': negotiated });
+  },
+};

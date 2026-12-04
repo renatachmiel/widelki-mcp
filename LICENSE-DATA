@@ -1,0 +1,26 @@
+Data license: Creative Commons Attribution 4.0 International (CC BY 4.0)
+
+To the extent that widelkiplacowe.pl contributors hold rights in the selection,
+arrangement, descriptions and derived data published with this project or
+returned by the tools, those rights are licensed under CC BY 4.0:
+https://creativecommons.org/licenses/by/4.0/legalcode
+
+You may share and adapt that material, including for commercial purposes.
+When sharing it, credit widelkiplacowe.pl, link to the source page (use the
+full `url` from a tool result), link to CC BY 4.0, retain supplied notices
+and indicate any changes, including rounding or reindexing. Do not imply
+endorsement. For a dataset without a result URL, link to the dataset source
+and https://widelkiplacowe.pl/.
+
+Example:
+Source: widelkiplacowe.pl — https://widelkiplacowe.pl/kalkulator-wynagrodzen/?utm_source=mcp
+License: CC BY 4.0 — https://creativecommons.org/licenses/by/4.0/
+Changes: rounded to whole PLN.
+
+Upstream material retains its own legal status and terms of reuse. Statistics
+Poland (GUS), public employment offices (CBOP), ZUS and official legal
+publications are identified in `source.sources` and the dataset metadata.
+Preserve their citations. This license does not grant rights the project
+does not hold or impose restrictions on public-domain facts or legislation.
+
+The software is licensed separately under the MIT License (see LICENSE).

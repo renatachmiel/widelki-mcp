@@ -1,0 +1,15 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "widelkiplacowe-mcp",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-10-01",
+  // The custom domain mcp.widelkiplacowe.pl is already attached to this Worker.
+  // This public build configuration does not manage routes or DNS.
+  "ratelimits": [
+    {
+      "name": "LIMITER",
+      "namespace_id": "2026120401",
+      "simple": { "limit": 60, "period": 60 }
+    }
+  ]
+}

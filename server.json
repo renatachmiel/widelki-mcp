@@ -1,0 +1,14 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "pl.widelkiplacowe/kalkulatory-plac",
+  "title": "Widełki Płacowe",
+  "description": "Look up Polish occupational pay, calculate take-home pay, and compare employment contracts.",
+  "version": "0.1.0",
+  "websiteUrl": "https://widelkiplacowe.pl",
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://mcp.widelkiplacowe.pl/mcp"
+    }
+  ]
+}

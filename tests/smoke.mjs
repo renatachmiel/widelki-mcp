@@ -1,0 +1,90 @@
+import assert from 'node:assert/strict';
+
+if (process.argv.length > 3) throw new Error('Usage: npm run smoke -- [MCP endpoint URL]');
+const endpoint = new URL(process.argv[2] ?? 'https://mcp.widelkiplacowe.pl/mcp');
+const protocol = '2025-11-25';
+let id = 0;
+const headers = { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' };
+
+function post(msg) {
+  return fetch(endpoint, {
+    method: 'POST', headers, body: JSON.stringify({ jsonrpc: '2.0', ...msg }),
+    signal: AbortSignal.timeout(15_000), redirect: 'error',
+  });
+}
+
+async function rpc(method, params = {}) {
+  const requestId = ++id;
+  const res = await post({ id: requestId, method, params });
+  assert.equal(res.status, 200, `${method}: HTTP ${res.status}`);
+  const body = await res.json();
+  assert.equal(body.jsonrpc, '2.0');
+  assert.equal(body.id, requestId);
+  assert.equal(body.error, undefined);
+  return body.result;
+}
+
+function checkProvenance(value, year) {
+  assert.equal(value.ratesYear, year);
+  const url = new URL(value.url);
+  assert.equal(url.origin, 'https://widelkiplacowe.pl');
+  assert.equal(url.searchParams.get('utm_source'), 'mcp');
+  assert.ok(value.source.primary && value.source.sources.length);
+  for (const source of value.source.sources) {
+    assert.ok(source.name);
+    assert.equal(new URL(source.url).protocol, 'https:');
+    assert.match(source.checked, /^\d{4}-\d{2}-\d{2}$/);
+  }
+}
+
+async function tool(name, args, year, isError = false) {
+  const result = await rpc('tools/call', { name, arguments: args });
+  assert.equal(result.isError ?? false, isError, name);
+  const payload = result.structuredContent;
+  assert.deepEqual(JSON.parse(result.content[0].text), payload);
+  checkProvenance(payload, year);
+  assert.ok(payload.disclaimer);
+  if (isError) {
+    assert.ok(payload.error);
+    assert.equal(payload.data, undefined);
+  } else {
+    assert.match(payload.asOfDate, /^\d{4}-\d{2}-\d{2}$/);
+    assert.equal(payload.currency, 'PLN');
+  }
+  return payload.data;
+}
+
+const init = await rpc('initialize', {
+  protocolVersion: protocol, capabilities: {},
+  clientInfo: { name: 'public-smoke-test', version: '0.1.0' },
+});
+assert.equal(init.protocolVersion, protocol);
+assert.equal(init.serverInfo.name, 'widelkiplacowe-mcp');
+const manifest = await import('../server.json', { with: { type: 'json' } });
+assert.equal(init.serverInfo.version, manifest.default.version);
+assert.match(init.instructions, /kontakt@widelkiplacowe\.pl/);
+checkProvenance(init._meta['widelkiplacowe.pl/provenance'], null);
+headers['MCP-Protocol-Version'] = init.protocolVersion;
+const notification = await post({ method: 'notifications/initialized' });
+assert.equal(notification.status, 202);
+assert.equal(await notification.text(), '');
+
+const listed = await rpc('tools/list');
+checkProvenance(listed._meta['widelkiplacowe.pl/provenance'], null);
+const names = listed.tools.map(({ name }) => name).sort();
+assert.deepEqual(names, ['policz_netto', 'porownaj_umowy', 'sprawdz_zarobki_zawodu', 'szukaj_zawodu']);
+assert.ok(listed.tools.every(({ annotations }) => annotations.readOnlyHint && !annotations.destructiveHint));
+
+// Only synthetic amounts and a generic occupation are sent.
+const search = await tool('szukaj_zawodu', { query: 'programista', limit: 1 }, null);
+const { code } = search.matches[0];
+assert.equal(code, '251');
+const currentRates = Date.now() >= Date.parse('2027-01-01T00:00:00+01:00') ? 2027 : 2026;
+const pay = await tool('sprawdz_zarobki_zawodu', { code }, currentRates);
+assert.equal(pay.rawDeciles2024.period, '2024-10');
+const net = await tool('policz_netto', { amount: 10_000, year: 2027 }, 2027);
+assert.ok(net.net > 0 && net.net < net.gross);
+const contracts = await tool('porownaj_umowy', { gross: 10_000 }, 2026);
+assert.ok(contracts.uop.netAvgMonthly > 0);
+await tool('policz_netto', { amount: -1, year: 2027 }, 2027, true);
+console.log(`Smoke passed: initialize, tools/list, ${names.join(', ')}, and error provenance.`);

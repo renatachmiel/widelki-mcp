@@ -1,0 +1,28 @@
+name: Technical bug
+description: Report a problem connecting to the server or calling a tool.
+title: "Bug: "
+body:
+  - type: markdown
+    attributes:
+      value: This report is public. Remove personal data and credentials. Report suspected security issues privately to kontakt@widelkiplacowe.pl.
+  - type: input
+    id: client
+    attributes:
+      label: Client and version
+      description: Include the server version from /health if known.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Use synthetic arguments. Include the tool name or MCP method.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Expected and actual behavior
+      description: Include the relevant HTTP status or JSON-RPC error if one was returned.
+    validations:
+      required: true
