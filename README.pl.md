@@ -105,4 +105,6 @@ Wydania serwera numerujemy zgodnie z [SemVer](https://semver.org/); `0.x` to ser
 
 ## Co jest dopiero w planie
 
-Fazę 2 zaczęlibyśmy od osobnego repozytorium danych na CC BY 4.0. JSON API z opisem OpenAPI 3.1 powstałoby później **tylko wtedy, gdy ruch na serwerze MCP potwierdzi zapotrzebowanie**. W planach są też zgłoszenia do Official MCP Registry, Glama, mcpservers.org, cursor.directory i mcprush. Nie wysłaliśmy żadnego zgłoszenia.
+Fazę 2 zaczęlibyśmy od osobnego repozytorium danych na CC BY 4.0. JSON API z opisem OpenAPI 3.1 powstałoby później **tylko wtedy, gdy ruch na serwerze MCP potwierdzi zapotrzebowanie**. cursor.directory i mcprush zostają w planie.
+
+Serwer jest w Official MCP Registry (`pl.widelkiplacowe/kalkulatory-plac`, 5.12.2026), w [Glamie](https://glama.ai/mcp/connectors/pl.widelkiplacowe/kalkulatory-plac) i w [mcptry](https://mcptry.com/servers/pl.widelkiplacowe/kalkulatory-plac). Zgłoszenie do mcpservers.org czeka na recenzję.
