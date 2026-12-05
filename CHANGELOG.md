@@ -6,6 +6,7 @@ This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `GET` and `HEAD /.well-known/openai-apps-challenge` return the OpenAI Apps domain-verification token from the `OPENAI_APPS_CHALLENGE` Worker secret as plain text. The path is not rate limited. Other methods return 405, and a missing secret returns 404.
 - The README links to the Glama listing and the MCP Inspector.
 - `server.json` names the GitHub repository and the square site icon. `.mcp.json` and `.cursor-plugin/plugin.json` are at the repository root for a later cursor.directory scan. The server version is unchanged.
 

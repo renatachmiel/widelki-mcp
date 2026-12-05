@@ -317,6 +317,41 @@ test('ping returns an empty result before the rate limit, with or without a sess
   assert.equal(calls, 0);
 });
 
+test('OpenAI Apps domain challenge is plain text and skips the rate limiter', async () => {
+  const url = 'https://mcp.widelkiplacowe.pl/.well-known/openai-apps-challenge';
+  let calls = 0;
+  const limiter = {
+    async limit() {
+      calls += 1;
+      return { success: false };
+    },
+  };
+  const token = 'openai-apps-challenge-token';
+  const withToken = { OPENAI_APPS_CHALLENGE: `  ${token}\n`, LIMITER: limiter };
+
+  const res = await worker.fetch(new Request(url, { method: 'GET' }), withToken);
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('Content-Type'), 'text/plain; charset=utf-8');
+  assert.equal(res.headers.get('Cache-Control'), 'no-store');
+  assert.equal(res.headers.get('MCP-Protocol-Version'), null);
+  assert.equal(await res.text(), token);
+
+  const head = await worker.fetch(new Request(url, { method: 'HEAD' }), withToken);
+  assert.equal(head.status, 200);
+  assert.equal(head.headers.get('Content-Type'), 'text/plain; charset=utf-8');
+  assert.equal(await head.text(), token);
+
+  const missing = await worker.fetch(new Request(url), { LIMITER: limiter });
+  assert.equal(missing.status, 404);
+  assert.equal(await missing.text(), '');
+
+  const post = await worker.fetch(new Request(url, { method: 'POST' }), withToken);
+  assert.equal(post.status, 405);
+  assert.equal(post.headers.get('Allow'), 'GET, HEAD');
+  assert.equal(await post.text(), '');
+  assert.equal(calls, 0);
+});
+
 test('Rate limit responses include retry and provenance; binding failures hide details', async () => {
   const body = { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'calculate_net_pay', arguments: { year: 2027 } } };
   const limiter = { async limit({ key }) { assert.equal(key, '192.0.2.1'); return { success: false }; } };
