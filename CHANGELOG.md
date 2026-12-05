@@ -18,6 +18,10 @@ This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - `ping` returns an empty result and skips the rate limit and payroll data. The call succeeds with or without a `Mcp-Session-Id` header.
 
+### Changed
+
+- The registry title and description name the Polish payroll calculator, UoP, B2B, zlecenie, zarobki and brutto netto. Two occupation tools now say Polish in the title.
+
 ## 0.2.0
 
 ### Breaking

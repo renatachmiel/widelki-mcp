@@ -31,7 +31,7 @@ const currentIndexLabel = fmtPeriod(INDEX.to.period);
 export const TOOLS: McpToolDefinition[] = [
   {
     name: 'find_occupation',
-    title: 'Find an occupation and its GUS group code',
+    title: 'Find a Polish occupation and its GUS group code',
     description:
       'Looks up Polish or English job titles and returns the occupation slug and GUS group code for get_occupation_salary.\nPL: ile zarabia, zarobki, widełki płacowe, pensja, kod zawodu GUS',
     inputSchema: {
@@ -55,13 +55,13 @@ export const TOOLS: McpToolDefinition[] = [
       additionalProperties: false,
     },
     annotations: {
-      title: 'Find an occupation and its GUS group code',
+      title: 'Find a Polish occupation and its GUS group code',
       ...READ_ONLY_ANNOTATIONS,
     },
   },
   {
     name: 'get_occupation_salary',
-    title: 'Get salary data and GUS deciles for an occupation',
+    title: 'Get Polish salary data and GUS deciles for an occupation',
     description:
       `Returns observed, estimated and statutory pay for an occupation, indexed to ${currentIndexLabel}, plus median take-home pay, for a slug or code from find_occupation.\nPL: ile zarabia, zarobki, widełki, mediana, pensja brutto`,
     inputSchema: {
@@ -90,7 +90,7 @@ export const TOOLS: McpToolDefinition[] = [
       additionalProperties: false,
     },
     annotations: {
-      title: 'Get salary data and GUS deciles for an occupation',
+      title: 'Get Polish salary data and GUS deciles for an occupation',
       ...READ_ONLY_ANNOTATIONS,
     },
   },

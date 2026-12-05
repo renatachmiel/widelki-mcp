@@ -64,10 +64,13 @@ test('Registry manifest describes the same version and only the hosted transport
   assert.equal(manifest.version, workerModule.SERVER_INFO.version);
   assert.equal(manifest.version, pkg.version);
   assert.equal(manifest.packages, undefined);
-  assert.equal(manifest.title, 'Widełki Płacowe – Polish salary and take-home pay');
-  assert.ok(manifest.description.length <= 100);
-  assert.match(manifest.description, /Poland/);
-  assert.match(manifest.description, /Polska/);
+  assert.equal(manifest.title, 'Widełki Płacowe – Polish salary data and net pay calculator');
+  assert.equal(manifest.title, workerModule.SERVER_INFO.title);
+  assert.equal(
+    manifest.description,
+    'Polish salary data (GUS), payroll and net pay calculator: UoP, B2B, zlecenie. Zarobki, brutto netto.',
+  );
+  assert.equal(manifest.description.length, 100);
   assert.deepEqual(manifest.remotes, [{ type: 'streamable-http', url: 'https://mcp.widelkiplacowe.pl/mcp' }]);
   assert.deepEqual(manifest.repository, {
     url: 'https://github.com/renatachmiel/widelki-mcp',
@@ -87,6 +90,7 @@ test('Registry manifest describes the same version and only the hosted transport
   const plugin = JSON.parse(fs.readFileSync(path.join(repoRoot, '.cursor-plugin', 'plugin.json'), 'utf8'));
   assert.deepEqual(plugin, {
     name: 'widelki-placowe',
+    title: 'Widełki Płacowe – Polish salary data and net pay calculator',
     description: 'Salary data and take-home pay for Poland (Polska).',
     homepage: 'https://widelkiplacowe.pl',
   });
@@ -671,7 +675,9 @@ test('English 0.2 tool contract rejects old names and validates follow-up calls'
   }
   const listed = await mcpPost({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} });
   const init = await listed.json();
-  assert.equal(init.result.serverInfo.title, 'Widełki Płacowe – Polish salary and take-home pay');
+  assert.equal(init.result.serverInfo.title, 'Widełki Płacowe – Polish salary data and net pay calculator');
+  assert.equal(tools.find(({ name }) => name === 'find_occupation').title, 'Find a Polish occupation and its GUS group code');
+  assert.equal(tools.find(({ name }) => name === 'get_occupation_salary').title, 'Get Polish salary data and GUS deciles for an occupation');
   assert.match(init.result.instructions, /Answer in the user's language/);
   assert.match(init.result.instructions, /ile zarabia księgowa/);
 

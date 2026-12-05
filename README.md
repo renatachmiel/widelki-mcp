@@ -1,6 +1,6 @@
 [English](README.md) | [Polski](README.pl.md)
 
-# Widełki Płacowe MCP
+# Widełki Płacowe – Polish salary data and net pay calculator
 
 Ask your assistant about pay in Poland: look up a salary range, turn gross pay into take-home pay, or compare an employment contract with a B2B offer. The server uses the same calculations as [widelkiplacowe.pl](https://widelkiplacowe.pl/).
 
