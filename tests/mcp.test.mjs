@@ -234,7 +234,7 @@ test('Streamable HTTP negotiation, JSON-RPC batches, protocol errors, and the 64
   assert.deepEqual(batchMixedBody.map(({ id }) => id), [201, 202, 203, 204]);
   assert.equal(batchMixedBody[0].id, 201);
   assert.equal(batchMixedBody[1].result.tools.length, 4);
-  assertProvenance(batchMixedBody[0].result._meta['widelkiplacowe.pl/provenance'], null);
+  assert.deepEqual(batchMixedBody[0].result, {});
   assert.equal(batchMixedBody[2].result.isError, true);
   assertProvenance(batchMixedBody[2].result.structuredContent, 2027);
   assertProvenance(batchMixedBody[3].error.data, null);
@@ -290,6 +290,27 @@ test('Streamable HTTP negotiation, JSON-RPC batches, protocol errors, and the 64
     assert.equal(tool.annotations.destructiveHint, false);
     assert.equal(tool.annotations.openWorldHint, false);
   }
+});
+
+test('ping returns an empty result before the rate limit, with or without a session id', async () => {
+  let calls = 0;
+  const env = {
+    LIMITER: {
+      async limit() {
+        calls += 1;
+        return { success: false };
+      },
+    },
+  };
+  const body = { jsonrpc: '2.0', id: 7, method: 'ping', params: {} };
+  for (const headers of [{}, { 'Mcp-Session-Id': 'client-session-1' }]) {
+    const res = await mcpPost(body, headers, env);
+    assert.equal(res.status, 200);
+    const json = await res.json();
+    assert.deepEqual(json, { jsonrpc: '2.0', id: 7, result: {} });
+    assert.deepEqual(Object.keys(json.result), []);
+  }
+  assert.equal(calls, 0);
 });
 
 test('Rate limit responses include retry and provenance; binding failures hide details', async () => {

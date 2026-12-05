@@ -8,6 +8,12 @@ This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - `server.json` names the GitHub repository and the square site icon. `.mcp.json` and `.cursor-plugin/plugin.json` are at the repository root for a later cursor.directory scan. The server version is unchanged, and no directory was submitted.
 
+## 0.2.1 - 2026-12-05
+
+### Fixed
+
+- `ping` returns an empty result and skips the rate limit and payroll data. The call succeeds with or without a `Mcp-Session-Id` header.
+
 ## 0.2.0
 
 ### Breaking
