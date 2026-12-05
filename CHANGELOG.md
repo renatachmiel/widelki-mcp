@@ -6,6 +6,7 @@ This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- The README links to the Glama listing and the MCP Inspector.
 - `server.json` names the GitHub repository and the square site icon. `.mcp.json` and `.cursor-plugin/plugin.json` are at the repository root for a later cursor.directory scan. The server version is unchanged.
 
 ### Changed

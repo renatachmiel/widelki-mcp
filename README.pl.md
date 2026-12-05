@@ -6,6 +6,10 @@ Zapytaj asystenta, ile zarabia się w danym zawodzie, ile zostaje na rękę z pe
 
 [![CI](https://github.com/renatachmiel/widelki-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/renatachmiel/widelki-mcp/actions/workflows/ci.yml) [![Kod: MIT](https://img.shields.io/badge/kod-MIT-blue)](LICENSE) [![Wydanie](https://img.shields.io/github/v/release/renatachmiel/widelki-mcp)](https://github.com/renatachmiel/widelki-mcp/releases/latest)
 
+## Sprawdź serwer w Glamie
+
+Narzędzia i ocenę jakości zobaczysz na [Glamie](https://glama.ai/mcp/connectors/pl.widelkiplacowe/kalkulatory-plac). Serwer możesz też wypróbować online w [MCP Inspector](https://glama.ai/mcp/inspector).
+
 ## Jak podłączyć serwer
 
 [![Add to Cursor](https://img.shields.io/badge/Add_to-Cursor-183C30)](https://cursor.com/install-mcp?name=widelki-mcp&config=eyJ1cmwiOiJodHRwczovL21jcC53aWRlbGtpcGxhY293ZS5wbC9tY3AifQ%3D%3D) [![Install in VS Code](https://img.shields.io/badge/Install_in-VS_Code-176CA4)](https://vscode.dev/redirect/mcp/install?name=widelki-mcp&config=%7B%22type%22%3A%22http%22%2C%22url%22%3A%22https%3A%2F%2Fmcp.widelkiplacowe.pl%2Fmcp%22%7D)

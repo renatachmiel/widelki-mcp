@@ -6,6 +6,10 @@ Ask your assistant about pay in Poland: look up a salary range, turn gross pay i
 
 [![mcptry](https://mcptry.com/badge/pl.widelkiplacowe/kalkulatory-plac)](https://mcptry.com/servers/pl.widelkiplacowe/kalkulatory-plac) [![CI](https://github.com/renatachmiel/widelki-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/renatachmiel/widelki-mcp/actions/workflows/ci.yml) [![Code: MIT](https://img.shields.io/badge/code-MIT-blue)](LICENSE) [![Release](https://img.shields.io/github/v/release/renatachmiel/widelki-mcp)](https://github.com/renatachmiel/widelki-mcp/releases/latest)
 
+## Try it on Glama
+
+Browse the tools and the quality score on [Glama](https://glama.ai/mcp/connectors/pl.widelkiplacowe/kalkulatory-plac), or test the server online with the [MCP Inspector](https://glama.ai/mcp/inspector).
+
 ## Quick start
 
 [![Add to Cursor](https://img.shields.io/badge/Add_to-Cursor-183C30)](https://cursor.com/install-mcp?name=widelki-mcp&config=eyJ1cmwiOiJodHRwczovL21jcC53aWRlbGtpcGxhY293ZS5wbC9tY3AifQ%3D%3D) [![Install in VS Code](https://img.shields.io/badge/Install_in-VS_Code-176CA4)](https://vscode.dev/redirect/mcp/install?name=widelki-mcp&config=%7B%22type%22%3A%22http%22%2C%22url%22%3A%22https%3A%2F%2Fmcp.widelkiplacowe.pl%2Fmcp%22%7D)
