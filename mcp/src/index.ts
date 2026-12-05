@@ -237,14 +237,43 @@ interface RateLimiter {
 }
 interface Env {
   LIMITER?: RateLimiter;
+  // Worker secret. Not a wrangler var: a deploy must not overwrite it.
+  OPENAI_APPS_CHALLENGE?: string;
 }
 const RATE_LIMIT_PER_MINUTE = 60;
+const OPENAI_APPS_CHALLENGE_PATH = '/.well-known/openai-apps-challenge';
+
+// OpenAI fetches this path as plain text to verify the ChatGPT app domain.
+// Answer before CORS, routing and the rate limiter.
+function openAiAppsChallenge(method: string, env: Env): Response {
+  if (method !== 'GET' && method !== 'HEAD') {
+    return new Response(null, {
+      status: 405,
+      headers: { Allow: 'GET, HEAD', 'Cache-Control': 'no-store' },
+    });
+  }
+  const token = env.OPENAI_APPS_CHALLENGE?.trim() ?? '';
+  if (!token) {
+    return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
+  }
+  return new Response(token, {
+    status: 200,
+    headers: {
+      'Content-Type': 'text/plain; charset=utf-8',
+      'Cache-Control': 'no-store',
+    },
+  });
+}
 
 export default {
   async fetch(request: Request, env: Env = {}): Promise<Response> {
     const url = new URL(request.url);
     const path = url.pathname.replace(/\/+$/, '') || '/';
     const method = request.method.toUpperCase();
+
+    if (path === OPENAI_APPS_CHALLENGE_PATH) {
+      return openAiAppsChallenge(method, env);
+    }
 
     if (method === 'OPTIONS') {
       return emptyResponse(204);
