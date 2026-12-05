@@ -10,6 +10,17 @@
   },
   "version": "0.2.0",
   "websiteUrl": "https://widelkiplacowe.pl",
+  "repository": {
+    "url": "https://github.com/renatachmiel/widelki-mcp",
+    "source": "github"
+  },
+  "icons": [
+    {
+      "src": "https://widelkiplacowe.pl/img/widelki-ikona-512.png",
+      "mimeType": "image/png",
+      "sizes": ["512x512"]
+    }
+  ],
   "remotes": [
     {
       "type": "streamable-http",

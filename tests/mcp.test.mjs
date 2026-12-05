@@ -69,6 +69,30 @@ test('Registry manifest describes the same version and only the hosted transport
   assert.match(manifest.description, /Poland/);
   assert.match(manifest.description, /Polska/);
   assert.deepEqual(manifest.remotes, [{ type: 'streamable-http', url: 'https://mcp.widelkiplacowe.pl/mcp' }]);
+  assert.deepEqual(manifest.repository, {
+    url: 'https://github.com/renatachmiel/widelki-mcp',
+    source: 'github',
+  });
+  assert.deepEqual(manifest.icons, [
+    {
+      src: 'https://widelkiplacowe.pl/img/widelki-ikona-512.png',
+      mimeType: 'image/png',
+      sizes: ['512x512'],
+    },
+  ]);
+  const cursorConfig = JSON.parse(fs.readFileSync(path.join(repoRoot, '.mcp.json'), 'utf8'));
+  assert.deepEqual(cursorConfig, {
+    mcpServers: { 'widelki-placowe': { url: 'https://mcp.widelkiplacowe.pl/mcp' } },
+  });
+  const plugin = JSON.parse(fs.readFileSync(path.join(repoRoot, '.cursor-plugin', 'plugin.json'), 'utf8'));
+  assert.deepEqual(plugin, {
+    name: 'widelki-placowe',
+    description: 'Salary data and take-home pay for Poland (Polska).',
+    homepage: 'https://widelkiplacowe.pl',
+  });
+  const listing = JSON.stringify({ manifest, cursorConfig, plugin });
+  assert.equal(listing.includes('rekruterka.pl'), false);
+  assert.equal(listing.includes('talentholo.com'), false);
 });
 
 let rpcId = 1;
