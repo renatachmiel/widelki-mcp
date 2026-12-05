@@ -251,5 +251,262 @@ export const UNIFORMED: Uniformed[] = [
         "url": "https://eli.gov.pl/eli/DU/2026/62/ogl"
       }
     ]
+  },
+  {
+    "slug": "zolnierz",
+    "name": "żołnierz",
+    "checked": "2026-12-05",
+    "answer": {
+      "label": "Szeregowy, uposażenie zasadnicze",
+      "value": "6500 zł",
+      "unit": "brutto",
+      "rows": [
+        {
+          "k": "Na rękę od 26 lat",
+          "v": "ok. 5465 zł"
+        },
+        {
+          "k": "Na rękę do 26 lat",
+          "v": "ok. 5915 zł"
+        },
+        {
+          "k": "Generał, grupa 20, brutto",
+          "v": "22 610 zł"
+        }
+      ]
+    },
+    "start": {
+      "heading": "Uposażenie szeregowego w 2026",
+      "lead": "Najniższa stawka żołnierza zawodowego. Brutto jest z załącznika. Na rękę liczymy od tej kwoty, bez dodatków, ze składką zdrowotną 9% i z podatkiem.",
+      "cols": [
+        "Brutto"
+      ],
+      "rows": [
+        {
+          "label": "Szeregowy (marynarz), grupa 0",
+          "values": [
+            6500
+          ],
+          "sub": "Na rękę: ok. 5915 zł do 26 lat, ok. 5465 zł od 26 lat"
+        },
+        {
+          "label": "Starszy szeregowy (starszy marynarz), grupa 1",
+          "values": [
+            6710
+          ]
+        },
+        {
+          "label": "Starszy szeregowy specjalista, grupa 1A",
+          "values": [
+            7040
+          ]
+        }
+      ],
+      "note": "Do 26. roku życia uposażenie do 85 528 zł w roku jest bez podatku. Składka zdrowotna zostaje. Wyliczenie zakłada koszty 250 zł i kwotę zmniejszającą podatek 300 zł, czyli złożony PIT-2. Bez PIT-2 podatek jest wyższy o 300 zł miesięcznie."
+    },
+    "table2": {
+      "heading": "Drabinka stopni w wojsku od 1 stycznia 2026",
+      "lead": "Uposażenie zasadnicze według stopnia etatowego i grupy. Jeden stopień ma czasem kilka grup, bo o grupie decyduje stanowisko.",
+      "th": "Stopień i grupa",
+      "col": "Uposażenie zasadnicze",
+      "rows": [
+        {
+          "label": "Szeregowy (marynarz), grupa 0",
+          "value": 6500
+        },
+        {
+          "label": "Starszy szeregowy (starszy marynarz), grupa 1",
+          "value": 6710
+        },
+        {
+          "label": "Starszy szeregowy specjalista (starszy marynarz specjalista), grupa 1A",
+          "value": 7040
+        },
+        {
+          "label": "Kapral (mat), grupa 2",
+          "value": 7470
+        },
+        {
+          "label": "Starszy kapral (starszy mat), grupa 3",
+          "value": 7570
+        },
+        {
+          "label": "Plutonowy (bosmanmat), grupa 4",
+          "value": 7690
+        },
+        {
+          "label": "Sierżant (bosman), grupa 5",
+          "value": 7790
+        },
+        {
+          "label": "Starszy sierżant (starszy bosman), grupa 6",
+          "value": 7900
+        },
+        {
+          "label": "Młodszy chorąży (młodszy chorąży marynarki), grupa 7",
+          "value": 8000
+        },
+        {
+          "label": "Chorąży (chorąży marynarki), grupa 8",
+          "value": 8440
+        },
+        {
+          "label": "Starszy chorąży (starszy chorąży marynarki), grupa 9",
+          "value": 8550
+        },
+        {
+          "label": "Starszy chorąży sztabowy (starszy chorąży sztabowy marynarki), grupa 10",
+          "value": 8650
+        },
+        {
+          "label": "Podporucznik (podporucznik marynarki), grupa 11",
+          "value": 9090
+        },
+        {
+          "label": "Porucznik (porucznik marynarki), grupa 12",
+          "value": 9200
+        },
+        {
+          "label": "Porucznik (porucznik marynarki), grupa 12A",
+          "value": 9300
+        },
+        {
+          "label": "Kapitan (kapitan marynarki), grupa 13",
+          "value": 9410
+        },
+        {
+          "label": "Kapitan (kapitan marynarki), grupa 13A",
+          "value": 9520
+        },
+        {
+          "label": "Kapitan (kapitan marynarki), grupa 13B",
+          "value": 9630
+        },
+        {
+          "label": "Major (komandor podporucznik), grupa 14",
+          "value": 9850
+        },
+        {
+          "label": "Major (komandor podporucznik), grupa 14A",
+          "value": 9950
+        },
+        {
+          "label": "Major (komandor podporucznik), grupa 14B",
+          "value": 10170
+        },
+        {
+          "label": "Major (komandor podporucznik), grupa 14C",
+          "value": 10380
+        },
+        {
+          "label": "Podpułkownik (komandor porucznik), grupa 15",
+          "value": 10820
+        },
+        {
+          "label": "Podpułkownik (komandor porucznik), grupa 15A",
+          "value": 11030
+        },
+        {
+          "label": "Podpułkownik (komandor porucznik), grupa 15B",
+          "value": 11250
+        },
+        {
+          "label": "Podpułkownik (komandor porucznik), grupa 15C",
+          "value": 11790
+        },
+        {
+          "label": "Pułkownik (komandor), grupa 16",
+          "value": 12550
+        },
+        {
+          "label": "Pułkownik (komandor), grupa 16A",
+          "value": 13090
+        },
+        {
+          "label": "Pułkownik (komandor), grupa 16B",
+          "value": 13630
+        },
+        {
+          "label": "Pułkownik (komandor), grupa 16C",
+          "value": 14280
+        },
+        {
+          "label": "Generał brygady (kontradmirał), grupa 17",
+          "value": 15250
+        },
+        {
+          "label": "Generał brygady (kontradmirał), grupa 17A",
+          "value": 15690
+        },
+        {
+          "label": "Generał brygady (kontradmirał), grupa 17B",
+          "value": 16220
+        },
+        {
+          "label": "Generał dywizji (wiceadmirał), grupa 18",
+          "value": 16870
+        },
+        {
+          "label": "Generał dywizji (wiceadmirał), grupa 18A",
+          "value": 17420
+        },
+        {
+          "label": "Generał dywizji (wiceadmirał), grupa 18B",
+          "value": 18070
+        },
+        {
+          "label": "Generał broni (admirał floty), grupa 19",
+          "value": 18820
+        },
+        {
+          "label": "Generał broni (admirał floty), grupa 19A",
+          "value": 19470
+        },
+        {
+          "label": "Generał broni (admirał floty), grupa 19B",
+          "value": 20120
+        },
+        {
+          "label": "Generał (admirał), grupa 20",
+          "value": 22610
+        }
+      ],
+      "note": "To podstawa miesięczna, bez dodatku specjalnego, służbowego, za długoletnią służbę, motywacyjnego i kompensacyjnego. Żołnierz terytorialnej służby wojskowej dostaje stawkę za dzień, z innego rozporządzenia."
+    },
+    "factors": [
+      "Grupa uposażenia. Stopień etatowy ma jedną albo kilka grup. Szeregowy ma grupę 0, kapitan grupę 13, 13A albo 13B. W tabeli jest stawka grupy przypisanej do stanowiska.",
+      "Dodatki. Do podstawy dochodzą dodatek specjalny, służbowy, za długoletnią służbę wojskową, motywacyjny i kompensacyjny. Ich kwot w tej tabeli nie ma.",
+      "Wiek. Przed 26. urodzinami uposażenie do limitu 85 528 zł w roku jest bez podatku. Składka zdrowotna i tak schodzi z wypłaty.",
+      "Rodzaj służby. Tabela jest dla żołnierza zawodowego i stawki miesięcznej. Terytorialna służba wojskowa ma osobną stawkę za dzień służby."
+    ],
+    "netNote": "Z uposażenia żołnierza zawodowego nie schodzą składki emerytalna i rentowa do ZUS. Ma zaopatrzenie emerytalne wojska. Schodzi składka zdrowotna, 9% uposażenia, i zaliczka na podatek. Koszty uzyskania bierzemy 250 zł miesięcznie, a podatek zmniejszamy o 300 zł, tak jak po złożeniu PIT-2. Liczymy samo uposażenie zasadnicze. Dodatki zwiększają wypłatę i podstawę składki. Przy szeregowym podatek 32% w ciągu roku nie wchodzi, więc kwota na rękę jest taka sama w każdym miesiącu.",
+    "sources": [
+      {
+        "name": "Rozporządzenie MON z 20 lutego 2026 r. w sprawie stawek uposażenia zasadniczego żołnierzy zawodowych (Dz.U. 2026 poz. 212). Stawki z załącznika stosuje się od 1 stycznia 2026, rozporządzenie weszło w życie 26 lutego 2026.",
+        "url": "https://eli.gov.pl/eli/DU/2026/212/ogl"
+      },
+      {
+        "name": "Rozporządzenie MON z 17 maja 2022 r. w sprawie określenia grup uposażenia (Dz.U. 2022 poz. 1090). Załącznik łączy stopień etatowy z grupą.",
+        "url": "https://eli.gov.pl/eli/DU/2022/1090/ogl"
+      },
+      {
+        "name": "Ustawa z 11 marca 2022 r. o obronie Ojczyzny, tekst jednolity Dz.U. 2025 poz. 825, art. 431, art. 437 i art. 439.",
+        "url": "https://eli.gov.pl/eli/DU/2025/825/ogl"
+      },
+      {
+        "name": "Ustawa o świadczeniach opieki zdrowotnej finansowanych ze środków publicznych, tekst jednolity Dz.U. 2025 poz. 1461, art. 66 ust. 1 pkt 5, art. 79 ust. 1, art. 81 ust. 3 i art. 85 ust. 1. Składka wynosi 9% uposażenia i jest pobierana z dochodu.",
+        "url": "https://eli.gov.pl/eli/DU/2025/1461/ogl"
+      },
+      {
+        "name": "Ustawa o podatku dochodowym od osób fizycznych, tekst jednolity Dz.U. 2026 poz. 592. Koszty 250 zł miesięcznie (art. 22 ust. 2 pkt 1), skala 12% i 32% oraz próg 120 000 zł (art. 27 ust. 1), ulga dla młodych do 85 528 zł (art. 21 ust. 1 pkt 148), kwota zmniejszająca 300 zł miesięcznie po PIT-2.",
+        "url": "https://eli.gov.pl/eli/DU/2026/592/ogl"
+      },
+      {
+        "name": "Ustawa o systemie ubezpieczeń społecznych, tekst jednolity Dz.U. 2026 poz. 1474, art. 6 ust. 1 i art. 8 ust. 15. Żołnierz zawodowy jest osobą w stosunku służby. Obowiązkowe składki emerytalna i rentowa obejmują żołnierzy niezawodowych, nie zawodowych.",
+        "url": "https://eli.gov.pl/eli/DU/2026/1474/ogl"
+      }
+    ],
+    "sourcesIntro": "Nie podajemy tu mediany jak przy innych zawodach. Badanie płac GUS, na którym liczymy pozostałe strony, nie obejmuje żołnierzy. Dlatego pokazujemy stawki z rozporządzeń MON.",
+    "heroNote": "Kwoty brutto z rozporządzeń MON. Kwota na rękę to szacunek od samego uposażenia zasadniczego."
   }
 ];
