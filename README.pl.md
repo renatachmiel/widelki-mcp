@@ -1,6 +1,6 @@
 [English](README.md) | [Polski](README.pl.md)
 
-# Widełki Płacowe MCP
+# Widełki Płacowe – Polish salary data and net pay calculator
 
 Zapytaj asystenta, ile zarabia się w danym zawodzie, ile zostaje na rękę z pensji brutto albo jak wypada etat w porównaniu z ofertą B2B. Serwer liczy tak samo jak [widelkiplacowe.pl](https://widelkiplacowe.pl/).
 
