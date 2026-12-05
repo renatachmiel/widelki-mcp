@@ -64,10 +64,13 @@ test('Registry manifest describes the same version and only the hosted transport
   assert.equal(manifest.version, workerModule.SERVER_INFO.version);
   assert.equal(manifest.version, pkg.version);
   assert.equal(manifest.packages, undefined);
-  assert.equal(manifest.title, 'Widełki Płacowe – Polish salary and take-home pay');
-  assert.ok(manifest.description.length <= 100);
-  assert.match(manifest.description, /Poland/);
-  assert.match(manifest.description, /Polska/);
+  assert.equal(manifest.title, 'Widełki Płacowe – Polish salary data and net pay calculator');
+  assert.equal(manifest.title, workerModule.SERVER_INFO.title);
+  assert.equal(
+    manifest.description,
+    'Polish salary data (GUS), payroll and net pay calculator: UoP, B2B, zlecenie. Zarobki, brutto netto.',
+  );
+  assert.equal(manifest.description.length, 100);
   assert.deepEqual(manifest.remotes, [{ type: 'streamable-http', url: 'https://mcp.widelkiplacowe.pl/mcp' }]);
   assert.deepEqual(manifest.repository, {
     url: 'https://github.com/renatachmiel/widelki-mcp',
@@ -87,6 +90,7 @@ test('Registry manifest describes the same version and only the hosted transport
   const plugin = JSON.parse(fs.readFileSync(path.join(repoRoot, '.cursor-plugin', 'plugin.json'), 'utf8'));
   assert.deepEqual(plugin, {
     name: 'widelki-placowe',
+    title: 'Widełki Płacowe – Polish salary data and net pay calculator',
     description: 'Salary data and take-home pay for Poland (Polska).',
     homepage: 'https://widelkiplacowe.pl',
   });
@@ -234,7 +238,7 @@ test('Streamable HTTP negotiation, JSON-RPC batches, protocol errors, and the 64
   assert.deepEqual(batchMixedBody.map(({ id }) => id), [201, 202, 203, 204]);
   assert.equal(batchMixedBody[0].id, 201);
   assert.equal(batchMixedBody[1].result.tools.length, 4);
-  assertProvenance(batchMixedBody[0].result._meta['widelkiplacowe.pl/provenance'], null);
+  assert.deepEqual(batchMixedBody[0].result, {});
   assert.equal(batchMixedBody[2].result.isError, true);
   assertProvenance(batchMixedBody[2].result.structuredContent, 2027);
   assertProvenance(batchMixedBody[3].error.data, null);
@@ -290,6 +294,27 @@ test('Streamable HTTP negotiation, JSON-RPC batches, protocol errors, and the 64
     assert.equal(tool.annotations.destructiveHint, false);
     assert.equal(tool.annotations.openWorldHint, false);
   }
+});
+
+test('ping returns an empty result before the rate limit, with or without a session id', async () => {
+  let calls = 0;
+  const env = {
+    LIMITER: {
+      async limit() {
+        calls += 1;
+        return { success: false };
+      },
+    },
+  };
+  const body = { jsonrpc: '2.0', id: 7, method: 'ping', params: {} };
+  for (const headers of [{}, { 'Mcp-Session-Id': 'client-session-1' }]) {
+    const res = await mcpPost(body, headers, env);
+    assert.equal(res.status, 200);
+    const json = await res.json();
+    assert.deepEqual(json, { jsonrpc: '2.0', id: 7, result: {} });
+    assert.deepEqual(Object.keys(json.result), []);
+  }
+  assert.equal(calls, 0);
 });
 
 test('Rate limit responses include retry and provenance; binding failures hide details', async () => {
@@ -650,7 +675,9 @@ test('English 0.2 tool contract rejects old names and validates follow-up calls'
   }
   const listed = await mcpPost({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} });
   const init = await listed.json();
-  assert.equal(init.result.serverInfo.title, 'Widełki Płacowe – Polish salary and take-home pay');
+  assert.equal(init.result.serverInfo.title, 'Widełki Płacowe – Polish salary data and net pay calculator');
+  assert.equal(tools.find(({ name }) => name === 'find_occupation').title, 'Find a Polish occupation and its GUS group code');
+  assert.equal(tools.find(({ name }) => name === 'get_occupation_salary').title, 'Get Polish salary data and GUS deciles for an occupation');
   assert.match(init.result.instructions, /Answer in the user's language/);
   assert.match(init.result.instructions, /ile zarabia księgowa/);
 

@@ -6,8 +6,8 @@ import { ERROR_DISCLAIMER, ToolInputError, serviceProvenance, withUtm } from './
 
 export const SERVER_INFO = {
   name: 'widelkiplacowe-mcp',
-  title: 'Widełki Płacowe – Polish salary and take-home pay',
-  version: '0.2.0',
+  title: 'Widełki Płacowe – Polish salary data and net pay calculator',
+  version: '0.2.1',
 } as const;
 
 export const SUPPORTED_PROTOCOL_VERSIONS = [
@@ -130,6 +130,14 @@ function controlResult(id: JsonRpcResponse['id'], fields: Record<string, unknown
   return { jsonrpc: '2.0', id, result: { ...fields, _meta: { 'widelkiplacowe.pl/provenance': SERVICE } } };
 }
 
+function emptyPingResponse(msg: unknown): JsonRpcResponse | null {
+  if (!isJsonRpcMessage(msg) || msg.method !== 'ping') return null;
+  if (!Object.prototype.hasOwnProperty.call(msg, 'id')) return null;
+  const params = msg.params;
+  if (params !== undefined && (typeof params !== 'object' || params === null || Array.isArray(params))) return null;
+  return { jsonrpc: '2.0', id: msg.id ?? null, result: {} };
+}
+
 function isJsonRpcMessage(msg: unknown): msg is JsonRpcRequest {
   if (typeof msg !== 'object' || msg === null || Array.isArray(msg)) return false;
   const m = msg as Record<string, unknown>;
@@ -173,7 +181,7 @@ function handleSingleMessage(msg: unknown): { response: JsonRpcResponse | null; 
     }
 
     case 'ping':
-      return { response: controlResult(id) };
+      return { response: { jsonrpc: '2.0', id, result: {} } };
 
     case 'tools/list':
       return { response: controlResult(id, { tools: TOOLS }) };
@@ -283,23 +291,6 @@ export default {
       return httpError('Method not allowed.', 405, { Allow: 'POST, OPTIONS' });
     }
 
-    if (env.LIMITER) {
-      const ip = request.headers.get('cf-connecting-ip') ?? 'unknown';
-      let success: boolean;
-      try {
-        ({ success } = await env.LIMITER.limit({ key: ip }));
-      } catch {
-        return jsonResponse(rpcError(null, -32603, 'Could not check the rate limit.'), 503);
-      }
-      if (!success) {
-        return jsonResponse(
-          rpcError(null, -32000, `Too many requests: the limit is ${RATE_LIMIT_PER_MINUTE} requests per minute per IP address. Try again in one minute.`),
-          429,
-          { 'Retry-After': '60' },
-        );
-      }
-    }
-
     const headerProtocol = request.headers.get('mcp-protocol-version');
     if (headerProtocol !== null && !(SUPPORTED_PROTOCOL_VERSIONS as readonly string[]).includes(headerProtocol)) {
       return jsonResponse(
@@ -336,6 +327,29 @@ export default {
     }
 
     const activeProtocol = headerProtocol ?? LATEST_PROTOCOL_VERSION;
+
+    // Spec requires an empty ping result. Return it before the rate limit and before any tool or dataset work.
+    const ping = Array.isArray(parsed) ? null : emptyPingResponse(parsed);
+    if (ping) {
+      return jsonResponse(ping, 200, { 'MCP-Protocol-Version': activeProtocol });
+    }
+
+    if (env.LIMITER) {
+      const ip = request.headers.get('cf-connecting-ip') ?? 'unknown';
+      let success: boolean;
+      try {
+        ({ success } = await env.LIMITER.limit({ key: ip }));
+      } catch {
+        return jsonResponse(rpcError(null, -32603, 'Could not check the rate limit.'), 503);
+      }
+      if (!success) {
+        return jsonResponse(
+          rpcError(null, -32000, `Too many requests: the limit is ${RATE_LIMIT_PER_MINUTE} requests per minute per IP address. Try again in one minute.`),
+          429,
+          { 'Retry-After': '60' },
+        );
+      }
+    }
 
     if (Array.isArray(parsed)) {
       if (parsed.length === 0) {

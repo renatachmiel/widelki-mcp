@@ -1,10 +1,14 @@
 [English](README.md) | [Polski](README.pl.md)
 
-# Widełki Płacowe MCP
+# Widełki Płacowe – Polish salary data and net pay calculator
 
 Zapytaj asystenta, ile zarabia się w danym zawodzie, ile zostaje na rękę z pensji brutto albo jak wypada etat w porównaniu z ofertą B2B. Serwer liczy tak samo jak [widelkiplacowe.pl](https://widelkiplacowe.pl/).
 
 [![CI](https://github.com/renatachmiel/widelki-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/renatachmiel/widelki-mcp/actions/workflows/ci.yml) [![Kod: MIT](https://img.shields.io/badge/kod-MIT-blue)](LICENSE) [![Wydanie](https://img.shields.io/github/v/release/renatachmiel/widelki-mcp)](https://github.com/renatachmiel/widelki-mcp/releases/latest)
+
+## Sprawdź serwer w Glamie
+
+Narzędzia i ocenę jakości zobaczysz na [Glamie](https://glama.ai/mcp/connectors/pl.widelkiplacowe/kalkulatory-plac). Serwer możesz też wypróbować online w [MCP Inspector](https://glama.ai/mcp/inspector).
 
 ## Jak podłączyć serwer
 
@@ -105,4 +109,6 @@ Wydania serwera numerujemy zgodnie z [SemVer](https://semver.org/); `0.x` to ser
 
 ## Co jest dopiero w planie
 
-Fazę 2 zaczęlibyśmy od osobnego repozytorium danych na CC BY 4.0. JSON API z opisem OpenAPI 3.1 powstałoby później **tylko wtedy, gdy ruch na serwerze MCP potwierdzi zapotrzebowanie**. W planach są też zgłoszenia do Official MCP Registry, Glama, mcpservers.org, cursor.directory i mcprush. Nie wysłaliśmy żadnego zgłoszenia.
+Fazę 2 zaczęlibyśmy od osobnego repozytorium danych na CC BY 4.0. JSON API z opisem OpenAPI 3.1 powstałoby później **tylko wtedy, gdy ruch na serwerze MCP potwierdzi zapotrzebowanie**. cursor.directory i mcprush zostają w planie.
+
+Serwer jest w Official MCP Registry (`pl.widelkiplacowe/kalkulatory-plac`, 5.12.2026), w [Glamie](https://glama.ai/mcp/connectors/pl.widelkiplacowe/kalkulatory-plac) i w [mcptry](https://mcptry.com/servers/pl.widelkiplacowe/kalkulatory-plac). Zgłoszenie do mcpservers.org czeka na recenzję.

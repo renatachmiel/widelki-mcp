@@ -1,10 +1,14 @@
 [English](README.md) | [Polski](README.pl.md)
 
-# Widełki Płacowe MCP
+# Widełki Płacowe – Polish salary data and net pay calculator
 
 Ask your assistant about pay in Poland: look up a salary range, turn gross pay into take-home pay, or compare an employment contract with a B2B offer. The server uses the same calculations as [widelkiplacowe.pl](https://widelkiplacowe.pl/).
 
-[![CI](https://github.com/renatachmiel/widelki-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/renatachmiel/widelki-mcp/actions/workflows/ci.yml) [![Code: MIT](https://img.shields.io/badge/code-MIT-blue)](LICENSE) [![Release](https://img.shields.io/github/v/release/renatachmiel/widelki-mcp)](https://github.com/renatachmiel/widelki-mcp/releases/latest)
+[![mcptry](https://mcptry.com/badge/pl.widelkiplacowe/kalkulatory-plac)](https://mcptry.com/servers/pl.widelkiplacowe/kalkulatory-plac) [![CI](https://github.com/renatachmiel/widelki-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/renatachmiel/widelki-mcp/actions/workflows/ci.yml) [![Code: MIT](https://img.shields.io/badge/code-MIT-blue)](LICENSE) [![Release](https://img.shields.io/github/v/release/renatachmiel/widelki-mcp)](https://github.com/renatachmiel/widelki-mcp/releases/latest)
+
+## Try it on Glama
+
+Browse the tools and the quality score on [Glama](https://glama.ai/mcp/connectors/pl.widelkiplacowe/kalkulatory-plac), or test the server online with the [MCP Inspector](https://glama.ai/mcp/inspector).
 
 ## Quick start
 
@@ -105,4 +109,6 @@ Server releases follow [Semantic Versioning](https://semver.org/); `0.x` is the 
 
 ## Planned, not shipped
 
-Phase 2 would start with a separate CC BY 4.0 data repository. A JSON API with an OpenAPI 3.1 description would come later **only if the MCP server demonstrates traffic**. Directory submissions are also only a plan: Official MCP Registry, Glama, mcpservers.org, cursor.directory and mcprush. No submissions have been made.
+Phase 2 would start with a separate CC BY 4.0 data repository. A JSON API with an OpenAPI 3.1 description would come later **only if the MCP server demonstrates traffic**. cursor.directory and mcprush are still only a plan.
+
+The server is in the Official MCP Registry as `pl.widelkiplacowe/kalkulatory-plac` (5 December 2026), on [Glama](https://glama.ai/mcp/connectors/pl.widelkiplacowe/kalkulatory-plac) and on [mcptry](https://mcptry.com/servers/pl.widelkiplacowe/kalkulatory-plac). mcpservers.org has been submitted and is waiting for review.
