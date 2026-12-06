@@ -21,27 +21,39 @@ export const ROLES: Role[] = [
     ],
     "note": "Grupa GUS 234 obejmuje nauczycieli szkół podstawowych i specjalistów wychowania małego dziecka. Nauczycieli liceów i techników pokazujemy w osobnym wierszu tabeli.",
     "minimum": {
-      "heading": "Minimum pensji zasadniczej nauczyciela w 2026",
-      "lead": "Tyle co najmniej wynosi pensja zasadnicza nauczyciela na cały etat w szkole publicznej, bez dodatków i nadgodzin. Stawki obowiązują od 1 stycznia 2026 roku.",
-      "th": "Magister z przygotowaniem pedagogicznym",
-      "checked": "2026-11-03",
+      "heading": "Siatka płac nauczycieli w 2026",
+      "lead": "Tyle co najmniej wynosi pensja zasadnicza nauczyciela na cały etat w szkole publicznej, bez dodatków i nadgodzin. Stawki obowiązują od 1 stycznia 2026 roku. Na rękę liczymy samą tę kwotę na umowie o pracę.",
+      "th": "Stopień i wykształcenie",
+      "checked": "2026-12-06",
       "rows": [
         {
-          "label": "Nauczyciel początkujący",
+          "label": "Początkujący, magister z przygotowaniem pedagogicznym",
           "value": 5308
         },
         {
-          "label": "Nauczyciel mianowany",
+          "label": "Mianowany, magister z przygotowaniem pedagogicznym",
           "value": 5469
         },
         {
-          "label": "Nauczyciel dyplomowany",
+          "label": "Dyplomowany, magister z przygotowaniem pedagogicznym",
           "value": 6397
+        },
+        {
+          "label": "Początkujący, inne wykształcenie",
+          "value": 5178
+        },
+        {
+          "label": "Mianowany, inne wykształcenie",
+          "value": 5311
+        },
+        {
+          "label": "Dyplomowany, inne wykształcenie",
+          "value": 5567
         }
       ],
       "sources": [
         {
-          "name": "Rozporządzenie Ministra Edukacji z 18 marca 2026 r., Dz.U. 2026 poz. 379 (minimalne stawki wynagrodzenia zasadniczego nauczycieli, z mocą od 1 stycznia 2026 r.)",
+          "name": "Rozporządzenie Ministra Edukacji z 18 marca 2026 r., Dz.U. 2026 poz. 379. Ogłoszone 20 marca 2026, weszło w życie 21 marca 2026, z mocą od 1 stycznia 2026. Minimalne stawki wynagrodzenia zasadniczego nauczycieli.",
           "url": "https://eli.gov.pl/eli/DU/2026/379/ogl"
         }
       ]
