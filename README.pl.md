@@ -39,6 +39,8 @@ Od wersji 0.2.0 nazwy narzędzi, parametry, opisy i komunikaty serwera są po an
 
 Przy pytaniu o zawód najpierw wywołaj `find_occupation`, a otrzymany `slug` lub `code` przekaż do `get_occupation_salary`. Gdy pasują dwa stanowiska, dopytaj użytkownika, o które chodzi.
 
+Do każdego wywołania o zarobki w zawodzie przekaż wykryty region i poziom doświadczenia. `warszawa` obejmuje Warszawę i okolice, `mazowieckie` całe województwo, a `mazowieckie-reg` część poza regionem stołecznym. `regional_pay` odsyła do średniej, a `median_pay` do sekcji o medianie krajowej. `unsupported_geography` sygnalizuje miejsce spoza zakresu danych polskich. Przy `compare_locations` zachowaj wskazane miejsca i wywołaj narzędzie dla tego samego zawodu raz na każdy obszar danych. Przy `clarify_region` dopytaj o obszar przed wywołaniem narzędzia płacowego.
+
 Przykładowe argumenty `tools/call`:
 
 - `find_occupation`: `{"query":"software engineer"}`
@@ -46,7 +48,7 @@ Przykładowe argumenty `tools/call`:
 - `calculate_net_pay`: `{"amount":7000,"mode":"net","year":2027,"ppk":false}`. Jeśli podajesz kwotę brutto, użyj `"mode":"gross"`.
 - `compare_contracts`: `{"gross":10000,"b2bRate":13000,"b2bForm":"flat_rate","b2bFlatRate":0.12,"b2bSocialInsurance":"full","mandateGross":9000}`
 
-W `compare_contracts` zamiast kwoty brutto (`gross`) możesz podać styczniową wypłatę na rękę (`employmentNet`). Pozostałe wartości `b2bForm` to `flat_tax` (podatek liniowy) i `progressive` (skala). W `b2bSocialInsurance` możesz też wybrać `reduced` (preferencyjny ZUS) albo `start_relief` (ulga na start). Opcje umowy zlecenia ustawisz przez `mandateSick`, `mandatePit2`, `mandateStudent` i `mandateUnder26`. W obu kalkulatorach włączysz podwyższone koszty uzyskania przychodu na etacie przez `higherDeductibleExpenses`.
+Porównanie umów dotyczy 2026 roku. Dodatkowe pole `uop.netAvgMonthly2027` dotyczy wyłącznie etatu. W `compare_contracts` zamiast kwoty brutto (`gross`) możesz podać styczniową wypłatę na rękę (`employmentNet`). Pozostałe wartości `b2bForm` to `flat_tax` (podatek liniowy) i `progressive` (skala). W `b2bSocialInsurance` możesz też wybrać `reduced` (preferencyjny ZUS) albo `start_relief` (ulga na start). Opcje umowy zlecenia ustawisz przez `mandateSick`, `mandatePit2`, `mandateStudent` i `mandateUnder26`. W obu kalkulatorach włączysz podwyższone koszty uzyskania przychodu na etacie przez `higherDeductibleExpenses`.
 
 Przechodzisz z wersji 0.1.0? Odśwież listę narzędzi w aplikacji i popraw zapisane wywołania oraz kod, który odczytuje wyniki. Serwer nie przyjmuje starych nazw ani zastąpionych wartości. Szczegóły znajdziesz w [historii zmian](CHANGELOG.md#020).
 

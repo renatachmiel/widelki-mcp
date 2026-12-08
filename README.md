@@ -39,6 +39,8 @@ In v0.2.0, tool names, parameters, and server-generated descriptions and message
 
 For occupation pay, call `find_occupation` first. Pass the returned slug or code to `get_occupation_salary`; if two occupations fit, ask which the user means.
 
+Carry the detected region and experience level into each occupation pay call. `warszawa` covers Warsaw and surroundings, `mazowieckie` the whole voivodeship and `mazowieckie-reg` the area outside the capital region. `regional_pay` links to an aggregate average and `median_pay` points to the national median section. `unsupported_geography` means the request is outside the Polish data scope. For `compare_locations`, preserve the locations and use the proposed calls for the same occupation, one call per data region. `clarify_region` asks the client to clarify before requesting pay.
+
 Example `tools/call` arguments:
 
 - `find_occupation`: `{"query":"software engineer"}`
@@ -46,7 +48,7 @@ Example `tools/call` arguments:
 - `calculate_net_pay`: `{"amount":7000,"mode":"net","year":2027,"ppk":false}`. Use `"mode":"gross"` for a gross input.
 - `compare_contracts`: `{"gross":10000,"b2bRate":13000,"b2bForm":"flat_rate","b2bFlatRate":0.12,"b2bSocialInsurance":"full","mandateGross":9000}`
 
-`compare_contracts` also accepts January take-home pay in `employmentNet` in place of `gross`. The other `b2bForm` values are `flat_tax` and `progressive`; the other `b2bSocialInsurance` values are `reduced` and `start_relief`. Set mandate options with `mandateSick`, `mandatePit2`, `mandateStudent` and `mandateUnder26`. Both payroll tools accept `higherDeductibleExpenses` for the higher standard employment deduction.
+The contract comparison covers 2026. The supplementary `uop.netAvgMonthly2027` field applies only to employment. `compare_contracts` also accepts January take-home pay in `employmentNet` in place of `gross`. The other `b2bForm` values are `flat_tax` and `progressive`; the other `b2bSocialInsurance` values are `reduced` and `start_relief`. Set mandate options with `mandateSick`, `mandatePit2`, `mandateStudent` and `mandateUnder26`. Both payroll tools accept `higherDeductibleExpenses` for the higher standard employment deduction.
 
 Upgrading from v0.1.0? Refresh the tool list in your client and update any saved calls and result parsers. The old names and values are not accepted as aliases. See the [changelog](CHANGELOG.md#020) for the breaking changes.
 
