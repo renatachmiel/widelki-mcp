@@ -39,6 +39,8 @@ In v0.2.0, tool names, parameters, and server-generated descriptions and message
 
 For occupation pay, call `find_occupation` first. Pass the returned slug or code to `get_occupation_salary`; if two occupations fit, ask which the user means.
 
+Carry the detected region and experience level into each occupation pay call. `warszawa` covers Warsaw and surroundings, `mazowieckie` the whole voivodeship and `mazowieckie-reg` the area outside the capital region. `regional_pay` links to an aggregate average and `median_pay` points to the national median section. `unsupported_geography` means the requested work location is outside the available data coverage, including a Polish locality without a reliable data-region match. For `compare_locations`, preserve the locations and use the proposed calls for the same occupation, one call per data region. For `clarify_region`, ask the single question from `explanation` and repeat `find_occupation` with the clarified work location and the relevant details of the original request before requesting pay.
+
 Example `tools/call` arguments:
 
 - `find_occupation`: `{"query":"software engineer"}`
@@ -46,7 +48,7 @@ Example `tools/call` arguments:
 - `calculate_net_pay`: `{"amount":7000,"mode":"net","year":2027,"ppk":false}`. Use `"mode":"gross"` for a gross input.
 - `compare_contracts`: `{"gross":10000,"b2bRate":13000,"b2bForm":"flat_rate","b2bFlatRate":0.12,"b2bSocialInsurance":"full","mandateGross":9000}`
 
-`compare_contracts` also accepts January take-home pay in `employmentNet` in place of `gross`. The other `b2bForm` values are `flat_tax` and `progressive`; the other `b2bSocialInsurance` values are `reduced` and `start_relief`. Set mandate options with `mandateSick`, `mandatePit2`, `mandateStudent` and `mandateUnder26`. Both payroll tools accept `higherDeductibleExpenses` for the higher standard employment deduction.
+The contract comparison covers 2026. The supplementary `uop.netAvgMonthly2027` field applies only to employment. `compare_contracts` also accepts January take-home pay in `employmentNet` in place of `gross`. The other `b2bForm` values are `flat_tax` and `progressive`; the other `b2bSocialInsurance` values are `reduced` and `start_relief`. Set mandate options with `mandateSick`, `mandatePit2`, `mandateStudent` and `mandateUnder26`. Both payroll tools accept `higherDeductibleExpenses` for the higher standard employment deduction.
 
 Upgrading from v0.1.0? Refresh the tool list in your client and update any saved calls and result parsers. The old names and values are not accepted as aliases. See the [changelog](CHANGELOG.md#020) for the breaking changes.
 
@@ -86,7 +88,7 @@ These are estimates for comparison, not tax or legal advice. They do not predict
 
 Keep requests reasonable. The hosted service limits each IP address to **60 POST requests per minute per Cloudflare edge location**. On HTTP `429`, wait for `Retry-After` (60 seconds) before retrying.
 
-The application does not log raw tool inputs or request bodies. No names, identifiers or payslips are needed; use an occupation or a hypothetical amount. The edge rate limiter uses the connecting IP. Hosting infrastructure and your MCP client may process or log request metadata separately.
+The application does not log raw tool inputs or request bodies. No names, identifiers or payslips are needed; use an occupation or a hypothetical amount. The edge rate limiter uses the connecting IP. Hosting infrastructure and your MCP client may process or log request metadata separately. [Privacy policy](https://widelkiplacowe.pl/polityka-prywatnosci/).
 
 The server is tested after every change. [Health and version](https://mcp.widelkiplacowe.pl/health) · [CI runs](https://github.com/renatachmiel/widelki-mcp/actions). For a wrong figure or a connection problem, [open an issue](https://github.com/renatachmiel/widelki-mcp/issues/new/choose) or email [kontakt@widelkiplacowe.pl](mailto:kontakt@widelkiplacowe.pl). We usually reply within three working days. For security reports, use [private disclosure](SECURITY.md).
 

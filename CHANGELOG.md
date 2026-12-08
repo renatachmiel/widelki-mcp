@@ -4,6 +4,15 @@ This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Fixed
+
+- When an explicit work location cannot be resolved, `find_occupation` asks for clarification before offering pay. An unmapped Polish locality receives a scope explanation without a substitute estimate.
+- Links from occupation lookup use published titles instead of echoing the full query in the URL.
+
+- Regional wage averages link to GUS Local Data Bank figures. Aggregate median queries link to the national median section. Occupation searches flag recognised locations outside Poland and retain both places in domestic comparisons.
+- Occupation searches distinguish the whole Mazowieckie voivodeship, Warsaw and surroundings, and the area outside the capital region. Follow-up calls retain the region and experience level. Regional payroll suggestions use the estimated regional gross midpoint.
+- Contract comparisons explicitly use 2026 rates. Employment calculations for 2027 omit the contract comparison suggestion.
+
 ### Added
 
 - `GET` and `HEAD /.well-known/openai-apps-challenge` return the OpenAI Apps domain-verification token from the `OPENAI_APPS_CHALLENGE` Worker secret as plain text. The path is not rate limited. Other methods return 405, and a missing secret returns 404.

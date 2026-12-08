@@ -254,11 +254,11 @@ export function calculateNetPay(rawArgs: Record<string, unknown>): McpToolEnvelo
 
   const otherYear: 2026 | 2027 = year === 2026 ? 2027 : 2026;
   const nextSteps = [
-    {
+    ...(year === 2026 ? [{
       tool: 'compare_contracts' as const,
-      description: `Compare ${fmtZlAuto(gross)} gross under an employment contract with B2B and a mandate contract`,
+      description: `Compare ${fmtZlAuto(gross)} gross under an employment contract with B2B and a mandate contract using 2026 rates`,
       arguments: { gross, ppk, under26, higherDeductibleExpenses },
-    },
+    }] : []),
     {
       tool: 'calculate_net_pay' as const,
       description: `Check the same gross salary of ${fmtZlAuto(gross)} using ${otherYear} rates`,
@@ -352,6 +352,9 @@ export function calculateNetPay(rawArgs: Record<string, unknown>): McpToolEnvelo
 }
 
 export function compareContracts(rawArgs: Record<string, unknown>): McpToolEnvelope<Record<string, unknown>> {
+  if (Object.hasOwn(rawArgs, 'year')) {
+    throw new ToolInputError('Unknown parameter "year" for compare_contracts. The full comparison uses 2026 rates only. Use calculate_net_pay for employment pay in 2027.');
+  }
   assertAllowedKeys(rawArgs, COMPARE_ALLOWED_KEYS, 'compare_contracts');
 
   if (rawArgs.gross === undefined && rawArgs.employmentNet === undefined) {
@@ -477,10 +480,11 @@ export function compareContracts(rawArgs: Record<string, unknown>): McpToolEnvel
     : '';
 
   const explanation =
-    `At ${fmtZlAuto(gross)} gross under an employment contract, average monthly take-home pay is ${fmtZl2(uopRes.net)} and total employer cost is ${fmtZl2(uopRes.erCost)}. ` +
+    `Full contract comparison using 2026 rates. At ${fmtZlAuto(gross)} gross under an employment contract, average monthly take-home pay is ${fmtZl2(uopRes.net)} and total employer cost is ${fmtZl2(uopRes.erCost)}. ` +
     beSentence +
     offeredSentence +
-    ` Under a mandate contract, ${fmtZlAuto(mandateGross)} gross gives ${fmtZl2(mandateSelected.net)} take-home pay.`;
+    ` Under a mandate contract, ${fmtZlAuto(mandateGross)} gross gives ${fmtZl2(mandateSelected.net)} take-home pay.` +
+    ' The separate 2027 figure (uop.netAvgMonthly2027) uses 2027 employment rates only. A 2027 B2B or mandate comparison is unavailable.';
 
   const sharedCompareArgs: Record<string, unknown> = {
     gross,
@@ -504,7 +508,7 @@ export function compareContracts(rawArgs: Record<string, unknown>): McpToolEnvel
       ? [
           {
             tool: 'compare_contracts' as const,
-            description: 'Run the same comparison with the 19% flat tax instead of the flat-rate tax on revenue',
+            description: 'Run the 2026 comparison with the 19% flat tax instead of the flat-rate tax on revenue',
             arguments: {
               ...sharedCompareArgs,
               b2bForm: 'flat_tax',
@@ -514,7 +518,7 @@ export function compareContracts(rawArgs: Record<string, unknown>): McpToolEnvel
       : [
           {
             tool: 'compare_contracts' as const,
-            description: 'Run the same comparison with the 12% flat-rate tax on revenue',
+            description: 'Run the 2026 comparison with the 12% flat-rate tax on revenue',
             arguments: {
               ...sharedCompareArgs,
               b2bForm: 'flat_rate',
@@ -524,7 +528,7 @@ export function compareContracts(rawArgs: Record<string, unknown>): McpToolEnvel
         ]),
     {
       tool: 'calculate_net_pay' as const,
-      description: `See your take-home pay for each month of the year on ${fmtZlAuto(gross)} gross under an employment contract`,
+      description: `See your take-home pay for each month of 2026 on ${fmtZlAuto(gross)} gross under an employment contract`,
       arguments: { amount: gross, mode: 'gross', year: 2026, ppk, under26, higherDeductibleExpenses },
     },
     {

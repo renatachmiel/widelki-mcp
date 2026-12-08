@@ -33,13 +33,13 @@ export const TOOLS: McpToolDefinition[] = [
     name: 'find_occupation',
     title: 'Find a Polish occupation and its GUS group code',
     description:
-      'Looks up Polish or English job titles and returns the occupation slug and GUS group code for get_occupation_salary.\nPL: ile zarabia, zarobki, widełki płacowe, pensja, kod zawodu GUS',
+      'Resolves Polish occupation searches and location comparisons, links to aggregate GUS averages or medians and flags locations outside Poland.\nPL: ile zarabia, zarobki, widełki płacowe, pensja, kod zawodu GUS',
     inputSchema: {
       type: 'object',
       properties: {
         query: {
           type: 'string',
-          description: 'Occupation, job title or GUS group code, e.g. "software engineer", "główna księgowa", "senior java Warszawa" or "251".',
+          description: 'Complete pay question, occupation, job title or GUS group code, e.g. "software engineer", "główna księgowa", "senior java Warszawa" or "251".',
           minLength: 1,
           maxLength: 160,
         },
@@ -83,7 +83,7 @@ export const TOOLS: McpToolDefinition[] = [
         },
         region: {
           type: 'string',
-          description: 'Canonical GUS region slug returned by find_occupation, e.g. "polska" (nationwide, the default), "warszawa" (Warsaw), "mazowieckie-reg" (Mazovia outside the Warsaw capital region) or "małopolskie".',
+          description: 'Canonical GUS region slug returned by find_occupation, e.g. "polska" (nationwide, the default), "mazowieckie" (whole voivodeship), "warszawa" (Warsaw and surroundings), "mazowieckie-reg" (Mazovia outside the Warsaw capital region) or "małopolskie".',
           default: 'polska',
         },
       },
@@ -147,7 +147,7 @@ export const TOOLS: McpToolDefinition[] = [
     name: 'compare_contracts',
     title: 'Compare employment, B2B and mandate contracts in Poland',
     description:
-      'Compares 2026 take-home pay for an employment contract, B2B and a contract of mandate, including the matching B2B rate.\nPL: umowa o pracę, B2B, zlecenie, UoP, na rękę, faktura',
+      'Compares employment, B2B and a contract of mandate using 2026 rates only, with a separate employment-only 2027 reference.\nPL: umowa o pracę, B2B, zlecenie, UoP, na rękę, faktura',
     inputSchema: {
       type: 'object',
       properties: {
