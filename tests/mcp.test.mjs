@@ -115,9 +115,9 @@ async function mcpPost(body, headers = {}, env = {}) {
   );
 }
 
-async function callToolHttp(name, args = {}) {
+async function callToolHttp(name, args = {}, post = mcpPost) {
   const id = rpcId++;
-  const res = await mcpPost({
+  const res = await post({
     jsonrpc: '2.0',
     id,
     method: 'tools/call',
@@ -375,7 +375,11 @@ test('Rate year follows the selected ruleset, including on errors, independently
   };
   for (const [time, year] of [['2026-12-31T22:59:59Z', 2026], ['2026-12-31T23:00:00Z', 2027]]) {
     t.mock.timers.setTime(Date.parse(time));
-    checkRates((await net({ amount: 10_000 })).envelope, year);
+    const employment = (await net({ amount: 10_000 })).envelope;
+    checkRates(employment, year);
+    const comparisonSteps = employment.nextSteps.filter(({ tool }) => tool === 'compare_contracts');
+    assert.equal(comparisonSteps.length, year === 2026 ? 1 : 0);
+    if (comparisonSteps.length) assert.match(comparisonSteps[0].description, /2026 rates/);
     checkRates((await net({})).envelope, year);
     const search = await callToolHttp('find_occupation', { query: 'programista' });
     assertProvenance(search.envelope, null);
@@ -383,6 +387,7 @@ test('Rate year follows the selected ruleset, including on errors, independently
     checkRates(gus, year);
     assert.equal(gus.data.rawDeciles2024.period, '2024-10');
     assert.equal(gus.data.netAndEmployerCostAtMedian.ratesYear, year);
+    assert.match(gus.nextSteps.find(({ tool }) => tool === 'compare_contracts').description, /2026 rates/);
     for (const slug of ['policjant', 'sedzia']) {
       assertProvenance((await callToolHttp('get_occupation_salary', { slug })).envelope, 2026);
     }
@@ -595,6 +600,307 @@ test('Occupation search matches the website alias dictionary and prioritizes lon
   assert.equal(searchAcc.data.matches[0].roleSlug, 'ksiegowa');
   assert.equal(searchAcc.data.ambiguous, true);
   assert.ok(searchAcc.data.matches.some((m) => m.code === '241'));
+});
+
+// Set MCP_REGRESSION_URL to the local Wrangler endpoint to run these same
+// protocol assertions over HTTP in the Workers runtime.
+function callRegionalTool(name, args) {
+  const rawUrl = process.env.MCP_REGRESSION_URL;
+  if (!rawUrl) return callToolHttp(name, args);
+  const url = new URL(rawUrl);
+  assert.equal(url.protocol, 'http:');
+  assert.equal(url.hostname, '127.0.0.1');
+  assert.equal(url.pathname, '/mcp');
+  return callToolHttp(name, args, (body) => fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
+    body: JSON.stringify(body),
+    redirect: 'error',
+    signal: AbortSignal.timeout(15_000),
+  }));
+}
+
+test('Codex audit regression covers all 15 prompts through MCP tools/call', async (t) => {
+  const find = async (query) => (await callRegionalTool('find_occupation', { query, limit: 3 })).envelope;
+  const pay = async (args) => (await callRegionalTool('get_occupation_salary', args)).envelope;
+  const calc = async (args) => (await callRegionalTool('calculate_net_pay', args)).envelope;
+  const checkOccupation = async (query, code, region, level = 'typical') => {
+    const lookup = await find(query);
+    assert.equal(lookup.data.matches[0]?.code, code);
+    assert.equal(lookup.data.detectedContext.region, region);
+    assert.equal(lookup.data.detectedContext.level, level);
+    const step = lookup.nextSteps[0];
+    assert.equal(step.tool, 'get_occupation_salary');
+    const result = await pay(step.arguments);
+    assert.equal(result.data.code, code);
+    assert.equal(result.data.bandEstimate.region, region);
+    assert.equal(result.data.bandEstimate.level, level);
+    assert.match(result.data.bandEstimate.note, /no separate city, specialisation or remote-work estimates/);
+    if (region !== 'polska') {
+      assert.equal(result.nextSteps.find(({ tool }) => tool === 'calculate_net_pay').arguments.amount, result.data.bandEstimate.midGross);
+      const compareStep = result.nextSteps.find(({ tool }) => tool === 'compare_contracts');
+      assert.equal(compareStep.arguments.gross, result.data.bandEstimate.midGross);
+      assert.match(compareStep.description, /2026 rates/);
+    }
+    return lookup;
+  };
+  const checkForeign = async (query, expected) => {
+    const result = await find(query);
+    assert.equal(result.data.intent, 'unsupported_geography');
+    assert.equal(result.data.detectedContext.region, null);
+    assert.ok(result.data.foreignPlaces.includes(expected));
+    assert.deepEqual(result.data.matches, []);
+    assert.deepEqual(result.nextSteps, []);
+    assert.match(result.explanation, /Poland only/);
+  };
+
+  const cases = [
+    ['Kraków city average', async () => {
+      const result = await find('Średnia pensja w Krakowie');
+      assert.equal(result.data.intent, 'regional_pay');
+      assert.equal(new URL(result.url).pathname, '/zarobki-w-regionie/krakow/');
+      assert.deepEqual(result.data.matches, []);
+      assert.deepEqual(result.nextSteps, []);
+    }],
+    ['national median', async () => {
+      const result = await find('Mediana wynagrodzeń w Polsce');
+      assert.equal(result.data.intent, 'median_pay');
+      assert.equal(new URL(result.url).hash, '#mediana');
+      assert.match(result.explanation, /median.*reporting period/);
+      assert.deepEqual(result.data.matches, []);
+      assert.deepEqual(result.nextSteps, []);
+    }],
+    ['nurse in Berlin', () => checkForeign('Ile zarabia pielęgniarka w Berlinie?', 'Berlin')],
+    ['C+E driver in Czechia', () => checkForeign('Kierowca C+E w Czechach', 'Czechia')],
+    ['senior Java developer in Wrocław', () => checkOccupation('Senior Java developer Wrocław', '251', 'dolnośląskie', 'senior')],
+    ['junior accountant in Łódź without diacritics', async () => {
+      const lookup = await checkOccupation('mlodsza ksiegowa Lodz', '331', 'łódzkie', 'junior');
+      assert.equal(lookup.data.matches[0].roleSlug, 'ksiegowa');
+      const alternate = lookup.nextSteps.find(({ arguments: args }) => args.code === '241');
+      assert.equal(alternate.arguments.region, 'łódzkie');
+      assert.equal(alternate.arguments.level, 'junior');
+    }],
+    ['warehouse worker in Lubuskie', () => checkOccupation('Magazynier w województwie lubuskim', '432', 'lubuskie')],
+    ['electrician in Gdańsk and Gdynia', async () => {
+      const result = await find('Elektryk w Gdańsku i Gdyni');
+      assert.equal(result.data.intent, 'compare_locations');
+      assert.deepEqual(result.data.locations, [{ name: 'Gdańsk', region: 'pomorskie' }, { name: 'Gdynia', region: 'pomorskie' }]);
+      assert.match(result.explanation, /one regional estimate/);
+      assert.deepEqual(result.nextSteps.map(({ arguments: args }) => args), [{ slug: 'elektryk', region: 'pomorskie' }]);
+      assert.equal((await pay(result.nextSteps[0].arguments)).data.code, '741');
+    }],
+    ['nurse in Warsaw and Kraków', async () => {
+      const result = await find('Pielęgniarka w Warszawie czy w Krakowie?');
+      assert.equal(result.data.intent, 'compare_locations');
+      assert.deepEqual(result.data.locations, [{ name: 'Warszawa', region: 'warszawa' }, { name: 'Kraków', region: 'małopolskie' }]);
+      assert.deepEqual(result.nextSteps.map(({ arguments: args }) => args), [
+        { slug: 'pielegniarka', region: 'warszawa' },
+        { slug: 'pielegniarka', region: 'małopolskie' },
+      ]);
+      for (const { arguments: args } of result.nextSteps) {
+        const salary = await pay(args);
+        assert.equal(salary.data.code, '222');
+        assert.equal(salary.data.bandEstimate.regionName, gusJson.regions[args.region].n);
+        assert.ok(result.explanation.includes(salary.data.bandEstimate.regionName));
+      }
+    }],
+    ['warehouse manager in Szczecin', () => checkOccupation('Kierownik magazynu Szczecin', '132', 'zachodniopomorskie')],
+    ['QA automation tester in Poznań', () => checkOccupation('QA tester automatyzujący Poznań', '251', 'wielkopolskie')],
+    ['remote data analyst in Poland', async () => {
+      const result = await checkOccupation('Data analyst praca zdalna w Polsce', '251', 'polska');
+      assert.deepEqual(result.data.locations, [{ name: 'Polska', region: 'polska' }]);
+      assert.match(result.explanation, /remote-work arrangement/);
+    }],
+    ['30,000 PLN gross employment vs B2B in 2027', async () => {
+      const net = await calc({ amount: 30_000, year: 2027 });
+      assert.equal(net.ratesYear, 2027);
+      assert.equal(net.nextSteps.some(({ tool }) => tool === 'compare_contracts'), false);
+      const { rawResult, envelope: unsupported } = await callRegionalTool('compare_contracts', { gross: 30_000, year: 2027 });
+      assert.equal(rawResult.isError, true);
+      assert.match(unsupported.error, /2026 rates only/);
+      const { envelope: comparison } = await callRegionalTool('compare_contracts', { gross: 30_000 });
+      assert.equal(comparison.ratesYear, 2026);
+      assert.equal(comparison.data.uop.netAvgMonthly2027, net.data.net);
+      assert.match(comparison.explanation, /2026 rates.*2027 employment rates only/);
+    }],
+    ['4,900 PLN gross under the 2027 full-time minimum', async () => {
+      const result = await calc({ amount: 4_900, year: 2027 });
+      assert.equal(result.ratesYear, 2027);
+      assert.equal(result.data.assumptions.minWageFullTime, 4_950);
+      assert.equal(result.data.belowMinWage, true);
+      assert.equal(result.nextSteps.some(({ tool }) => tool === 'compare_contracts'), false);
+    }],
+    ['January 2026 reverse net calculation with PPK', async () => {
+      const result = await calc({ amount: 10_000, mode: 'net', year: 2026, ppk: true });
+      assert.equal(result.ratesYear, 2026);
+      assert.equal(result.data.mode, 'net');
+      assert.equal(result.data.assumptions.ppk, true);
+      assert.equal(result.data.gross, 14_654);
+      assert.equal(result.data.firstMonthNet, 9_999.82);
+      assert.equal(result.data.monthlyBreakdown[0].month, 1);
+      const compare = result.nextSteps.find(({ tool }) => tool === 'compare_contracts');
+      assert.equal(compare.arguments.ppk, true);
+      assert.match(compare.description, /2026 rates/);
+    }],
+  ];
+  for (const [index, [name, run]] of cases.entries()) {
+    await t.test((index + 1) + '. ' + name, run);
+  }
+});
+
+test('MCP geography keeps foreign scopes, domestic names and explicit comparison arguments distinct', async () => {
+  for (const query of [
+    'Pielęgniarka Berlin',
+    'Pielęgniarka w Niemczech',
+    'Kierowca C+E w Republice Czeskiej',
+    'Kierowca C+E in the Czech Republic',
+    'Nurse in Germany',
+    'Starsza pielęgniarka w Warszawie czy w Berlinie?',
+    'Kierowca C+E Czechia vs Poland',
+    'Średnia pensja za granicą',
+    'Senior Java developer w Niemczech, firma z Polski',
+  ]) {
+    const { envelope } = await callRegionalTool('find_occupation', { query });
+    assert.equal(envelope.data.intent, 'unsupported_geography', query);
+    assert.deepEqual(envelope.nextSteps, [], query);
+  }
+
+  for (const [query, region] of [
+    ['Księgowa ze znajomością niemieckiego', 'polska'],
+    ['Senior Java developer Wroclaw, firma z Niemiec', 'dolnośląskie'],
+    ['Księgowa w Warszawie dla klienta z Berlina', 'warszawa'],
+    ['Pielęgniarka w Czechowicach-Dziedzicach', 'polska'],
+    ['Kierowca C+E w Niemczy', 'polska'],
+    ['Pielęgniarka na Pradze-Północ w Warszawie', 'warszawa'],
+    ['Księgowa we wsi Czechy', 'polska'],
+    ['Mediana zarobków programisty w Polsce', 'polska'],
+  ]) {
+    const { envelope } = await callRegionalTool('find_occupation', { query });
+    assert.ok(envelope.data.matches.length, query);
+    assert.equal(envelope.data.detectedContext.region, region, query);
+  }
+
+  const { envelope: nationalAverage } = await callRegionalTool('find_occupation', { query: 'Średnie wynagrodzenie w Polsce' });
+  assert.equal(nationalAverage.data.intent, 'regional_pay');
+  assert.equal(new URL(nationalAverage.url).pathname, '/srednia-krajowa/');
+  assert.deepEqual(nationalAverage.data.matches, []);
+
+  const { envelope: localMedian } = await callRegionalTool('find_occupation', { query: 'Mediana zarobków w Krakowie' });
+  assert.equal(localMedian.data.intent, 'median_pay');
+  assert.match(localMedian.explanation, /nationwide reference only/);
+  assert.deepEqual(localMedian.nextSteps, []);
+
+  const { envelope: seniorComparison } = await callRegionalTool('find_occupation', { query: 'Senior Java developer Kraków vs Warszawa' });
+  assert.deepEqual(seniorComparison.nextSteps.map(({ arguments: args }) => args), [
+    { code: '251', level: 'senior', region: 'małopolskie' },
+    { code: '251', level: 'senior', region: 'warszawa' },
+  ]);
+  for (const [query, regions] of [
+    ['Programista w regionie warszawskim stołecznym i Krakowie', ['warszawa', 'małopolskie']],
+    ['Programista poza regionem stołecznym i w Krakowie', ['mazowieckie-reg', 'małopolskie']],
+  ]) {
+    const { envelope } = await callRegionalTool('find_occupation', { query });
+    assert.equal(envelope.data.intent, 'compare_locations', query);
+    assert.deepEqual(envelope.nextSteps.map(({ arguments: args }) => args.region), regions, query);
+  }
+  for (const [region, expected] of [
+    ['Warszawa i Kraków', /one region/],
+    ['region warszawski stołeczny i Kraków', /one region/],
+    ['Warszawa i Berlin', /Poland only/],
+    ['Czechy', /Poland only/],
+  ]) {
+    const { rawResult, envelope } = await callRegionalTool('get_occupation_salary', { code: '251', region });
+    assert.equal(rawResult.isError, true, region);
+    assert.match(envelope.error, expected, region);
+  }
+});
+
+test('Regional MCP redirects aggregate wage queries to BDL data without occupation matches', async () => {
+  for (const [query, path] of [
+    ['Jaka jest średnia pensja w województwie mazowieckim?', '/zarobki-w-regionie/'],
+    ['średnia pensja na Mazowieckim', '/zarobki-w-regionie/'],
+    ['Jakie są średnie zarobki na całym Mazowszu?', '/zarobki-w-regionie/'],
+    ['Jaka jest średnia pensja w województwie mazowieckim obecnie?', '/zarobki-w-regionie/'],
+    ['Średnia pensja na Mazowszu poza regionem stołecznym', '/zarobki-w-regionie/'],
+    ['Przeciętne miesięczne wynagrodzenie brutto w woj. dolnośląskim', '/zarobki-w-regionie/'],
+    ['Ile wynoszą średnie zarobki w Warszawie?', '/zarobki-w-regionie/warszawa/'],
+    ['Średnia pensja w Krakowie', '/zarobki-w-regionie/krakow/'],
+    ['Average salary in Radom', '/zarobki-w-regionie/'],
+    ['Średnia pensja w Sochaczewie', '/zarobki-w-regionie/'],
+    ['średnia pensja w sochaczewie', '/zarobki-w-regionie/'],
+    ['Średnia pensja w mieście sochaczew', '/zarobki-w-regionie/'],
+  ]) {
+    const { rawResult, envelope } = await callRegionalTool('find_occupation', { query });
+    assert.notEqual(rawResult.isError, true, query);
+    assert.equal(envelope.data.intent, 'regional_pay', query);
+    assert.deepEqual(envelope.data.matches, [], query);
+    assert.deepEqual(envelope.nextSteps, [], query);
+    assert.equal(new URL(envelope.url).pathname, path, query);
+    assert.match(envelope.source.primary, /Bank Danych Lokalnych/, query);
+  }
+
+  const { envelope } = await callRegionalTool('find_occupation', { query: 'Średnia pensja w IT' });
+  assert.notEqual(envelope.data.intent, 'regional_pay');
+});
+
+test('Regional MCP preserves geography in occupation searches and salary follow-ups', async () => {
+  for (const [query, region] of [
+    ['programista województwo mazowieckie', 'mazowieckie'],
+    ['251 województwo mazowieckie', 'mazowieckie'],
+    ['Jaka jest średnia pensja programisty w województwie mazowieckim?', 'mazowieckie'],
+    ['programista poza regionem stołecznym', 'mazowieckie-reg'],
+    ['programista Warszawa', 'warszawa'],
+    ['programista Radom', 'mazowieckie-reg'],
+  ]) {
+    const { envelope } = await callRegionalTool('find_occupation', { query });
+    assert.equal(envelope.data.matches[0]?.code, '251', query);
+    assert.equal(envelope.data.detectedContext.region, region, query);
+    assert.ok(envelope.data.availableRegions.includes(region), query);
+    const calls = envelope.nextSteps.filter(({ tool }) => tool === 'get_occupation_salary');
+    assert.ok(calls.length, query);
+    for (const { arguments: args } of calls) {
+      assert.equal(args.region, region, query);
+      const { envelope: pay } = await callRegionalTool('get_occupation_salary', args);
+      assert.equal(pay.data.bandEstimate.region, region, query);
+      assert.equal(pay.data.bandEstimate.regionName, gusJson.regions[region].n, query);
+      const net = pay.nextSteps.find(({ tool }) => tool === 'calculate_net_pay');
+      const compare = pay.nextSteps.find(({ tool }) => tool === 'compare_contracts');
+      assert.equal(net.arguments.amount, pay.data.bandEstimate.midGross, query);
+      assert.equal(compare.arguments.gross, pay.data.bandEstimate.midGross, query);
+      for (const step of pay.nextSteps.filter(({ tool }) => tool === 'get_occupation_salary')) {
+        assert.equal(step.arguments.region, region, query);
+      }
+    }
+  }
+
+  const { envelope } = await callRegionalTool('find_occupation', { query: 'starsza księgowa Warszawa' });
+  const calls = envelope.nextSteps.filter(({ tool }) => tool === 'get_occupation_salary');
+  assert.equal(calls.length, 2);
+  for (const { arguments: args } of calls) {
+    assert.equal(args.region, 'warszawa');
+    assert.equal(args.level, 'senior');
+  }
+  const { envelope: salary } = await callRegionalTool('get_occupation_salary', calls[0].arguments);
+  const related = salary.nextSteps.find(({ tool }) => tool === 'get_occupation_salary');
+  assert.equal(related.arguments.region, 'warszawa');
+  assert.equal(related.arguments.level, 'senior');
+  const { envelope: relatedPay } = await callRegionalTool('get_occupation_salary', related.arguments);
+  assert.equal(relatedPay.data.bandEstimate.region, 'warszawa');
+
+  const { envelope: statutory } = await callRegionalTool('get_occupation_salary', { slug: 'sedzia', region: 'mazowieckie-reg' });
+  const broadGroup = statutory.nextSteps.find(({ tool }) => tool === 'get_occupation_salary');
+  assert.equal(broadGroup.arguments.region, 'mazowieckie-reg');
+});
+
+test('Regional MCP asks what to exclude for Mazovia outside Warsaw', async () => {
+  for (const query of ['Mazowsze poza Warszawą', 'programista na Mazowszu poza Warszawą', 'software engineer in Masovia excluding Warsaw']) {
+    const { envelope } = await callRegionalTool('find_occupation', { query });
+    assert.equal(envelope.data.intent, 'clarify_region', query);
+    assert.equal(envelope.data.detectedContext.region, null, query);
+    assert.equal(envelope.data.ambiguous, true, query);
+    assert.deepEqual(envelope.nextSteps, [], query);
+    assert.match(envelope.explanation, /city of Warsaw.*Warsaw capital region/, query);
+  }
 });
 
 test('Occupation pay handles conflicting identifiers, statutory roles, source dates and flat deciles', async (t) => {
