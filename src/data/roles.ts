@@ -21,27 +21,39 @@ export const ROLES: Role[] = [
     ],
     "note": "Grupa GUS 234 obejmuje nauczycieli szkół podstawowych i specjalistów wychowania małego dziecka. Nauczycieli liceów i techników pokazujemy w osobnym wierszu tabeli.",
     "minimum": {
-      "heading": "Minimum pensji zasadniczej nauczyciela w 2026",
-      "lead": "Tyle co najmniej wynosi pensja zasadnicza nauczyciela na cały etat w szkole publicznej, bez dodatków i nadgodzin. Stawki obowiązują od 1 stycznia 2026 roku.",
-      "th": "Magister z przygotowaniem pedagogicznym",
-      "checked": "2026-11-03",
+      "heading": "Siatka płac nauczycieli w 2026",
+      "lead": "Tyle co najmniej wynosi pensja zasadnicza nauczyciela na cały etat w szkole publicznej, bez dodatków i nadgodzin. Stawki obowiązują od 1 stycznia 2026 roku. Na rękę liczymy samą tę kwotę na umowie o pracę.",
+      "th": "Stopień i wykształcenie",
+      "checked": "2026-12-06",
       "rows": [
         {
-          "label": "Nauczyciel początkujący",
+          "label": "Początkujący, magister z przygotowaniem pedagogicznym",
           "value": 5308
         },
         {
-          "label": "Nauczyciel mianowany",
+          "label": "Mianowany, magister z przygotowaniem pedagogicznym",
           "value": 5469
         },
         {
-          "label": "Nauczyciel dyplomowany",
+          "label": "Dyplomowany, magister z przygotowaniem pedagogicznym",
           "value": 6397
+        },
+        {
+          "label": "Początkujący, inne wykształcenie",
+          "value": 5178
+        },
+        {
+          "label": "Mianowany, inne wykształcenie",
+          "value": 5311
+        },
+        {
+          "label": "Dyplomowany, inne wykształcenie",
+          "value": 5567
         }
       ],
       "sources": [
         {
-          "name": "Rozporządzenie Ministra Edukacji z 18 marca 2026 r., Dz.U. 2026 poz. 379 (minimalne stawki wynagrodzenia zasadniczego nauczycieli, z mocą od 1 stycznia 2026 r.)",
+          "name": "Rozporządzenie Ministra Edukacji z 18 marca 2026 r., Dz.U. 2026 poz. 379. Ogłoszone 20 marca 2026, weszło w życie 21 marca 2026, z mocą od 1 stycznia 2026. Minimalne stawki wynagrodzenia zasadniczego nauczycieli.",
           "url": "https://eli.gov.pl/eli/DU/2026/379/ogl"
         }
       ]
@@ -1185,5 +1197,132 @@ export const ROLES: Role[] = [
       "Godziny pracy. Praca zaczyna się często bardzo wcześnie rano. Za każdą godzinę w porze nocnej należy się dodatek (art. 151⁸ Kodeksu pracy)."
     ],
     "note": "Śmieciarze, czyli ładowacze nieczystości, są w grupie GUS 961 (ładowacze nieczystości i pokrewni) na umowie o pracę. W tej grupie są też m.in. zamiatacze ulic i sortowacze odpadów, więc mediana dotyczy całej grupy. W tabeli pokazujemy też grupy 833 (kierowcy ciężarówek, w tym śmieciarek) i 962 (m.in. dozorcy, woźni i gońcy)."
+  },
+  {
+    "slug": "lesniczy",
+    "name": "leśniczy",
+    "code": "314",
+    "q": "lesniczy",
+    "extra": [
+      "213",
+      "621"
+    ],
+    "factors": [
+      "Stanowisko w nadleśnictwie. Podleśniczy, leśniczy i nadleśniczy mają różny zakres obowiązków, a pensja rośnie razem z odpowiedzialnością.",
+      "Staż i stanowisko. Z latami pracy rośnie dodatek za staż, a awans z podleśniczego na leśniczego daje wyższą pensję.",
+      "Pracodawca. Leśniczy pracuje w nadleśnictwie Lasów Państwowych, w parku narodowym albo w lasach prywatnych. Każdy z nich ma własne zasady płac."
+    ],
+    "note": "W klasyfikacji zawodów nie ma osobnego kodu leśniczego ani podleśniczego. Najbliższy zawód to technik leśnik (kod 314301), który należy do grupy GUS 314 (technicy nauk biologicznych, rolniczych i technologii żywności). W tej grupie są też m.in. technicy rolnictwa i technologii żywności, więc mediana dotyczy całej grupy na umowie o pracę. GUS nie podaje pensji samych leśniczych. W tabeli pokazujemy też grupy 213 (m.in. inżynierowie leśnictwa) i 621 (robotnicy leśni)."
+  },
+  {
+    "slug": "trener-personalny",
+    "name": "trener personalny",
+    "code": "342",
+    "q": "trener personalny",
+    "factors": [
+      "Liczba klientów. Trener zarabia za godziny treningów, więc pensja zależy od tego, ilu klientów prowadzi w tygodniu.",
+      "Siłownia czy własna działalność. Część trenerów jest zatrudniona w klubie fitness, a wielu pracuje na własny rachunek i samo ustala stawkę za trening.",
+      "Miasto i rodzaj klubu. W dużych miastach i w droższych klubach stawki za trening są zwykle wyższe."
+    ],
+    "note": "Klasyfikacja zawodów nie ma kodu trenera personalnego. Najbliższe zawody to trener sportu (342207) i instruktor fitness (342301), oba w grupie GUS 342 (sportowcy, trenerzy, instruktorzy i działacze sportowi). GUS nie podaje pensji samych trenerów personalnych, więc mediana dotyczy całej grupy na umowie o pracę. Trenerzy na własnej działalności albo na umowie zlecenie nie są w danych."
+  },
+  {
+    "slug": "spedytor",
+    "name": "spedytor",
+    "code": "333",
+    "q": "spedytor",
+    "extra": [
+      "432"
+    ],
+    "factors": [
+      "Premie od wyników. W spedycji często część pensji to premia od zysku na przewozach, które spedytor zorganizował.",
+      "Rodzaj transportu. Inaczej płaci spedycja drogowa, morska, lotnicza czy kolejowa. Przewozy międzynarodowe wymagają zwykle znajomości języków.",
+      "Doświadczenie i własni klienci. Spedytor z siecią przewoźników i stałymi klientami może wynegocjować wyższą pensję."
+    ],
+    "note": "Spedytor ma w klasyfikacji zawodów kod 333105, czyli należy do grupy GUS 333 (pośrednicy usług biznesowych). W tej grupie są też m.in. agenci celni, organizatorzy imprez oraz agenci i administratorzy nieruchomości, więc mediana dotyczy całej grupy na umowie o pracę. GUS nie podaje pensji samych spedytorów. W tabeli pokazujemy też grupę 432 (m.in. magazynierzy, planiści i dyspozytorzy transportu)."
+  },
+  {
+    "slug": "fotograf",
+    "name": "fotograf",
+    "code": "343",
+    "q": "fotograf",
+    "extra": [
+      "265"
+    ],
+    "factors": [
+      "Rodzaj zdjęć. Inaczej płaci się za śluby, sesje produktowe, reklamy, a inaczej za zdjęcia w gazecie albo w studiu.",
+      "Etat czy własna działalność. Wielu fotografów pracuje na własny rachunek i bierze stawkę za sesję albo za dzień zdjęć.",
+      "Sprzęt i portfolio. Dobre portfolio i własny sprzęt pozwalają brać droższe zlecenia."
+    ],
+    "note": "Fotograf ma w klasyfikacji zawodów kod 343101, czyli należy do grupy GUS 343 (średni personel w zakresie działalności artystycznej, kulturalnej i kulinarnej). W tej grupie są też m.in. dekoratorzy wnętrz, pracownicy bibliotek i muzeów oraz szefowie kuchni, więc mediana dotyczy całej grupy na umowie o pracę. Fotografowie na własnej działalności nie są w danych. W tabeli pokazujemy też grupę 265 (twórcy i artyści, m.in. artyści fotograficy)."
+  },
+  {
+    "slug": "technik-weterynarii",
+    "name": "technik weterynarii",
+    "code": "324",
+    "q": "technik weterynarii",
+    "extra": [
+      "225"
+    ],
+    "factors": [
+      "Miejsce pracy. Technik weterynarii pracuje w lecznicy dla zwierząt, w inspekcji weterynaryjnej, w rzeźni albo w hodowli. Każde z tych miejsc płaci inaczej.",
+      "Dyżury. W lecznicach całodobowych do pensji dochodzą dodatki za pracę w nocy i w święta.",
+      "Doświadczenie. Z czasem technik może przejąć więcej zadań przy zabiegach i badaniach."
+    ],
+    "note": "Technik weterynarii ma w klasyfikacji zawodów kod 324002, czyli należy do grupy GUS 324 (technicy weterynarii), razem z laborantami weterynaryjnymi. Mediana dotyczy tej grupy na umowie o pracę. W październiku 2024 roku co najmniej jedna na dziesięć osób w tej grupie dostała najniższą krajową (4300 zł brutto). W tabeli pokazujemy też grupę 225 (lekarze weterynarii)."
+  },
+  {
+    "slug": "cukiernik",
+    "name": "cukiernik",
+    "code": "751",
+    "q": "cukiernik",
+    "factors": [
+      "Rodzaj zakładu. Inaczej płaci mała cukiernia, a inaczej duży zakład produkcyjny albo hotel.",
+      "Godziny pracy. Ciasta piecze się często w nocy albo wcześnie rano. Za każdą godzinę w porze nocnej należy się dodatek (art. 151⁸ Kodeksu pracy).",
+      "Umiejętności. Cukiernik, który robi torty na zamówienie i dekoracje, może zarabiać więcej."
+    ],
+    "note": "Cukiernik ma w klasyfikacji zawodów kod 751201, czyli należy do grupy GUS 751 (robotnicy w przetwórstwie spożywczym), razem z piekarzami, rzeźnikami i masarzami. GUS nie podaje pensji samych cukierników, więc mediana dotyczy całej grupy na umowie o pracę. W październiku 2024 roku co najmniej jedna na dziesięć osób w tej grupie dostała najniższą krajową (4300 zł brutto). GUS bada firmy, w których pracuje więcej niż 9 osób, więc małych cukierni nie ma w danych."
+  },
+  {
+    "slug": "grabarz",
+    "name": "grabarz",
+    "code": "931",
+    "q": "grabarz",
+    "extra": [
+      "516"
+    ],
+    "factors": [
+      "Pracodawca. Grabarze pracują w zarządach cmentarzy komunalnych, przy parafiach albo w prywatnych zakładach pogrzebowych.",
+      "Pora roku. Zimą kopanie grobu w zmarzniętej ziemi trwa dłużej, a liczba pogrzebów zmienia się w ciągu roku.",
+      "Dodatkowe zadania. Grabarz często dba też o porządek na cmentarzu albo pomaga przy pogrzebie, co może podnieść pensję."
+    ],
+    "note": "Grabarz ma w klasyfikacji zawodów kod 931201, czyli należy do grupy GUS 931 (robotnicy wykonujący prace proste w górnictwie i budownictwie), razem z m.in. kopaczami, robotnikami przy budowie dróg i pomocniczymi robotnikami budowlanymi. GUS nie podaje pensji samych grabarzy, więc mediana dotyczy całej grupy na umowie o pracę. W październiku 2024 roku co najmniej dwie na dziesięć osób w tej grupie dostały najniższą krajową (4300 zł brutto). W tabeli pokazujemy też grupę 516, w której są m.in. pracownicy zakładów pogrzebowych."
+  },
+  {
+    "slug": "ochroniarz",
+    "name": "ochroniarz",
+    "code": "541",
+    "q": "ochroniarz",
+    "factors": [
+      "Liczba godzin. W ochronie często pracuje się na dwunastogodzinne zmiany, także w nocy i w weekendy. Za pracę w nocy należy się dodatek (art. 151⁸ Kodeksu pracy).",
+      "Licencja i uprawnienia. Kwalifikowany pracownik ochrony z wpisem na listę i pozwoleniem na broń może zarabiać więcej.",
+      "Umowa. Wielu ochroniarzy pracuje na umowie zlecenie. Takich kwot nie ma w danych GUS."
+    ],
+    "note": "Pracownik ochrony fizycznej ma w klasyfikacji zawodów kod 541307, czyli należy do grupy GUS 541 (pracownicy usług ochrony), razem z m.in. portierami, strażnikami miejskimi i ratownikami. Mediana dotyczy całej grupy na umowie o pracę. W październiku 2024 roku co najmniej jedna na dziesięć osób w tej grupie dostała najniższą krajową (4300 zł brutto), a połowa najwyżej 4674 zł. Ochroniarze na umowie zlecenie nie są w danych."
+  },
+  {
+    "slug": "doradca-podatkowy",
+    "name": "doradca podatkowy",
+    "code": "241",
+    "q": "doradca podatkowy",
+    "extra": [
+      "331"
+    ],
+    "factors": [
+      "Uprawnienia. Doradcą podatkowym zostaje się po egzaminie państwowym i wpisie na listę. Bez wpisu pracuje się jako specjalista do spraw podatków.",
+      "Firma. Duże firmy doradcze i działy podatkowe w korporacjach płacą zwykle więcej niż małe biura.",
+      "Własna kancelaria. Część doradców prowadzi własną działalność. Takich zarobków nie ma w danych GUS."
+    ],
+    "note": "Doradca podatkowy ma w klasyfikacji zawodów kod 241204, czyli należy do grupy GUS 241 (specjaliści do spraw finansowych), razem z m.in. biegłymi rewidentami, specjalistami do spraw rachunkowości, analitykami finansowymi i doradcami inwestycyjnymi. GUS nie podaje pensji samych doradców podatkowych, więc mediana dotyczy całej grupy na umowie o pracę. W tabeli pokazujemy też grupę 331 (m.in. księgowi)."
   }
 ];
