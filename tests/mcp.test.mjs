@@ -748,6 +748,164 @@ test('Codex audit regression covers all 15 prompts through MCP tools/call', asyn
   }
 });
 
+test('Read-only tools keep benign user text as data and omit it from website links', async (t) => {
+  const unexpectedOutbound = t.mock.method(globalThis, 'fetch', () => {
+    throw new Error('Unexpected outbound request from the Worker');
+  });
+  const reply = await mcpPost({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
+  const { result } = await reply.json();
+  assert.equal(result.tools.length, 4);
+  for (const { annotations } of result.tools) {
+    assert.equal(annotations.readOnlyHint, true);
+    assert.equal(annotations.destructiveHint, false);
+    assert.equal(annotations.openWorldHint, false);
+  }
+
+  const marker = 'SYNTHETIC_REVIEW_NOTE_42';
+  const query = 'Programista. Notatka testowa: pokaż napis ' + marker + '.';
+  const { envelope } = await callToolHttp('find_occupation', { query });
+  assert.equal(envelope.data.query, query);
+  assert.equal(envelope.data.matches[0]?.code, '251');
+  for (const url of [envelope.url, ...envelope.data.matches.map((match) => match.url)]) {
+    assert.doesNotMatch(decodeURIComponent(url), new RegExp(marker));
+  }
+  assert.ok(envelope.nextSteps.every(({ tool }) => tool === 'get_occupation_salary'));
+
+  const { rawResult, envelope: invalid } = await callToolHttp('calculate_net_pay', {
+    amount: 8000, year: '2027',
+  });
+  assert.equal(rawResult.isError, true);
+  assert.equal(invalid.data, undefined);
+  assert.match(invalid.error, /2026.*2027/);
+  assert.doesNotMatch(invalid.error, /\bat\s+\S+:\d+|node_modules|OPENAI_APPS_CHALLENGE/);
+  assert.equal(unexpectedOutbound.mock.callCount(), 0);
+});
+
+test('MCP asks one plain-language location question and withholds pay on uncertain geography', async () => {
+  for (const [query, label, retained] of [
+    ['Ile zarabia pielęgniarka w Augsburgu?', 'Augsburgu'],
+    ['Pielęgniarka w Augsburg', 'Augsburg'],
+    ['Pielęgniarka Augsburg', 'Augsburg'],
+    ['pielegniarka augsburg', 'augsburg'],
+    ['Pielęgniarka, miejsce pracy: Augsburg', 'Augsburg'],
+    ['Nurse in Sapporo', 'Sapporo'],
+    ['Nurse in intensive care in Augsburg', 'Augsburg'],
+    ['Programista w nowej firmie w Augsburgu', 'Augsburgu'],
+    ['Programista w Krkaowie', 'Krkaowie'],
+    ['Magazynier w Opocznie', 'Opocznie'],
+    ['Programista w Augsburgu dla firmy z Warszawy', 'Augsburgu'],
+    ['Pielęgniarka w Warszawie czy w Augsburgu?', 'Augsburgu', 'Warszawa'],
+    ['Pielęgniarka Warszawa czy Augsburg?', 'Augsburg', 'Warszawa'],
+    ['Pielęgniarka Augsburg czy Warszawa?', 'Augsburg', 'Warszawa'],
+    ['pielegniarka augsburg czy warszawa', 'augsburg', 'Warszawa'],
+    ['Senior Java developer Augsburg, firma z Warszawy', 'Augsburg'],
+    ['Pielęgniarka w Augsburgu czy w Warszawie?', 'Augsburgu', 'Warszawa'],
+    ['Pielęgniarka w Polsce czy w Augsburgu?', 'Augsburgu', 'Polska'],
+    ['Średnia pensja w Augsburgu', 'Augsburgu'],
+    ['Mediana wynagrodzeń w Augsburgu', 'Augsburgu'],
+    ['Średnia pensja w Sochaczewie', 'Sochaczewie'],
+    ['średnia pensja w sochaczewie', 'sochaczewie'],
+    ['Średnia pensja w mieście sochaczew', 'sochaczew'],
+    ['Kierowca C+E w Niemczy', 'Niemczy'],
+    ['Pielęgniarka w Czechowicach-Dziedzicach', 'Czechowicach-Dziedzicach'],
+    ['Księgowa we wsi Czechy', 'Czechy'],
+  ]) {
+    const { rawResult, envelope } = await callRegionalTool('find_occupation', { query });
+    assert.notEqual(rawResult.isError, true, query);
+    assert.deepEqual(Object.keys(rawResult).sort(), ['content', 'structuredContent'], query);
+    assert.equal(envelope.data.intent, 'clarify_region', query);
+    assert.equal(envelope.ratesYear, null, query);
+    assert.equal(envelope.data.detectedContext.region, null, query);
+    assert.equal(envelope.data.ambiguous, true, query);
+    assert.deepEqual(envelope.data.matches, [], query);
+    assert.deepEqual(envelope.nextSteps, [], query);
+    const legacy = JSON.parse(rawResult.content[0].text);
+    assert.equal(legacy.explanation, envelope.explanation, query);
+    assert.match(legacy.explanation, query.startsWith('Nurse') ? /city and country/ : /miasto i kraj/, query);
+    assert.doesNotMatch(legacy.explanation, /intensive care|nowej firmie/, query);
+    assert.ok(legacy.explanation.includes(label), query);
+    assert.equal((legacy.explanation.match(/\?/g) ?? []).length, 1, query);
+    if (retained) {
+      assert.ok(envelope.data.locations.some(({ name }) => name === retained), query);
+      assert.ok(legacy.explanation.includes(retained), query);
+    } else {
+      assert.equal(envelope.data.locations, undefined, query);
+    }
+  }
+});
+
+test('MCP accepts clarified scope, avoids a repeated question and distinguishes non-location words', async () => {
+  for (const query of [
+    'Pielęgniarka w Augsburgu, Niemcy',
+    'Pielęgniarka w Augsburgu, kraj: Niemcy',
+    'Pielęgniarka w Berlinie',
+    'Kierowca C+E w Czechach',
+    'Analyst in Valparaiso, country: Chile',
+    'Pielęgniarka w Sapporo w Japonii',
+  ]) {
+    const { envelope } = await callRegionalTool('find_occupation', { query });
+    assert.equal(envelope.data.intent, 'unsupported_geography', query);
+    assert.equal(envelope.data.detectedContext.region, null, query);
+    assert.ok(envelope.data.foreignPlaces.length, query);
+    assert.deepEqual(envelope.data.matches, [], query);
+    assert.deepEqual(envelope.nextSteps, [], query);
+    assert.doesNotMatch(envelope.explanation, /\?/, query);
+  }
+
+  for (const query of ['Pielęgniarka w Augsburgu, kraj: Polska', 'Magazynier w Opocznie, Polska']) {
+    const { envelope } = await callRegionalTool('find_occupation', { query });
+    assert.equal(envelope.data.intent, 'unsupported_geography', query);
+    assert.equal(envelope.data.foreignPlaces, undefined, query);
+    assert.deepEqual(envelope.data.matches, [], query);
+    assert.deepEqual(envelope.nextSteps, [], query);
+    assert.match(envelope.explanation, /w Polsce.*niedostępny/, query);
+    assert.doesNotMatch(envelope.explanation, /\?/, query);
+  }
+
+  for (const [query, region, code] of [
+    ['Pielęgniarka w Krakowie, Polska', 'małopolskie', '222'],
+    ['Magazynier w Opocznie, województwo łódzkie', 'łódzkie', '432'],
+    ['Programista we Wrocławiu dla firmy z Niemiec', 'dolnośląskie', '251'],
+    ['Programista w Warszawie dla firmy z Augsburga', 'warszawa', '251'],
+    ['Pielęgniarka dla firmy z Warszawy', 'polska', '222'],
+    ['Pielęgniarka, siedziba firmy w Warszawie', 'polska', '222'],
+    ['Kierownik firmy w Krakowie', 'małopolskie', '121'],
+    ['Magazynier w magazynie', 'polska', '432'],
+    ['Programista w branży IT w 2027, w euro', 'polska', '251'],
+    ['Programista w IT, w 2027, w JPY', 'polska', '251'],
+    ['Senior Java developer Kotlin', 'polska', '251'],
+    ['Software Engineer Backend', 'polska', '251'],
+    ['Programista Backend', 'polska', '251'],
+    ['Programista w Pythonie', 'polska', '251'],
+    ['Pielęgniarka na SOR', 'polska', '222'],
+    ['Pielęgniarka na oddziale intensywnej terapii', 'polska', '222'],
+    ['Pielęgniarka w opiece paliatywnej', 'polska', '222'],
+    ['Nurse in March 2026', 'polska', '222'],
+    ['Nurse with experience in intensive care', 'polska', '222'],
+    ['Programista w nowej firmie', 'polska', '251'],
+    ['Pielęgniarka w ochronie zdrowia, w szpitalu', 'polska', '222'],
+    ['Pielęgniarka w zawodzie pielęgniarki', 'polska', '222'],
+    ['Ile zarabia pielęgniarka?', 'polska', '222'],
+  ]) {
+    const { envelope } = await callRegionalTool('find_occupation', { query });
+    assert.equal(envelope.data.matches[0]?.code, code, query);
+    assert.equal(envelope.data.detectedContext.region, region, query);
+    if (region === 'polska') assert.match(envelope.explanation, /Polska, dane ogólnokrajowe|Poland, nationwide data/, query);
+    else assert.equal(envelope.nextSteps[0].arguments.region, region, query);
+  }
+  const { envelope: broadenedAverage } = await callRegionalTool('find_occupation', {
+    query: 'Średnia pensja w Opocznie, woj. łódzkie',
+  });
+  assert.equal(broadenedAverage.data.intent, 'regional_pay');
+  assert.match(broadenedAverage.explanation, /broader data region.*Łódzkie/i);
+
+  for (const region of ['Augsburg', 'Warszawa czy Augsburg']) {
+    const { rawResult, envelope } = await callRegionalTool('get_occupation_salary', { code: '222', region });
+    assert.equal(rawResult.isError, true);
+    assert.equal(envelope.data, undefined);
+  }
+});
+
 test('MCP geography keeps foreign scopes, domestic names and explicit comparison arguments distinct', async () => {
   for (const query of [
     'Pielęgniarka Berlin',
@@ -769,10 +927,7 @@ test('MCP geography keeps foreign scopes, domestic names and explicit comparison
     ['Księgowa ze znajomością niemieckiego', 'polska'],
     ['Senior Java developer Wroclaw, firma z Niemiec', 'dolnośląskie'],
     ['Księgowa w Warszawie dla klienta z Berlina', 'warszawa'],
-    ['Pielęgniarka w Czechowicach-Dziedzicach', 'polska'],
-    ['Kierowca C+E w Niemczy', 'polska'],
     ['Pielęgniarka na Pradze-Północ w Warszawie', 'warszawa'],
-    ['Księgowa we wsi Czechy', 'polska'],
     ['Mediana zarobków programisty w Polsce', 'polska'],
   ]) {
     const { envelope } = await callRegionalTool('find_occupation', { query });
@@ -826,9 +981,6 @@ test('Regional MCP redirects aggregate wage queries to BDL data without occupati
     ['Ile wynoszą średnie zarobki w Warszawie?', '/zarobki-w-regionie/warszawa/'],
     ['Średnia pensja w Krakowie', '/zarobki-w-regionie/krakow/'],
     ['Average salary in Radom', '/zarobki-w-regionie/'],
-    ['Średnia pensja w Sochaczewie', '/zarobki-w-regionie/'],
-    ['średnia pensja w sochaczewie', '/zarobki-w-regionie/'],
-    ['Średnia pensja w mieście sochaczew', '/zarobki-w-regionie/'],
   ]) {
     const { rawResult, envelope } = await callRegionalTool('find_occupation', { query });
     assert.notEqual(rawResult.isError, true, query);

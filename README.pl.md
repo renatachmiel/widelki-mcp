@@ -39,7 +39,7 @@ Od wersji 0.2.0 nazwy narzędzi, parametry, opisy i komunikaty serwera są po an
 
 Przy pytaniu o zawód najpierw wywołaj `find_occupation`, a otrzymany `slug` lub `code` przekaż do `get_occupation_salary`. Gdy pasują dwa stanowiska, dopytaj użytkownika, o które chodzi.
 
-Do każdego wywołania o zarobki w zawodzie przekaż wykryty region i poziom doświadczenia. `warszawa` obejmuje Warszawę i okolice, `mazowieckie` całe województwo, a `mazowieckie-reg` część poza regionem stołecznym. `regional_pay` odsyła do średniej, a `median_pay` do sekcji o medianie krajowej. `unsupported_geography` sygnalizuje miejsce spoza zakresu danych polskich. Przy `compare_locations` zachowaj wskazane miejsca i wywołaj narzędzie dla tego samego zawodu raz na każdy obszar danych. Przy `clarify_region` dopytaj o obszar przed wywołaniem narzędzia płacowego.
+Do każdego wywołania o zarobki w zawodzie przekaż wykryty region i poziom doświadczenia. `warszawa` obejmuje Warszawę i okolice, `mazowieckie` całe województwo, a `mazowieckie-reg` część poza regionem stołecznym. `regional_pay` odsyła do średniej, a `median_pay` do sekcji o medianie krajowej. `unsupported_geography` oznacza miejsce pracy poza dostępnym zakresem danych. Dotyczy też polskiej miejscowości, której narzędzie nie potrafi przypisać do obszaru danych. Przy `compare_locations` zachowaj wskazane miejsca i wywołaj narzędzie dla tego samego zawodu raz na każdy obszar danych. Przy `clarify_region` zadaj jedno pytanie z pola `explanation`, a po odpowiedzi przekaż do `find_occupation` dane potrzebne do odpowiedzi, w tym doprecyzowane miejsce pracy.
 
 Przykładowe argumenty `tools/call`:
 
