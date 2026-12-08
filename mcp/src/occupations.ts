@@ -280,7 +280,7 @@ const LEVEL_RX: [LevelKey, RegExp][] = [
 ];
 
 const CITIES: Record<string, string[]> = {
-  warszawa: ['warszawa', 'warszawie', 'warszawy', 'warsaw', 'piaseczno', 'pruszkow', 'legionowo', 'otwock', 'grodzisk mazowiecki'],
+  warszawa: ['warszawa', 'warszawie', 'warszawy', 'warsaw', 'praga-polnoc', 'pradze-polnoc', 'praga-poludnie', 'pradze-poludnie', 'piaseczno', 'pruszkow', 'legionowo', 'otwock', 'grodzisk mazowiecki'],
   'mazowieckie-reg': ['radom', 'radomiu', 'plock', 'plocku', 'siedlce', 'ostroleka', 'ciechanow'],
   'małopolskie': ['krakow', 'krakowie', 'krakowa', 'cracow', 'tarnow', 'nowy sacz', 'malopolska', 'malopolskie'],
   'dolnośląskie': ['wroclaw', 'wroclawiu', 'legnica', 'walbrzych', 'jelenia gora', 'dolnoslaskie', 'dolny slask'],
@@ -349,6 +349,9 @@ const FOREIGN_PLACES = [
   ['United Kingdom', /\b(?:wielk(?:a|iej) brytani(?:a|i|e)|angli(?:a|i|e)|united kingdom|great britain|england|uk)\b/g],
   ['London', /\b(?:london|londyn(?:ie|u|em)?)\b/g],
   ['United States', /\b(?:usa|united states|stan(?:y|ach|ow) zjednoczon(?:e|ych))\b/g],
+  ['Japan', /\b(?:japoni(?:a|i|e)|japan)\b/g],
+  ['Canada', /\b(?:kanad(?:a|y|e)|kanadzie|canada)\b/g],
+  ['Chile', /\bchile\b/g],
   ['France', /\b(?:francj(?:a|i|e)|france)\b/g],
   ['Netherlands', /\b(?:holandi(?:a|i|e)|niderland(?:y|ach|ow)|(?:the )?netherlands)\b/g],
   ['Austria', /\b(?:austri(?:a|i|e))\b/g],
@@ -367,12 +370,17 @@ const FOREIGN_PLACES = [
   ['Outside Poland', /\b(?:zagranic(?:a|e|y)|za granic(?:a|e)|abroad|outside poland)\b/g],
 ] as const;
 
+function isEmployerPlace(prefix: string): boolean {
+  return /\b(?:firm(?:a|y|ie|e)|pracodawc(?:a|y|e)|klient(?:a|em|owi)?|company|employer|client) (?:z|ze|from|based in|z siedziba w)$/.test(prefix.trimEnd())
+    || /\b(?:siedzib(?:a|y|ie)(?: (?:firmy|pracodawcy|klienta))?|headquarters) (?:we?|in)$/.test(prefix.trimEnd());
+}
+
 function findForeignPlaces(query: string): string[] {
   const hits = FOREIGN_PLACES.flatMap(([label, pattern]) => [...query.matchAll(pattern)].flatMap((match) => {
     const before = query.slice(0, match.index);
     const after = query.slice(match.index + match[0].length);
     // Employer or client origin is not the employee's place of work.
-    if (/\b(?:firm(?:a|y|ie|e)|pracodawc(?:a|y|e)|klient(?:a|em|owi)?|company|employer|client) (?:z|ze|from|based in|z siedziba w) $/.test(before)) return [];
+    if (isEmployerPlace(before)) return [];
     // Praga can mean a Warsaw district. Explicit Polish village names also take precedence.
     if (label === 'Prague' && /^(?:prag[aei]|pradze)$/.test(match[0])
       && (/(?:\bwarszawa[- ]|\bna )$/.test(before) || /^ (?:w warszawie|warszawa)\b/.test(after))) return [];
@@ -393,7 +401,8 @@ function matchedLocations(query: string) {
   const scopeStart = scope?.match.index ?? -1;
   const scopeEnd = scopeStart + (scope?.match[0].length ?? 0);
   const locations = [...query.matchAll(new RegExp(REGION_PATTERN.source, 'g'))]
-    .filter((match) => match.index + match[0].length <= scopeStart || match.index >= scopeEnd)
+    .filter((match) => (match.index + match[0].length <= scopeStart || match.index >= scopeEnd)
+      && !isEmployerPlace(query.slice(0, match.index)))
     .map((match) => ({
       name: LOCATION_NAMES.get(match[0]) ?? match[0],
       region: REGION_ALIASES.get(match[0])!,
@@ -474,18 +483,114 @@ function regionalPayPath(place: string): string {
   return REGIONAL_PAY_PATH;
 }
 
-function looksLikeAggregateWithPlace(query: string): boolean {
-  // The regional hub can help with places outside the occupation alias table.
-  // Require a pay-only prefix and a geographic cue before skipping fuzzy lookup.
-  const parts = /^(.+?)\s+(?:we?|na|in)\s+(.+)$/.exec(query);
-  if (!parts) return false;
-  const [, prefix, location] = parts;
-  const namedPlace = /^(?:miescie|powiecie|wojewodztwie|woj|city of)\b/.test(location)
-    || (/^[a-z]{3,}(?:-[a-z]{3,})?$/.test(location) && !/^(?:hr|it|b2b|uop|korpo|banku|firmie|pracy|zawodzie|sektorze|branzy)$/.test(location));
-  return /\b(?:sredni\w*|przecietn\w*|average|mean|median\w*)\b/.test(prefix)
-    && !/[a-z0-9]/.test(prefix.replace(REGIONAL_PAY_WORDS, ' '))
-    && namedPlace
-    && !PHRASE_CANDIDATES.some(({ phrase }) => hasWord(location, phrase));
+// Word boundaries and short clauses keep a pay/industry qualifier from becoming a place.
+const PLACE_CUE = /(?<![\p{L}\p{N}])(?:(?:miejsce pracy|miasto|work location|city)\s*:\s*|(?:w|we|in|na)\s+)/giu;
+const PLACE_COMPARISON = /(?<![\p{L}\p{N}])(?:czy|albo|lub|vs\.?|versus|kontra|or|and|i|oraz)\s+|\/\s*/giu;
+const PLACE_CLAUSE_END = /[?,;:!()]|\s+(?:czy|albo|lub|vs\.?|versus|kontra|or|and|i|oraz|we?|in|na|dla|for|z|ze|from|przy|wedlug|według|at|per|za|woj\.?|województw\p{L}*|voivodeship|brutto|netto|obecnie|aktualnie|dzisiaj|currently|today)(?=\s|$)/iu;
+const PLACE_PREFIX = /^(?:(?:w|we|in|na)\s+)?(?:(?:mieście|miescie|miasto|miejscowości|miejscowosci|wsi|gminie|powiecie|woj\.?|województwie|wojewodztwie|okolicach|city of|the city of|the region of)\s+)/iu;
+// Common uses of the same prepositions that express work context rather than geography.
+const NON_PLACE_CONTEXT = new RegExp('^(?:' + [
+  'b2b|uop|ppk|pit|zus|bez|z|ze|etaci\\w*|kontrak\\w*|umow\\w*|zlecen\\w*',
+  'bran\\w*|sektor\\w*|zawod\\w*|rol[iea]|stanowisk\\w*|firm\\w*|spolk\\w*|korporac\\w*',
+  'bank\\w*|sklep\\w*|magazyn\\w*|biur\\w*|szpital\\w*|szkol\\w*|urzed\\w*|fabryk\\w*|gastronomi\\w*',
+  'oddzial\\w*|opiec\\w*|klinic\\w*|przychodni\\w*|placowc\\w*|domu|delegac\\w*|sor|icu|unit|ward',
+  'palliative care|intensive care|critical care|primary care|emergency medicine|family medicine|paediatrics|pediatrics|oncology|anaesthesia|anesthesia|surgery',
+  'medycyn\\w*|budownictw\\w*|logistyc\\w*|produkc\\w*|jezyk\\w*|pracy|ochronie zdrowia|it|qa|hr',
+  'finans\\w*|marketing\\w*|sprzedaz\\w*|administrac\\w*|ubezpieczen\\w*|ksiegowosci|podatk\\w*',
+  'zdaln\\w*|hybryd\\w*|tryb\\w*|form\\w*|system\\w*|wymiar\\w*|godzin\\w*|miesiac\\w*|rok\\w*|czas\\w*',
+  'stycz\\w*|lut\\w*|marcu|kwiet\\w*|maju|czerwc\\w*|lipcu|sierp\\w*|wrzes\\w*|pazdzier\\w*|listopad\\w*|grud\\w*',
+  'nocy|dzien|weekend\\w*|okolic[ey]|zlot\\w*|zl|pln|euro|eur|usd|gbp|chf|czk|jpy|sek|nok|dkk|cad|aud|huf',
+  'dolar\\w*|funt\\w*|frank\\w*|waluc\\w*|brutto|netto|rece|godzine|skali',
+  'tech|industry|sector|finance|marketing|sales|healthcare|health care|hospital\\w*|company|firm|office|warehouse|school|clinic|english|german',
+  'january|february|march|april|may|june|july|august|september|october|november|december|remote|person|practice|cash',
+  'backend|back-end|frontend|front-end|fullstack|full-stack|devops|sre|embedded|platform|cloud|mobile|web|automation',
+  'java|javi\\w*|python\\w*|kotlin\\w*|go|ruby|swift|react\\w*|angular\\w*|javascript\\w*|typescript\\w*|android\\w*|ios|azure|aws|sql\\w*|excel\\w*|oracle|sap|windows|linux|google|microsoft|amazon',
+].join('|') + ')\\b');
+
+function isNonPlaceContext(key: string): boolean {
+  const descriptor = /^(?:(?:bardzo|now(?:a|ej|ym|e)|duz(?:a|ej|ym|e)|mal(?:a|ej|ym|e)|lokaln\w*|prywatn\w*|publiczn\w*|miedzynarodow\w*|a|an|the|new|large|small|local|private|public|international) )+/;
+  return NON_PLACE_CONTEXT.test(key) || NON_PLACE_CONTEXT.test(key.replace(descriptor, ''));
+}
+
+function workPlacePhrase(tail: string): string {
+  // A location label may contain a qualifier, e.g. "woj. lubuskim".
+  const phrase = tail
+    .replace(/^(?:w|we|in|na)\s+/iu, '')
+    .replace(PLACE_PREFIX, '')
+    .replace(/^[„"“]/u, '');
+  return phrase.split(PLACE_CLAUSE_END, 1)[0].trim().replace(/[”"».\s]+$/u, '').trim();
+}
+
+function unresolvedWorkPlaces(query: string) {
+  const hints: { label: string; end: number }[] = [];
+  const comparisons = [...query.matchAll(PLACE_COMPARISON)];
+  function inspect(cue: RegExpMatchArray, fromComparison = false) {
+    const start = cue.index + cue[0].length;
+    const prefix = norm(query.slice(0, cue.index));
+    const label = workPlacePhrase(query.slice(start));
+    const key = norm(label).replace(/^(?:calym|calej|calego|caly|the) /, '');
+    if (!key || !/^\p{L}/u.test(label) || isNonPlaceContext(key)
+      || LEVEL_RX.some(([, pattern]) => pattern.test(key))
+      || isEmployerPlace(norm(query.slice(0, start)))) return;
+    if (fromComparison && !matchedLocations(prefix).some(({ phrase }) => prefix.endsWith(phrase))
+      && !hints.some(({ end }) => !norm(query.slice(end, cue.index)))) return;
+    if (matchedLocations(key).some(({ index }) => index === 0)
+      || PHRASE_CANDIDATES.some(({ phrase }) => key === phrase || key.startsWith(phrase + ' '))) return;
+    const labelIndex = query.indexOf(label, start);
+    if (!hints.some((hint) => norm(hint.label) === key)) hints.push({ label, end: labelIndex + label.length });
+  }
+  for (const cue of query.matchAll(PLACE_CUE)) inspect(cue);
+  for (const cue of comparisons) {
+    inspect(cue, true);
+    const start = cue.index + cue[0].length;
+    const right = norm(workPlacePhrase(query.slice(start)));
+    const left = query.slice(0, cue.index).trimEnd();
+    const prefix = norm(left);
+    // A bare proper name on the left of a comparison can inherit the location cue.
+    const barePlace = /(?:^|\s)(\p{L}[\p{L}\p{M}]+(?:-\p{L}[\p{L}\p{M}]+)?)$/u.exec(left)?.[1];
+    if (!barePlace || !matchedLocations(right).some(({ index }) => index === 0)
+      || matchedLocations(prefix).some(({ phrase }) => prefix.endsWith(phrase))
+      || isEmployerPlace(norm(left.slice(0, -barePlace.length)))) continue;
+    const key = norm(barePlace);
+    const roleBefore = PHRASE_CANDIDATES.some(({ phrase }) => prefix === phrase + ' ' + key || prefix.endsWith(' ' + phrase + ' ' + key));
+    if ((roleBefore || /^\p{Lu}/u.test(barePlace)) && !isNonPlaceContext(key) && !LEVEL_RX.some(([, pattern]) => pattern.test(key))
+      && !PHRASE_CANDIDATES.some(({ phrase }) => prefix === phrase || prefix.endsWith(' ' + phrase))
+      && !hints.some(({ label }) => norm(label) === key)) {
+      hints.push({ label: barePlace, end: left.length });
+    }
+  }
+  if (!hints.length) {
+    // A standalone name after a known job title can be a place in a terse query.
+    const shortQuery = query.split(/[,;]\s*(?=(?:firma|pracodawca|klient|siedziba|company|employer|client|headquarters)\b)/iu, 1)[0].replace(/[?!.\s]+$/u, '');
+    const tail = /(?:^|\s)(\p{L}[\p{L}\p{M}]+(?:-\p{L}[\p{L}\p{M}]+)?)$/u.exec(shortQuery)?.[1];
+    if (tail) {
+      const prefix = norm(shortQuery.slice(0, -tail.length));
+      const key = norm(tail);
+      const roleBefore = PHRASE_CANDIDATES.some(({ phrase }) => prefix === phrase || prefix.endsWith(' ' + phrase));
+      if (roleBefore && !isNonPlaceContext(key) && !matchedLocations(key).length
+        && !LEVEL_RX.some(([, pattern]) => pattern.test(key))
+        && !PHRASE_CANDIDATES.some(({ phrase }) => hasWord(norm(shortQuery), phrase) && phrase.endsWith(' ' + key))) {
+        hints.push({ label: tail, end: shortQuery.length });
+      }
+    }
+  }
+  return hints.map(({ label }) => label);
+}
+
+function isPolishQuestion(query: string): boolean {
+  return /[ąćęłńóśźż]|\b(?:ile|zarabia|zarobki|pensja|miejsce pracy|w|we|na|czy|firma|pracodawca|kraj|wojewodztwo|pielegniar\w*|programist\w*|ksiegow\w*|magazynier\w*|kierowc\w*)\b/i.test(query);
+}
+
+function workLocationQuestion(query: string, unknown: string[], known: RequestedLocation[]): string {
+  const polish = isPolishQuestion(query);
+  const labels = unknown.map((place) => '„' + place + '”').join(', ');
+  const knownNames = known.map(({ name }) => name).join(', ');
+  const context = knownNames ? (polish ? 'Rozpoznane miejsca pracy — ' : 'Recognised work locations — ') + knownNames + '. ' : '';
+  return context + (polish
+    ? unknown.length === 1
+      ? 'Jakie miasto i kraj masz na myśli, pisząc ' + labels + '?'
+      : 'Jakie miasta i kraje oznaczają miejsca pracy ' + labels + '?'
+    : 'Which city and country do you mean by the work location ' + labels + '?');
 }
 
 const STOP = new Set([
@@ -554,6 +659,9 @@ function resolveRegionSlug(input: unknown): string {
   const detected = findRegion(n, locations);
   if (detected.slug === null) {
     throw new ToolInputError('Do you mean excluding only the city of Warsaw or the entire Warsaw capital region? Use "mazowieckie-reg" for the latter.');
+  }
+  if (unresolvedWorkPlaces(raw).length) {
+    throw new ToolInputError('Could not resolve every work location. Use find_occupation to clarify the place before requesting pay.');
   }
   if (comparisonLocations(n, locations).length > 1 ||
     new Set(locations.filter(({ region }) => region !== 'polska').map(({ name }) => name)).size > 1) {
@@ -665,7 +773,24 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
   const locations = matchedLocations(qNorm);
   const { slug: detectedRegion, phrase: place } = findRegion(qNorm, locations);
   const foreignPlaces = findForeignPlaces(qNorm);
+  const declaredCountry = /(?:^|[\s,(])(?:kraj|country)\s*:\s*([\p{L}][\p{L}\p{M} -]*)(?=[,;!?.)]|$)/iu.exec(query)?.[1]?.trim();
+  if (declaredCountry && !['polska', 'poland', 'nie wiem', 'brak', 'unknown'].includes(norm(declaredCountry)) && !foreignPlaces.length) {
+    foreignPlaces.push(declaredCountry);
+  }
   const compared = comparisonLocations(qNorm, locations);
+  const unknownPlaces = foreignPlaces.length || detectedRegion === null ? [] : unresolvedWorkPlaces(query);
+  const hasComparisonCue = compared.length > 1 || [...query.matchAll(PLACE_COMPARISON)].some((cue) => {
+    const before = norm(query.slice(0, cue.index));
+    const after = norm(workPlacePhrase(query.slice(cue.index + cue[0].length)));
+    const names = [...locations.map(({ phrase }) => phrase), ...unknownPlaces.map(norm)];
+    return names.some((name) => before.endsWith(name)) && names.some((name) => after === name);
+  });
+  const explicitBroaderScope = !hasComparisonCue && unknownPlaces.length === 1 && locations.some(({ index, phrase, region }) =>
+    region !== 'polska' && (
+      /\b(?:woj|wojewodztw\w*|voivodeship)\s*$/.test(qNorm.slice(0, index)) || CAPITAL_REGION.test(phrase)
+    ));
+  const unresolvedLocation = unknownPlaces.length > 0 && !explicitBroaderScope;
+  const isDeclaredDomestic = !hasComparisonCue && locations.some(({ region }) => region === 'polska');
   let detectedContract: 'uop' | 'b2b' = 'uop';
   if (/\bb2b\b|kontrakt|faktur|\b(invoice|invoicing|self[ -]employed)\b/.test(qNorm)) detectedContract = 'b2b';
 
@@ -673,10 +798,11 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
   const availableRegions = ['polska', ...Object.keys(gus.regions)];
   const availableLevels: LevelKey[] = ['typical', 'junior', 'mid', 'senior', 'lead'];
   const searchBase = { query, detectedContext, availableRegions, availableLevels };
-  const withoutPlace = compared.length > 1
+  const withoutKnownPlace = compared.length > 1
     ? [...locations].reverse().reduce((remaining, { index, phrase }) =>
         remaining.slice(0, index) + ' ' + remaining.slice(index + phrase.length), qNorm)
     : place && detectedRegion !== 'polska' ? qNorm.replace(place, ' ') : qNorm;
+  const withoutPlace = explicitBroaderScope ? withoutKnownPlace.replace(norm(unknownPlaces[0]), ' ') : withoutKnownPlace;
   const occupationQuery = withoutPlace.replace(REGIONAL_PAY_WORDS, ' ').replace(/\s+/g, ' ').trim();
 
   const median = /\bmedian(?:a|y|e|ie|owi)?\b/.test(qNorm);
@@ -685,8 +811,7 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
     ? occupationQuery.replace(/\b(?:czy|albo|lub|oraz|porownaj|porownanie|compare|vs|versus|and|or|a|kontra)\b/g, ' ')
     : place && detectedRegion === 'polska' ? occupationQuery.replace(place, ' ') : occupationQuery;
   const aggregateOnly = (average || median) && !/[a-z0-9]/.test(aggregateQuery);
-  const unlistedPlace = !place && looksLikeAggregateWithPlace(qNorm);
-  const national = detectedRegion === 'polska' && !unlistedPlace && compared.length < 2;
+  const national = detectedRegion === 'polska' && compared.length < 2;
 
   let special: {
     intent: NonNullable<SearchOccupationResult['intent']>;
@@ -709,7 +834,22 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
       source: REGIONAL_PAY_SOURCE,
       path: REGIONAL_PAY_PATH,
     };
-  } else if (median && (aggregateOnly || unlistedPlace)) {
+  } else if (unresolvedLocation) {
+    const scope = serviceProvenance().source.sources[0];
+    const polish = isPolishQuestion(query);
+    special = {
+      intent: isDeclaredDomestic ? 'unsupported_geography' : 'clarify_region',
+      explanation: isDeclaredDomestic
+        ? (polish
+            ? 'Miejsce pracy jest w Polsce, ale dostępne dane nie przypisują „' + unknownPlaces.join('”, „') +
+              '” do obszaru płacowego. Szacunek dla tej miejscowości jest niedostępny.'
+            : 'The work location is in Poland, but the available data cannot map “' + unknownPlaces.join('”, “') +
+              '” to a pay region. An estimate for that locality is unavailable.')
+        : workLocationQuestion(query, unknownPlaces, locations),
+      source: scope,
+      path: '/mcp/',
+    };
+  } else if (median && aggregateOnly) {
     special = {
       intent: 'median_pay',
       explanation: national
@@ -718,14 +858,15 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
       source: NATIONAL_MEDIAN_SOURCE,
       path: NATIONAL_MEDIAN_SOURCE.url,
     };
-  } else if (aggregateOnly || unlistedPlace || (place && detectedRegion !== 'polska' && !occupationQuery)) {
+  } else if (aggregateOnly || (place && detectedRegion !== 'polska' && !occupationQuery)) {
     special = {
       intent: 'regional_pay',
       explanation: national
         ? 'See the linked page for the national average from GUS and its reporting period.'
         : compared.length > 1
           ? 'See the linked regional pay directory for the requested places and each available GUS Local Data Bank (BDL) average, period and coverage.'
-          : 'See the linked regional pay page for average monthly gross wages from the GUS Local Data Bank (BDL), with the period and geographic coverage stated there.',
+          : 'See the linked regional pay page for average monthly gross wages from the GUS Local Data Bank (BDL), with the period and geographic coverage stated there.' +
+            (explicitBroaderScope && detectedRegion ? ' Requested broader data region: ' + dataRegionName(detectedRegion) + '.' : ''),
       source: national ? NATIONAL_AVERAGE_SOURCE : REGIONAL_PAY_SOURCE,
       path: national ? NATIONAL_AVERAGE_SOURCE.url : regionalPayPath(compared.length > 1 ? '' : place),
     };
@@ -827,7 +968,7 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
       roleName: role?.name ?? null,
       relatedCodes: role?.extra ?? [],
       matchQuality: isExact ? 'exact' : 'alias',
-      url: withUtm(role ? `/zarobki/${role.slug}/` : `/widelki-dla-stanowiska/?q=${encodeURIComponent(query)}`),
+      url: withUtm(role ? `/zarobki/${role.slug}/` : `/widelki-dla-stanowiska/?q=${encodeURIComponent(g.n)}`),
     });
   }
 
@@ -866,7 +1007,7 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
         roleName: null,
         relatedCodes: [],
         matchQuality: 'fuzzy',
-        url: withUtm(`/widelki-dla-stanowiska/?q=${encodeURIComponent(query)}`),
+        url: withUtm(`/widelki-dla-stanowiska/?q=${encodeURIComponent(g.n)}`),
       });
     }
   }
@@ -937,7 +1078,9 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
     : [];
   const occupationScope = top?.kind === 'gus'
     ? ' GUS figures cover the occupation group; there are no separate estimates by specialisation or remote-work arrangement.' +
-      (detectedRegion && detectedRegion !== 'polska' ? ' The available geographic estimate covers ' + dataRegionName(detectedRegion) + '.' : '')
+      (detectedRegion && detectedRegion !== 'polska'
+        ? ' The available geographic estimate covers ' + dataRegionName(detectedRegion) + '.'
+        : isPolishQuestion(query) ? ' Zakres danych: Polska, dane ogólnokrajowe.' : ' Geographic scope: Poland, nationwide data.')
     : '';
 
   const sources: SourceItem[] = [
@@ -968,7 +1111,7 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
     primarySource: SOURCE.name,
     sources,
     asOfDate: UPDATED,
-    pathOrUrl: top ? top.url : `/widelki-dla-stanowiska/?q=${encodeURIComponent(query)}`,
+    pathOrUrl: top ? top.url : '/widelki-dla-stanowiska/',
     disclaimer: withContact('An occupation match is not a pay calculation.'),
     method: 'Matches job titles to Statistics Poland (GUS) occupation groups in Poland’s Classification of Occupations and Specialisations (KZiS) and occupation pages on widelkiplacowe.pl. Longer matching phrases take precedence.',
   });
