@@ -40,6 +40,6 @@ test('rate limit counts each message of a JSON-RPC batch', async () => {
     }), { LIMITER: limiter });
     if (res.status === 200) toolCalls += (await res.json()).length;
   }
-  assert.ok(toolCalls <= 60,
+  assert.equal(toolCalls, 60,
     `the limit is 60 requests a minute per IP; one IP got ${toolCalls} calls answered`);
 });
