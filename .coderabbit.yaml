@@ -1,0 +1,16 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# CodeRabbit (OSS plan) review settings for this repository.
+language: pl-PL
+reviews:
+  profile: chill
+  request_changes_workflow: false
+  high_level_summary: true
+  poem: false
+  auto_review:
+    enabled: true
+    drafts: false
+  path_filters:
+    # Shared payroll data and calculations arrive via automated export PRs.
+    - "!src/data/**"
+    - "!public/data/**"
+    - "!package-lock.json"
