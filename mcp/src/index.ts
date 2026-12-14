@@ -363,23 +363,6 @@ export default {
       return jsonResponse(ping, 200, { 'MCP-Protocol-Version': activeProtocol });
     }
 
-    if (env.LIMITER) {
-      const ip = request.headers.get('cf-connecting-ip') ?? 'unknown';
-      let success: boolean;
-      try {
-        ({ success } = await env.LIMITER.limit({ key: ip }));
-      } catch {
-        return jsonResponse(rpcError(null, -32603, 'Could not check the rate limit.'), 503);
-      }
-      if (!success) {
-        return jsonResponse(
-          rpcError(null, -32000, `Too many requests: the limit is ${RATE_LIMIT_PER_MINUTE} requests per minute per IP address. Try again in one minute.`),
-          429,
-          { 'Retry-After': '60' },
-        );
-      }
-    }
-
     if (Array.isArray(parsed)) {
       if (parsed.length === 0) {
         return jsonResponse(rpcError(null, -32600, 'Empty JSON-RPC batch.'), 400);
@@ -387,6 +370,30 @@ export default {
       if (parsed.length > 20) {
         return jsonResponse(rpcError(null, -32600, 'A batch may contain at most 20 calls.'), 400);
       }
+    }
+
+    if (env.LIMITER) {
+      const ip = request.headers.get('cf-connecting-ip') ?? 'unknown';
+      // Each message of a batch counts as one request against the limit.
+      const units = Array.isArray(parsed) ? parsed.length : 1;
+      let success = true;
+      try {
+        for (let i = 0; i < units && success; i++) {
+          ({ success } = await env.LIMITER.limit({ key: ip }));
+        }
+      } catch {
+        return jsonResponse(rpcError(null, -32603, 'Could not check the rate limit.'), 503);
+      }
+      if (!success) {
+        return jsonResponse(
+          rpcError(null, -32000, `Too many requests: the limit is ${RATE_LIMIT_PER_MINUTE} requests per minute per IP address, and each message of a batch counts. Try again in one minute.`),
+          429,
+          { 'Retry-After': '60' },
+        );
+      }
+    }
+
+    if (Array.isArray(parsed)) {
       const responses: JsonRpcResponse[] = [];
       let negotiated: string = activeProtocol;
       for (const item of parsed) {
