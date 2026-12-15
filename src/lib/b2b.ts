@@ -124,40 +124,40 @@ export function grossFromNet(net: number, o: UopOpts = {}) {
   return best;
 }
 
-export function zusSocial(zus: Zus, sick: boolean) {
+export function zusSocial(zus: Zus, sick: boolean, t: Rates = T) {
   if (zus === 'start') return { base: 0, social: 0, total: 0, pension: 0 };
-  const base = zus === 'full' ? r2(T.avgWageForecast * 0.6) : r2(T.minWage * 0.3);
-  const parts = [T.zEmer, T.zRent, T.zWyp, sick ? T.zChor : 0];
+  const base = zus === 'full' ? r2(t.avgWageForecast * 0.6) : r2(t.minWage * 0.3);
+  const parts = [t.zEmer, t.zRent, t.zWyp, sick ? t.zChor : 0];
   const social = r2(parts.reduce((s, p) => s + r2(base * p), 0));
-  const funds = zus === 'full' ? r2(base * T.zFp) : 0;
-  return { base, social, total: r2(social + funds), pension: r2(base * T.zEmer) };
+  const funds = zus === 'full' ? r2(base * t.zFp) : 0;
+  return { base, social, total: r2(social + funds), pension: r2(base * t.zEmer) };
 }
 
 // Przychód za rok po odliczeniu składek społecznych (bez FP/FS).
-export function ryczaltHealth(annualAfterSocial: number) {
+export function ryczaltHealth(annualAfterSocial: number, t: Rates = T) {
   const band = annualAfterSocial <= 60_000 ? 0.6 : annualAfterSocial <= 300_000 ? 1 : 1.8;
-  return r2(T.avgWageQ4 * band * T.health);
+  return r2(t.avgWageQ4 * band * t.health);
 }
 
 /* B2B: średni miesiąc w roku. rate = stawka miesięczna bez VAT za pełny miesiąc pracy. */
-export function b2b(rate: number, o: B2bOpts = B2B_DEFAULTS) {
-  const billable = Math.max(0, T.weekdays - o.unpaidDays) / T.weekdays;
+export function b2b(rate: number, o: B2bOpts = B2B_DEFAULTS, t: Rates = T) {
+  const billable = Math.max(0, t.weekdays - o.unpaidDays) / t.weekdays;
   const revenue = rate * billable;              // średni przychód miesięczny po dniach bez faktury
-  const z = zusSocial(o.zus, o.sick);
+  const z = zusSocial(o.zus, o.sick, t);
   let health: number, tax: number;
   if (o.form === 'ryczalt') {
     const annualAfterSocial = r2((revenue - z.social) * 12);
-    health = ryczaltHealth(annualAfterSocial);
+    health = ryczaltHealth(annualAfterSocial, t);
     const base = Math.max(0, annualAfterSocial - 0.5 * health * 12);
     tax = base * o.ryczaltRate / 12;
   } else {
     const income = revenue - o.costs - z.total;  // miesięczny dochód po składkach społecznych
-    health = r2(Math.max(T.healthMin, Math.max(0, income) * (o.form === 'liniowy' ? T.healthLinear : T.health)));
+    health = r2(Math.max(t.healthMin, Math.max(0, income) * (o.form === 'liniowy' ? t.healthLinear : t.health)));
     const yInc = Math.max(0, income * 12);
     if (o.form === 'liniowy') {
-      tax = Math.max(0, (yInc - Math.min(health * 12, T.linearHealthDeductCap)) * T.linear) / 12;
+      tax = Math.max(0, (yInc - Math.min(health * 12, t.linearHealthDeductCap)) * t.linear) / 12;
     } else {
-      const y = yInc <= T.pitThreshold ? yInc * T.pitLow - T.freeReduce : T.pitThreshold * T.pitLow - T.freeReduce + (yInc - T.pitThreshold) * T.pitHigh;
+      const y = yInc <= t.pitThreshold ? yInc * t.pitLow - t.freeReduce : t.pitThreshold * t.pitLow - t.freeReduce + (yInc - t.pitThreshold) * t.pitHigh;
       tax = Math.max(0, y) / 12;
     }
   }
@@ -168,11 +168,11 @@ export function b2b(rate: number, o: B2bOpts = B2B_DEFAULTS) {
 }
 
 /* Stawka B2B (bez VAT), przy której średnio na rękę zostaje tyle samo co na etacie. */
-export function breakEven(targetNet: number, o: B2bOpts = B2B_DEFAULTS) {
+export function breakEven(targetNet: number, o: B2bOpts = B2B_DEFAULTS, t: Rates = T) {
   let lo = 0, hi = Math.max(10000, targetNet * 4);
   for (let i = 0; i < 60; i++) {
     const mid = (lo + hi) / 2;
-    if (b2b(mid, o).net < targetNet) lo = mid; else hi = mid;
+    if (b2b(mid, o, t).net < targetNet) lo = mid; else hi = mid;
   }
   return Math.ceil(hi / 10) * 10;
 }
