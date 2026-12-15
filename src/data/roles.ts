@@ -1199,6 +1199,54 @@ export const ROLES: Role[] = [
     "note": "Śmieciarze, czyli ładowacze nieczystości, są w grupie GUS 961 (ładowacze nieczystości i pokrewni) na umowie o pracę. W tej grupie są też m.in. zamiatacze ulic i sortowacze odpadów, więc mediana dotyczy całej grupy. W tabeli pokazujemy też grupy 833 (kierowcy ciężarówek, w tym śmieciarek) i 962 (m.in. dozorcy, woźni i gońcy)."
   },
   {
+    "slug": "przedstawiciel-handlowy",
+    "name": "przedstawiciel handlowy",
+    "code": "332",
+    "q": "przedstawiciel handlowy",
+    "factors": [
+      "Sposób liczenia prowizji. Firma może ją liczyć od całej wartości zamówienia albo od marży, czyli tego, ile zarabia na sprzedaży.",
+      "Termin wypłaty prowizji. Jeśli firma płaci ją dopiero po zapłacie faktury przez klienta, pieniądze trafiają na konto później niż podstawa za dany miesiąc."
+    ],
+    "note": "GUS liczy razem przedstawicieli handlowych, agentów ubezpieczeniowych i zaopatrzeniowców. Z tych danych nie da się odczytać pensji samych przedstawicieli handlowych."
+  },
+  {
+    "slug": "magazynier",
+    "name": "magazynier",
+    "code": "432",
+    "q": "magazynier",
+    "extra": [
+      "933",
+      "834"
+    ],
+    "factors": [
+      "Zakres pracy. W jednej firmie magazynier przyjmuje dostawy i pilnuje stanów w systemie, a w innej głównie rozładowuje ciężarówki.",
+      "Zmiany i noce. Przy pracy zmianowej do pensji dochodzi dodatek za noce, więc zapytaj, ile wynosi pensja za miesiąc z samymi dziennymi zmianami."
+    ],
+    "note": "Do grupy 432 należą magazynierzy, którzy przyjmują i wydają towar oraz prowadzą jego ewidencję. W tej samej grupie są też planiści produkcji i dyspozytorzy transportu. GUS nie podaje osobnej mediany dla magazynierów."
+  },
+  {
+    "slug": "kasjer",
+    "name": "kasjer",
+    "code": "523",
+    "q": "kasjer",
+    "factors": [
+      "Wymiar etatu. Przy tej samej stawce za godzinę pensja za pół etatu jest o połowę niższa niż za cały, więc porównuj oferty po przeliczeniu na pełny etat.",
+      "Premie. Jeśli sklep podaje kwotę z premią za obecność, zapytaj, ile wynosi podstawa i kiedy dostaniesz pełną premię."
+    ],
+    "note": "GUS podaje wspólny wynik dla kasjerów handlowych i osób sprzedających bilety. Nie podaje tu osobnej pensji za pracę na kasie w sklepie. Kasjerzy bankowi należą do innej grupy. GUS bada firmy, w których pracuje więcej niż 9 osób, więc małych sklepów nie ma w danych."
+  },
+  {
+    "slug": "sprzedawca",
+    "name": "sprzedawca",
+    "code": "522",
+    "q": "sprzedawca",
+    "factors": [
+      "Premia od sprzedaży. Może zależeć od Twoich wyników albo od obrotu całego sklepu.",
+      "Dodatkowe obowiązki. Jeśli masz też prowadzić zmianę, układać grafik lub rozliczać kasy, zapytaj, czy dostaniesz za to dodatek i czy firma ujęła go w proponowanej pensji."
+    ],
+    "note": "GUS liczy razem m.in. sprzedawców w sklepach spożywczych i odzieżowych oraz kierowników sali sprzedaży. Nie podaje oddzielnej mediany dla sprzedawców w każdym rodzaju sklepu. GUS bada firmy, w których pracuje więcej niż 9 osób, więc małych sklepów nie ma w danych."
+  },
+  {
     "slug": "lesniczy",
     "name": "leśniczy",
     "code": "314",
