@@ -111,6 +111,6 @@ Server releases follow [Semantic Versioning](https://semver.org/); `0.x` is the 
 
 ## Planned, not shipped
 
-Phase 2 would start with a separate CC BY 4.0 data repository. A JSON API with an OpenAPI 3.1 description would come later **only if the MCP server demonstrates traffic**. cursor.directory and mcprush are still only a plan.
+Phase 2 would start with a separate CC BY 4.0 data repository. A JSON API with an OpenAPI 3.1 description would come later **only if the MCP server demonstrates traffic**.
 
-The server is in the Official MCP Registry as `pl.widelkiplacowe/kalkulatory-plac` (5 December 2026), on [Glama](https://glama.ai/mcp/connectors/pl.widelkiplacowe/kalkulatory-plac) and on [mcptry](https://mcptry.com/servers/pl.widelkiplacowe/kalkulatory-plac). mcpservers.org has been submitted and is waiting for review.
+The server is listed in the [Official MCP Registry](https://registry.modelcontextprotocol.io/v0.1/servers?search=pl.widelkiplacowe/kalkulatory-plac) (`pl.widelkiplacowe/kalkulatory-plac`), [Glama](https://glama.ai/mcp/connectors/pl.widelkiplacowe/kalkulatory-plac), [mcptry](https://mcptry.com/servers/pl.widelkiplacowe/kalkulatory-plac), [mcpservers.org](https://mcpservers.org/servers/renatachmiel/widelki-mcp), [grok-build.directory](https://grok-build.directory/plugins/wideki-pacowe) (formerly `cursor.directory`), [mcppedia.com](https://mcppedia.com/servers/renatachmiel-widelki-mcp), and [AgentAge](https://catalog.agentage.io/mcp/pl-widelkiplacowe-kalkulatory-plac).
