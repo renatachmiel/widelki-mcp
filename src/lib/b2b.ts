@@ -43,6 +43,13 @@ const r2 = (v: number) => Math.round(v * 100) / 100;
 const employerContribution = (base: number, rate: number) =>
   Math.round(Math.round(base * 100) * Math.round(rate * 10_000) / 10_000) / 100;
 
+/* Miesięczny koszt firmy bez PPK: pensja + składki firmy, każda zaokrąglona osobno, jak w dokumentach ZUS.
+   erBase = podstawa emerytalnej i rentowej po rocznym limicie 30-krotności. Fundusz Pracy dopiero od najniższej krajowej. */
+export const employerCost = (gross: number, t: Rates = T, erBase = gross) =>
+  gross + employerContribution(erBase, t.erEmer) + employerContribution(erBase, t.erRent)
+  + employerContribution(gross, t.erWyp) + employerContribution(gross, t.erFgsp)
+  + (gross >= t.minWage ? employerContribution(gross, t.erFp) : 0);
+
 export type Zus = 'full' | 'pref' | 'start';
 export type Form = 'ryczalt' | 'liniowy' | 'skala';
 
@@ -89,9 +96,7 @@ export function uop(gross: number, o: UopOpts = {}) {
     // youthMonth = pierwszy miesiąc, w którym przy uldze firma pobiera zaliczkę.
     if (o.under26 && pit > 0 && youthMonth === null) youthMonth = m;
     const net = r2(gross - social - health - pit - ppkEe);
-    const erCost = gross + employerContribution(erBase, t.erEmer) + employerContribution(erBase, t.erRent)
-      + employerContribution(gross, t.erWyp) + employerContribution(gross, t.erFgsp)
-      + (gross >= t.minWage ? employerContribution(gross, t.erFp) : 0) + ppkEr;
+    const erCost = employerCost(gross, t, erBase) + ppkEr;
     months.push(net);
     tot.net += net; tot.pit += pit; tot.social += social; tot.health += health; tot.ppk += ppkEe; tot.erCost += erCost;
     tot.pension += erBase * (t.eeEmer + t.erEmer);
