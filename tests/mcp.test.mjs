@@ -45,7 +45,7 @@ const { CONTACT_EMAIL } = await import('../src/data/site.ts');
 const { S } = await import('../src/data/sources.ts');
 const { ROLES } = await import('../src/data/roles.ts');
 const { OFFICIALS_LIVE } = await import('../src/data/officials.ts');
-const { T, uop, grossFromNet, b2b, breakEven } = await import('../src/lib/b2b.ts');
+const { T, uop, grossFromNet, b2b, breakEven, B2B_DEFAULTS } = await import('../src/lib/b2b.ts');
 const { T2027, uop2027 } = await import('../src/lib/pay2027.ts');
 const { group, employerCost, UPDATED } = await import('../src/lib/pay.ts');
 const { zlecenie } = await import('../src/lib/zlecenie.ts');
@@ -533,12 +533,39 @@ test('Contract comparison preserves options and detects unreachable break-even',
   assert.equal(a.nextSteps[0].arguments.ppk, true);
   assert.equal(a.nextSteps[0].arguments.under26, true);
 
+  const uop5k = uop(5_000);
   const { envelope: highCosts } = await callToolHttp('compare_contracts', { gross: 5_000, b2bCosts: 8_000 });
-  assert.equal(highCosts.data.b2b.breakEvenInvoiceNet, null);
-  assert.ok(highCosts.data.b2b.breakEvenNote);
+  assert.equal(highCosts.data.b2b.breakEvenInvoiceNet, 18_120);
+  assert.equal(highCosts.data.b2b.breakEvenNote, null);
+  assert.ok(b2b(highCosts.data.b2b.breakEvenInvoiceNet, { ...B2B_DEFAULTS, costs: 8_000 }).net >= uop5k.net);
 
   const { envelope: highUnpaid } = await callToolHttp('compare_contracts', { gross: 5_000, b2bUnpaidDays: 250 });
-  assert.equal(highUnpaid.data.b2b.breakEvenInvoiceNet, null);
+  assert.equal(highUnpaid.data.b2b.breakEvenInvoiceNet, 176_100);
+  assert.equal(highUnpaid.data.b2b.breakEvenNote, null);
+  assert.ok(b2b(highUnpaid.data.b2b.breakEvenInvoiceNet, { ...B2B_DEFAULTS, unpaidDays: 250 }).net >= uop5k.net);
+
+  const { envelope: flatTaxCosts } = await callToolHttp('compare_contracts', {
+    gross: 5_000,
+    b2bForm: 'flat_tax',
+    b2bCosts: 8_000,
+  });
+  assert.equal(typeof flatTaxCosts.data.b2b.breakEvenInvoiceNet, 'number');
+  assert.equal(flatTaxCosts.data.b2b.breakEvenNote, null);
+  assert.ok(
+    b2b(flatTaxCosts.data.b2b.breakEvenInvoiceNet, { ...B2B_DEFAULTS, form: 'liniowy', costs: 8_000 }).net >= uop5k.net,
+  );
+
+  const { envelope: zeroBillable } = await callToolHttp('compare_contracts', { gross: 5_000, b2bUnpaidDays: 261 });
+  assert.equal(zeroBillable.data.b2b.breakEvenInvoiceNet, null);
+  assert.match(zeroBillable.data.b2b.breakEvenNote, /261 non-billable days/);
+
+  const { envelope: overCap } = await callToolHttp('compare_contracts', {
+    gross: 10_000,
+    b2bCosts: 500_000,
+    b2bUnpaidDays: 200,
+  });
+  assert.equal(overCap.data.b2b.breakEvenInvoiceNet, null);
+  assert.match(overCap.data.b2b.breakEvenNote, /1,000,000 PLN/);
 });
 
 test('Occupation search matches the website alias dictionary and prioritizes longer phrases', async () => {

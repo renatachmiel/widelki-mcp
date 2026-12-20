@@ -5,7 +5,6 @@ import {
   uop,
   grossFromNet,
   b2b,
-  breakEven,
   zusSocial,
   B2B_DEFAULTS,
   type Form,
@@ -43,6 +42,28 @@ import {
 } from './envelope.ts';
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
+const MAX_BREAK_EVEN_RATE = 1_000_000;
+
+function findBreakEvenRate(targetNet: number, opts: B2bOpts): number | null {
+  const billable = (T.weekdays - opts.unpaidDays) / T.weekdays;
+  if (billable <= 0) return null;
+
+  let lo = 0;
+  let hi = Math.min(
+    MAX_BREAK_EVEN_RATE,
+    Math.max(10_000, ((targetNet + opts.costs) * 4) / billable),
+  );
+  while (hi < MAX_BREAK_EVEN_RATE && b2b(hi, opts).net < targetNet) {
+    hi = Math.min(MAX_BREAK_EVEN_RATE, hi * 2);
+  }
+  if (b2b(hi, opts).net + 0.01 < targetNet) return null;
+
+  for (let i = 0; i < 60; i++) {
+    const mid = (lo + hi) / 2;
+    if (b2b(mid, opts).net < targetNet) lo = mid; else hi = mid;
+  }
+  return Math.ceil(hi / 10) * 10;
+}
 
 const MONTH_NAMES = [
   'January', 'February', 'March', 'April', 'May', 'June',
@@ -425,15 +446,14 @@ export function compareContracts(rawArgs: Record<string, unknown>): McpToolEnvel
   const uopRes = uop(gross, uopOpts);
   const uop2027Res = uop2027(gross, { kupFar: higherDeductibleExpenses, ppk, under26 });
 
-  const beCandidate = breakEven(uopRes.net, b2bOpts);
-  const beCheck = b2b(beCandidate, b2bOpts);
-  const beReachable = b2bUnpaidDays < T.weekdays && beCheck.net + 0.01 >= uopRes.net;
+  const beCandidate = findBreakEvenRate(uopRes.net, b2bOpts);
+  const beReachable = beCandidate !== null && b2b(beCandidate, b2bOpts).net + 0.01 >= uopRes.net;
   const beInvoiceNet = beReachable ? beCandidate : null;
   const breakEvenNote = beReachable
     ? null
     : b2bUnpaidDays >= T.weekdays
       ? `With ${T.weekdays} non-billable days, B2B revenue is ${fmtZl0(0)}, so no break-even invoice rate can be calculated.`
-      : `With monthly business costs of ${fmtZlAuto(b2bCosts)} and ${b2bUnpaidDays} non-billable days, the break-even rate exceeds the calculator's search limit (${fmtZl0(beCandidate)}). Reduce costs or non-billable days, or enter a specific rate in b2bRate.`;
+      : `With monthly business costs of ${fmtZlAuto(b2bCosts)} and ${b2bUnpaidDays} non-billable days, the break-even rate exceeds the calculator's search limit (${fmtZl0(MAX_BREAK_EVEN_RATE)}). Reduce costs or non-billable days, or enter a specific rate in b2bRate.`;
 
   const b2bSameNominal = b2b(gross, b2bOpts);
   const b2bAtEmployerBudget = b2b(uopRes.erCost, b2bOpts);
