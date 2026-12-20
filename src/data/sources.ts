@@ -52,7 +52,7 @@ export const S = {
     "name": "Sejm RP: projekt ustawy o zmianie ustawy o PIT, CIT i ryczałcie (druk nr 3293), przebieg procesu legislacyjnego",
     "url": "https://www.sejm.gov.pl/sejm10.nsf/PrzebiegProc.xsp?nr=3293",
     "checked": "2026-12-03",
-    "note": "skala od 2027 r.: 12% do 130 000 zł, 24% do 150 000 zł, 32% powyżej; Sejm 5.11.2026, Senat 6.11.2026 bez poprawek, Prezydent zawetował ustawę 22.11.2026"
+    "note": "skala od 2027 r.: 12% do 130 000 zł, 24% do 150 000 zł, 32% powyżej; Sejm 5.11.2026, Senat 6.11.2026 bez poprawek, Prezydent zawetował ustawę 27.11.2026"
   },
   "ppkWho": {
     "name": "mojePPK: Kto i ile wpłaca do PPK?",
