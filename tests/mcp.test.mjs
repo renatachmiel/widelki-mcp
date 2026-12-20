@@ -537,11 +537,25 @@ test('Contract comparison preserves options and detects unreachable break-even',
   assert.equal(a.nextSteps[0].arguments.under26, true);
 
   const { envelope: highCosts } = await callToolHttp('compare_contracts', { gross: 5_000, b2bCosts: 8_000 });
-  assert.equal(highCosts.data.b2b.breakEvenInvoiceNet, null);
-  assert.ok(highCosts.data.b2b.breakEvenNote);
+  assert.equal(highCosts.data.b2b.breakEvenInvoiceNet, 18_120);
+  assert.equal(highCosts.data.b2b.breakEvenNote, null);
 
   const { envelope: highUnpaid } = await callToolHttp('compare_contracts', { gross: 5_000, b2bUnpaidDays: 250 });
-  assert.equal(highUnpaid.data.b2b.breakEvenInvoiceNet, null);
+  assert.equal(highUnpaid.data.b2b.breakEvenInvoiceNet, 176_100);
+  assert.equal(highUnpaid.data.b2b.breakEvenNote, null);
+
+  const { envelope: ryczaltBoundary } = await callToolHttp('compare_contracts', {
+    gross: 34_606,
+    b2bForm: 'flat_rate',
+    b2bFlatRate: 0.12,
+  });
+  assert.equal(ryczaltBoundary.data.b2b.breakEvenInvoiceNet, 29_950);
+  assert.equal(ryczaltBoundary.data.b2b.breakEvenNote, null);
+
+  const { envelope: zeroBillable } = await callToolHttp('compare_contracts', { gross: 5_000, b2bUnpaidDays: 261 });
+  assert.equal(zeroBillable.data.b2b.breakEvenInvoiceNet, null);
+  assert.ok(zeroBillable.data.b2b.breakEvenNote);
+  assert.match(zeroBillable.data.b2b.breakEvenNote, /261/);
 });
 
 test('Occupation search matches the website alias dictionary and prioritizes longer phrases', async () => {
