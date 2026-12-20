@@ -139,6 +139,10 @@ const ROLE_SYNONYMS: Record<string, string> = {
   'asystent stomatologiczny': 'asystentka-stomatologiczna',
   'monter instalacji': 'monter-instalacji',
   'monter instalacji budowlanych': 'monter-instalacji',
+  'sales representative': 'przedstawiciel-handlowy',
+  'freight forwarder': 'spedytor',
+  'security guard': 'ochroniarz',
+  'tax advisor': 'doradca-podatkowy',
 };
 
 interface PhraseCandidate {
@@ -156,6 +160,8 @@ const RAW_PHRASE_CANDIDATES: PhraseCandidate[] = [];
 const UNIFORMED_PHRASES: Record<string, string[]> = {
   policjant: ['policjant', 'policjantka', 'policja', 'funkcjonariusz policji', 'police officer', 'policeman', 'policewoman'],
   strazak: ['strazak', 'straz pozarna', 'panstwowa straz pozarna', 'psp', 'firefighter', 'fire fighter'],
+  zolnierz: ['zolnierz', 'zolnierz zawodowy', 'wojsko', 'wojsko polskie', 'szeregowy', 'soldier', 'professional soldier', 'polish army'],
+  'straznik-graniczny': ['straznik graniczny', 'straz graniczna', 'funkcjonariusz strazy granicznej', 'border guard', 'border guard officer'],
 };
 for (const u of UNIFORMED) {
   for (const p of [u.slug, norm(u.name), ...(UNIFORMED_PHRASES[u.slug] ?? [])]) {
@@ -252,6 +258,19 @@ const ENGLISH_ROLES: Record<string, string[]> = {
   kelner: ['waiter', 'waitress'],
   fryzjer: ['hairdresser', 'hair stylist'],
   stolarz: ['furniture maker', 'furniture joiner', 'woodworker'],
+  'przedstawiciel-handlowy': ['sales rep', 'field sales representative'],
+  magazynier: ['warehouse worker', 'warehouse operative', 'warehouse clerk'],
+  kasjer: ['cashier', 'checkout operator'],
+  sprzedawca: ['shop assistant', 'retail sales assistant', 'sales assistant'],
+  lesniczy: ['forester', 'forest ranger'],
+  'trener-personalny': ['personal trainer', 'fitness trainer'],
+  spedytor: ['forwarding agent'],
+  fotograf: ['photographer'],
+  'technik-weterynarii': ['veterinary technician', 'vet tech'],
+  cukiernik: ['pastry chef', 'confectioner'],
+  grabarz: ['gravedigger', 'grave digger'],
+  ochroniarz: ['security officer'],
+  'doradca-podatkowy': ['tax adviser', 'tax consultant'],
 };
 for (const [slug, phrases] of Object.entries(ENGLISH_ROLES)) {
   const role = rolesBySlug.get(slug);
