@@ -8,6 +8,7 @@ import {
   b2b,
   breakEven,
   zusSocial,
+  zusContrib,
   B2B_DEFAULTS,
   type Form,
   type Zus,
@@ -223,8 +224,11 @@ export function calculateNetPay(rawArgs: Record<string, unknown>): McpToolEnvelo
   const annualEmployerCost = r2(result.erCost * 12);
 
   // First-month contributions match the breakdown on the amount page.
-  const firstMonthPensionAndDisability = r2(gross * (rates.eeEmer + rates.eeRent));
-  const firstMonthSicknessInsurance = r2(gross * rates.eeChor);
+  const firstMonthErBase = Math.min(gross, rates.capER);
+  const firstMonthPensionAndDisability = r2(
+    zusContrib(firstMonthErBase, rates.eeEmer) + zusContrib(firstMonthErBase, rates.eeRent),
+  );
+  const firstMonthSicknessInsurance = zusContrib(gross, rates.eeChor);
 
   const isCanonicalAmount = mode === 'gross' && (AMOUNTS as readonly number[]).includes(gross);
   const canonicalPath = isCanonicalAmount ? amountPath(gross) : '/kalkulator-wynagrodzen/';

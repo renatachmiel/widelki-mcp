@@ -1461,3 +1461,14 @@ test('Employer cost parity (zlecenie, pay.ts), exact 12-month annualTotals, and 
   assert.equal(employerCostExact, expected2027.erCost);
   assert.equal(employerCostRounded10, Math.round(expected2027.erCost / 10) * 10);
 });
+
+test('calculate_net_pay rounds employee ZUS contributions separately and caps month-one ER base', async () => {
+  const { envelope: env1001 } = await callToolHttp('calculate_net_pay', { amount: 1_001, mode: 'gross', year: 2026 });
+  assert.equal(env1001.data.deductionsAvgMonthly.pensionAndDisabilityFirstMonth, 112.72);
+  assert.equal(env1001.data.deductionsAvgMonthly.sicknessInsuranceFirstMonth, 24.52);
+  assert.equal(env1001.data.deductionsAvgMonthly.socialTotal, 137.24);
+
+  const { envelope: env300k } = await callToolHttp('calculate_net_pay', { amount: 300_000, mode: 'gross', year: 2026 });
+  assert.equal(env300k.data.deductionsAvgMonthly.pensionAndDisabilityFirstMonth, 31_820.76);
+  assert.equal(env300k.data.deductionsAvgMonthly.sicknessInsuranceFirstMonth, 7_350);
+});
