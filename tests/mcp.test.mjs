@@ -47,7 +47,7 @@ const { ROLES } = await import('../src/data/roles.ts');
 const { UNIFORMED } = await import('../src/data/uniformed.ts');
 const { OFFICIALS_LIVE } = await import('../src/data/officials.ts');
 const { T, uop, grossFromNet, b2b, breakEven } = await import('../src/lib/b2b.ts');
-const { T2027, uop2027 } = await import('../src/lib/pay2027.ts');
+const { T2027, T2027_NEW, uop2027 } = await import('../src/lib/pay2027.ts');
 const { PIT2027 } = await import('../src/lib/y2027.ts');
 const { group, employerCost, UPDATED } = await import('../src/lib/pay.ts');
 const { zlecenie } = await import('../src/lib/zlecenie.ts');
@@ -556,6 +556,70 @@ test('Contract comparison preserves options and detects unreachable break-even',
   assert.equal(zeroBillable.data.b2b.breakEvenInvoiceNet, null);
   assert.ok(zeroBillable.data.b2b.breakEvenNote);
   assert.match(zeroBillable.data.b2b.breakEvenNote, /261/);
+});
+
+test('Contract comparison enforces 12-month mandate annual caps (youth, 32% PIT, 30x ZUS)', async () => {
+  const { envelope: young } = await callToolHttp('compare_contracts', {
+    gross: 10_000,
+    under26: true,
+    mandatePit2: false,
+  });
+  const expYoung = zlecenie(10_000, { under26: true, sick: false, pit2: false });
+  assert.deepEqual(young.data.mandate.selected, expYoung);
+  assert.equal(young.data.mandate.selected.youthMonth, 9);
+  assert.ok(young.data.mandate.selected.pit > 0);
+  assert.ok(young.data.mandate.selected.net < 8_075.34);
+  assert.match(young.explanation, /month 9/i);
+  assert.ok(young.data.assumptions.mandate.capNotes?.length);
+
+  const { envelope: youngPit2 } = await callToolHttp('compare_contracts', {
+    gross: 8_000,
+    under26: true,
+    mandatePit2: true,
+  });
+  assert.equal(youngPit2.data.mandate.selected.youthMonth, 11);
+  assert.match(youngPit2.data.assumptions.mandate.note, /85,528 PLN youth, 120,000 PLN PIT, 282,600 PLN ZUS/);
+  assert.match(youngPit2.explanation, /month 11/i);
+
+  const { envelope: student } = await callToolHttp('compare_contracts', {
+    gross: 10_000,
+    mandateStudent: true,
+    mandatePit2: false,
+  });
+  assert.equal(student.data.mandate.selected.social, 0);
+  assert.equal(student.data.mandate.selected.health, 0);
+  assert.equal(student.data.mandate.selected.youthMonth, 9);
+  assert.ok(student.data.mandate.selected.pit > 0);
+
+  const { envelope: highPit } = await callToolHttp('compare_contracts', { gross: 15_000, mandatePit2: false });
+  assert.equal(highPit.data.mandate.selected.thresholdMonth, 12);
+  assert.match(highPit.explanation, /32% PIT/i);
+
+  const { envelope: zusCap } = await callToolHttp('compare_contracts', { gross: 25_000 });
+  assert.equal(zusCap.data.mandate.selected.zusCapMonth, 12);
+  assert.match(zusCap.explanation, /30x ZUS/i);
+
+  // 2026 vs 2027 rates parity on zlecenie(): FP threshold (4,806 vs 4,950 PLN) and 30x ZUS cap (282,600 vs 300,990 PLN).
+  const zlMin26 = zlecenie(4_850, { sick: false, pit2: true }, T);
+  const zlMin27 = zlecenie(4_850, { sick: false, pit2: true }, T2027);
+  assert.equal(zlMin26.erCost, 5_843.29);
+  assert.equal(zlMin27.erCost, 5_724.46);
+  const { envelope: cmpMin26 } = await callToolHttp('compare_contracts', { gross: 4_850 });
+  assert.equal(cmpMin26.data.mandate.selected.erCost, 5_843.29);
+
+  const zlCap26 = zlecenie(25_000, { sick: false, pit2: true }, T);
+  const zlCap27Below = zlecenie(25_000, { sick: false, pit2: true }, T2027);
+  const zlCap27Above = zlecenie(26_000, { sick: false, pit2: true }, T2027);
+  assert.equal(zlCap26.zusCapMonth, 12);
+  assert.equal(zlCap27Below.zusCapMonth, null);
+  assert.equal(zlCap27Above.zusCapMonth, 12);
+
+  // Optional middle PIT bracket (pitMid / pitMidThreshold) in T2027_NEW.
+  const zlPitOld = zlecenie(15_000, { sick: false, pit2: false }, T2027);
+  const zlPitNew = zlecenie(15_000, { sick: false, pit2: false }, T2027_NEW);
+  assert.equal(zlPitOld.thresholdMonth, 12);
+  assert.equal(zlPitNew.thresholdMonth, null);
+  assert.ok(zlPitNew.pit < zlPitOld.pit);
 });
 
 test('Occupation search matches the website alias dictionary and prioritizes longer phrases', async () => {
