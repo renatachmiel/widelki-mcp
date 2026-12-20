@@ -1301,3 +1301,83 @@ test('Worker and tool results reference only the public service and official sou
     checkLinks(JSON.stringify((await callToolHttp(name, args)).envelope));
   }
 });
+
+test('Net inputs enforce the 1,000,000 PLN monthly gross ceiling and emit valid nextSteps at every boundary', async () => {
+  const listRes = await mcpPost({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
+  const { result: { tools } } = await listRes.json();
+  const schemas = Object.fromEntries(tools.map(({ name, inputSchema }) => [name, inputSchema]));
+  assert.match(schemas.calculate_net_pay.properties.amount.description, /1,000,000 PLN/);
+  assert.equal(schemas.compare_contracts.properties.employmentNet.maximum, 610_000);
+  assert.match(schemas.compare_contracts.properties.employmentNet.description, /1,000,000 PLN/);
+
+  const formatMaxNet = (opts) =>
+    `${new Intl.NumberFormat('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(uop(1_000_000, opts).months[0])} PLN`;
+
+  const netPayBoundaries = [
+    { label: '2026 default', okNet: 581_150, overNet: 581_151, args: { year: 2026 }, uopOpts: { t: T } },
+    { label: '2026 PPK', okNet: 556_350, overNet: 556_351, args: { year: 2026, ppk: true }, uopOpts: { t: T, ppk: true } },
+    { label: '2026 under-26', okNet: 606_978, overNet: 606_979, args: { year: 2026, under26: true }, uopOpts: { t: T, under26: true } },
+    { label: '2027 default', okNet: 579_929, overNet: 579_930, args: { year: 2027 }, uopOpts: { t: T2027 } },
+  ];
+
+  for (const { label, okNet, overNet, args, uopOpts } of netPayBoundaries) {
+    const { rawResult: okRes, envelope: okEnv } = await callToolHttp('calculate_net_pay', {
+      amount: okNet,
+      mode: 'net',
+      ...args,
+    });
+    assert.notEqual(okRes.isError, true, `${label} at ${okNet} should succeed`);
+    assertUnifiedEnvelope(okEnv);
+    assert.ok(okEnv.data.gross >= 1 && okEnv.data.gross <= 1_000_000, `${label} gross out of range: ${okEnv.data.gross}`);
+    assert.ok(okEnv.nextSteps.length > 0, `${label} should emit nextSteps`);
+
+    for (const followUp of okEnv.nextSteps) {
+      if (followUp.arguments) {
+        const { rawResult: stepRes } = await callToolHttp(followUp.tool, followUp.arguments);
+        assert.notEqual(stepRes.isError, true, `${label} nextStep failed: ${JSON.stringify(followUp)}`);
+      }
+    }
+
+    const expectedMaxNet = formatMaxNet(uopOpts);
+    const { rawResult: overRes, envelope: overEnv } = await callToolHttp('calculate_net_pay', {
+      amount: overNet,
+      mode: 'net',
+      ...args,
+    });
+    assert.equal(overRes.isError, true, `${label} at ${overNet} should fail`);
+    assert.equal(overEnv.ratesYear, args.year);
+    assert.match(overEnv.error, /1,000,000 PLN/);
+    assert.ok(overEnv.error.includes(expectedMaxNet), `${label} error should name ${expectedMaxNet}: ${overEnv.error}`);
+  }
+
+  // compare_contracts boundary round-trip and ceiling enforcement (2026 rates)
+  const { rawResult: cmpOkRes, envelope: cmpOkEnv } = await callToolHttp('compare_contracts', {
+    employmentNet: 581_150,
+  });
+  assert.notEqual(cmpOkRes.isError, true);
+  assertUnifiedEnvelope(cmpOkEnv);
+  assert.ok(cmpOkEnv.data.uop.gross >= 1 && cmpOkEnv.data.uop.gross <= 1_000_000);
+  const executableSteps = cmpOkEnv.nextSteps.filter((step) => step.arguments);
+  assert.ok(executableSteps.length >= 2);
+  for (const followUp of executableSteps) {
+    const { rawResult: stepRes } = await callToolHttp(followUp.tool, followUp.arguments);
+    assert.notEqual(stepRes.isError, true, `compare_contracts nextStep failed: ${JSON.stringify(followUp)}`);
+  }
+
+  const expected2026DefaultMaxNet = formatMaxNet({ t: T });
+  for (const overNet of [581_151, 700_000]) {
+    const { rawResult: cmpErrRes, envelope: cmpErrEnv } = await callToolHttp('compare_contracts', {
+      employmentNet: overNet,
+    });
+    assert.equal(cmpErrRes.isError, true, `compare_contracts at employmentNet=${overNet} should fail`);
+    assert.equal(cmpErrEnv.ratesYear, 2026);
+    assert.match(cmpErrEnv.url, /\/kalkulator-b2b-uop\//);
+    assert.equal(cmpErrEnv.source.primary, S.pitAct.name);
+    assert.match(cmpErrEnv.error, /1,000,000 PLN/);
+    assert.ok(
+      cmpErrEnv.error.includes(expected2026DefaultMaxNet),
+      `compare_contracts error for ${overNet} should name ${expected2026DefaultMaxNet}: ${cmpErrEnv.error}`,
+    );
+  }
+});
+

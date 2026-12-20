@@ -64,13 +64,32 @@ const B2B_SOCIAL_INSURANCE = {
 // Statutory flat-rate tax brackets for registered business revenue.
 const ALLOWED_FLAT_RATES = [0.02, 0.03, 0.055, 0.085, 0.1, 0.12, 0.125, 0.14, 0.15, 0.17] as const;
 
-function parsePlnAmount(val: unknown, fieldLabel: string, min = 1, max = 1_000_000): number {
+const MAX_MONTHLY_GROSS = 1_000_000;
+const MAX_EMPLOYMENT_NET = 610_000;
+
+function parsePlnAmount(val: unknown, fieldLabel: string, min = 1, max = MAX_MONTHLY_GROSS): number {
   if (typeof val !== 'number' || !Number.isFinite(val) || val < min || val > max) {
     throw new ToolInputError(
       `Enter a monthly amount from ${fmtZlAuto(min)} to ${fmtZl0(max)} in ${fieldLabel}.`,
     );
   }
   return r2(val);
+}
+
+function grossFromNetWithinLimit(
+  net: number,
+  uopOpts: UopOpts,
+  fieldLabel: string,
+  year: RatesYear,
+): number {
+  const gross = net > MAX_MONTHLY_GROSS ? MAX_MONTHLY_GROSS + 1 : grossFromNet(net, uopOpts);
+  if (gross > MAX_MONTHLY_GROSS) {
+    const maxJanuaryNet = uop(MAX_MONTHLY_GROSS, uopOpts).months[0];
+    throw new ToolInputError(
+      `The requested January take-home pay in ${fieldLabel} exceeds the ${fmtZl0(MAX_MONTHLY_GROSS)} monthly gross calculator limit. For ${year} with the selected options, the maximum supported January take-home pay is ${fmtZl2(maxJanuaryNet)}.`,
+    );
+  }
+  return gross;
 }
 
 function parseOptionalBool(val: unknown, fallback: boolean, fieldName: string): boolean {
@@ -202,7 +221,9 @@ export function calculateNetPay(rawArgs: Record<string, unknown>): McpToolEnvelo
   const rates = year === 2027 ? T2027 : T;
   const uopOpts: UopOpts = { kupFar: higherDeductibleExpenses, ppk, under26, t: rates };
 
-  const gross = mode === 'net' ? grossFromNet(inputAmount, uopOpts) : inputAmount;
+  const gross = mode === 'net'
+    ? grossFromNetWithinLimit(inputAmount, uopOpts, 'amount', year)
+    : inputAmount;
   const result = uop(gross, uopOpts);
   const withPpkPreview = ppk ? result : uop(gross, { ...uopOpts, ppk: true });
 
@@ -253,27 +274,30 @@ export function calculateNetPay(rawArgs: Record<string, unknown>): McpToolEnvelo
     pit2027Note;
 
   const otherYear: 2026 | 2027 = year === 2026 ? 2027 : 2026;
-  const nextSteps = [
-    ...(year === 2026 ? [{
-      tool: 'compare_contracts' as const,
-      description: `Compare ${fmtZlAuto(gross)} gross under an employment contract with B2B and a mandate contract using 2026 rates`,
-      arguments: { gross, ppk, under26, higherDeductibleExpenses },
-    }] : []),
-    {
-      tool: 'calculate_net_pay' as const,
-      description: `Check the same gross salary of ${fmtZlAuto(gross)} using ${otherYear} rates`,
-      arguments: { amount: gross, mode: 'gross', year: otherYear, ppk, under26, higherDeductibleExpenses },
-    },
-    ...(!ppk
-      ? [
-          {
-            tool: 'calculate_net_pay' as const,
-            description: `Calculate ${fmtZlAuto(gross)} gross with PPK (2% employee, 1.5% employer)`,
-            arguments: { amount: gross, mode: 'gross', year, ppk: true, under26, higherDeductibleExpenses },
-          },
-        ]
-      : []),
-  ];
+  const grossWithinRange = gross >= 1 && gross <= MAX_MONTHLY_GROSS;
+  const nextSteps = grossWithinRange
+    ? [
+        ...(year === 2026 ? [{
+          tool: 'compare_contracts' as const,
+          description: `Compare ${fmtZlAuto(gross)} gross under an employment contract with B2B and a mandate contract using 2026 rates`,
+          arguments: { gross, ppk, under26, higherDeductibleExpenses },
+        }] : []),
+        {
+          tool: 'calculate_net_pay' as const,
+          description: `Check the same gross salary of ${fmtZlAuto(gross)} using ${otherYear} rates`,
+          arguments: { amount: gross, mode: 'gross', year: otherYear, ppk, under26, higherDeductibleExpenses },
+        },
+        ...(!ppk
+          ? [
+              {
+                tool: 'calculate_net_pay' as const,
+                description: `Calculate ${fmtZlAuto(gross)} gross with PPK (2% employee, 1.5% employer)`,
+                arguments: { amount: gross, mode: 'gross', year, ppk: true, under26, higherDeductibleExpenses },
+              },
+            ]
+          : []),
+      ]
+    : [];
 
   const potential2027Gain = year === 2027 && PIT_PENDING ? pitGain(gross, { kupFar: higherDeductibleExpenses, ppk, under26 }) : 0;
 
@@ -368,9 +392,18 @@ export function compareContracts(rawArgs: Record<string, unknown>): McpToolEnvel
   const higherDeductibleExpenses = parseOptionalBool(rawArgs.higherDeductibleExpenses, false, 'higherDeductibleExpenses');
   const uopOpts: UopOpts = { kupFar: higherDeductibleExpenses, ppk, under26, t: T };
 
-  const gross = rawArgs.gross !== undefined
-    ? parsePlnAmount(rawArgs.gross, 'gross', 1, 1_000_000)
-    : grossFromNet(parsePlnAmount(rawArgs.employmentNet, 'employmentNet', 1, 700_000), uopOpts);
+  let gross: number;
+  if (rawArgs.gross !== undefined) {
+    gross = parsePlnAmount(rawArgs.gross, 'gross', 1, MAX_MONTHLY_GROSS);
+  } else {
+    const rawEmploymentNet = rawArgs.employmentNet;
+    if (typeof rawEmploymentNet !== 'number' || !Number.isFinite(rawEmploymentNet) || rawEmploymentNet < 1) {
+      throw new ToolInputError(
+        `Enter a monthly amount from ${fmtZlAuto(1)} to ${fmtZl0(MAX_EMPLOYMENT_NET)} in employmentNet.`,
+      );
+    }
+    gross = grossFromNetWithinLimit(r2(rawEmploymentNet), uopOpts, 'employmentNet', 2026);
+  }
 
   const [b2bForm, privateForm] = parseB2bChoice(
     rawArgs.b2bForm, B2B_FORMS, B2B_DEFAULTS.form,
@@ -503,34 +536,39 @@ export function compareContracts(rawArgs: Record<string, unknown>): McpToolEnvel
     mandateUnder26,
   };
 
+  const grossWithinRange = gross >= 1 && gross <= MAX_MONTHLY_GROSS;
   const nextSteps = [
-    ...(privateForm === 'ryczalt'
+    ...(grossWithinRange
       ? [
+          ...(privateForm === 'ryczalt'
+            ? [
+                {
+                  tool: 'compare_contracts' as const,
+                  description: 'Run the 2026 comparison with the 19% flat tax instead of the flat-rate tax on revenue',
+                  arguments: {
+                    ...sharedCompareArgs,
+                    b2bForm: 'flat_tax',
+                  },
+                },
+              ]
+            : [
+                {
+                  tool: 'compare_contracts' as const,
+                  description: 'Run the 2026 comparison with the 12% flat-rate tax on revenue',
+                  arguments: {
+                    ...sharedCompareArgs,
+                    b2bForm: 'flat_rate',
+                    b2bFlatRate: 0.12,
+                  },
+                },
+              ]),
           {
-            tool: 'compare_contracts' as const,
-            description: 'Run the 2026 comparison with the 19% flat tax instead of the flat-rate tax on revenue',
-            arguments: {
-              ...sharedCompareArgs,
-              b2bForm: 'flat_tax',
-            },
+            tool: 'calculate_net_pay' as const,
+            description: `See your take-home pay for each month of 2026 on ${fmtZlAuto(gross)} gross under an employment contract`,
+            arguments: { amount: gross, mode: 'gross', year: 2026, ppk, under26, higherDeductibleExpenses },
           },
         ]
-      : [
-          {
-            tool: 'compare_contracts' as const,
-            description: 'Run the 2026 comparison with the 12% flat-rate tax on revenue',
-            arguments: {
-              ...sharedCompareArgs,
-              b2bForm: 'flat_rate',
-              b2bFlatRate: 0.12,
-            },
-          },
-        ]),
-    {
-      tool: 'calculate_net_pay' as const,
-      description: `See your take-home pay for each month of 2026 on ${fmtZlAuto(gross)} gross under an employment contract`,
-      arguments: { amount: gross, mode: 'gross', year: 2026, ppk, under26, higherDeductibleExpenses },
-    },
+      : []),
     {
       tool: 'find_occupation' as const,
       description: 'Find your occupation to compare the offer with GUS data',
