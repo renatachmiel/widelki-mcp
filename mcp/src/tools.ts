@@ -2,7 +2,14 @@
 
 import { INDEX } from '../../src/lib/pay.ts';
 import { ERROR_DISCLAIMER, ToolInputError, fmtPeriod, serviceProvenance, type ToolName } from './envelope.ts';
-import { searchOccupations, getOccupationSalaries } from './occupations.ts';
+import {
+  MAX_CODE_LENGTH,
+  MAX_QUERY_LENGTH,
+  MAX_REGION_LENGTH,
+  MAX_SLUG_LENGTH,
+  getOccupationSalaries,
+  searchOccupations,
+} from './occupations.ts';
 import { calculateNetPay, calculatorErrorProvenance, compareContracts } from './calculators.ts';
 
 export interface McpToolDefinition {
@@ -41,7 +48,7 @@ export const TOOLS: McpToolDefinition[] = [
           type: 'string',
           description: 'Complete pay question, occupation, job title or GUS group code, e.g. "software engineer", "główna księgowa", "senior java Warszawa" or "251".',
           minLength: 1,
-          maxLength: 160,
+          maxLength: MAX_QUERY_LENGTH,
         },
         limit: {
           type: 'integer',
@@ -70,10 +77,12 @@ export const TOOLS: McpToolDefinition[] = [
         slug: {
           type: 'string',
           description: 'Canonical occupation slug from find_occupation, e.g. "programista", "ksiegowa", "pielegniarka", "nauczyciel", "policjant" or "sedzia".',
+          maxLength: MAX_SLUG_LENGTH,
         },
         code: {
           type: 'string',
           description: 'GUS occupation group code (KZiS) from find_occupation, e.g. "251", "241", "331" or "222".',
+          maxLength: MAX_CODE_LENGTH,
         },
         level: {
           type: 'string',
@@ -84,6 +93,7 @@ export const TOOLS: McpToolDefinition[] = [
         region: {
           type: 'string',
           description: 'Canonical GUS region slug returned by find_occupation, e.g. "polska" (nationwide, the default), "mazowieckie" (whole voivodeship), "warszawa" (Warsaw and surroundings), "mazowieckie-reg" (Mazovia outside the Warsaw capital region) or "małopolskie".',
+          maxLength: MAX_REGION_LENGTH,
           default: 'polska',
         },
       },

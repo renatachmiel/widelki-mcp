@@ -521,7 +521,17 @@ function workPlacePhrase(tail: string): string {
   return phrase.split(PLACE_CLAUSE_END, 1)[0].trim().replace(/[”"».\s]+$/u, '').trim();
 }
 
+export const MAX_QUERY_LENGTH = 160;
+export const MAX_REGION_LENGTH = MAX_QUERY_LENGTH;
+export const MAX_SLUG_LENGTH = 100;
+export const MAX_CODE_LENGTH = 20;
+const MAX_RAW_INPUT_LENGTH = 512;
+
 function unresolvedWorkPlaces(query: string) {
+  if (!query) return [];
+  if (query.length > MAX_QUERY_LENGTH) {
+    throw new ToolInputError(`Input must be at most ${MAX_QUERY_LENGTH} characters.`);
+  }
   const hints: { label: string; end: number }[] = [];
   const comparisons = [...query.matchAll(PLACE_COMPARISON)];
   function inspect(cue: RegExpMatchArray, fromComparison = false) {
@@ -644,7 +654,13 @@ function resolveRegionSlug(input: unknown): string {
   if (typeof input !== 'string') {
     throw new ToolInputError('The region parameter must be a string, such as "polska", "warszawa", or "małopolskie".');
   }
+  if (input.length > MAX_RAW_INPUT_LENGTH) {
+    throw new ToolInputError(`The region parameter must be at most ${MAX_REGION_LENGTH} characters.`);
+  }
   const raw = input.trim().toLowerCase();
+  if (raw.length > MAX_REGION_LENGTH) {
+    throw new ToolInputError(`The region parameter must be at most ${MAX_REGION_LENGTH} characters.`);
+  }
   const n = norm(raw);
   if (!raw || ['polska', 'cala polska', 'poland', 'nationwide', 'all of poland'].includes(n)) return 'polska';
   if (findForeignPlaces(n).length) {
@@ -746,10 +762,15 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
       'Enter an occupation or job title in query, such as "software developer", "główna księgowa", or "nurse".',
     );
   }
-  const query = rawArgs.query.trim();
-  if (!query || query.length > 160) {
+  if (rawArgs.query.length > MAX_RAW_INPUT_LENGTH) {
     throw new ToolInputError(
-      'Enter a job title of 1 to 160 characters in query, such as "software developer" or "księgowa".',
+      `Enter a job title of 1 to ${MAX_QUERY_LENGTH} characters in query, such as "software developer" or "księgowa".`,
+    );
+  }
+  const query = rawArgs.query.trim();
+  if (!query || query.length > MAX_QUERY_LENGTH) {
+    throw new ToolInputError(
+      `Enter a job title of 1 to ${MAX_QUERY_LENGTH} characters in query, such as "software developer" or "księgowa".`,
     );
   }
 
@@ -1188,18 +1209,35 @@ function buildStatutoryResponse(
 export function getOccupationSalaries(rawArgs: Record<string, unknown>): McpToolEnvelope<Record<string, unknown>> {
   assertAllowedKeys(rawArgs, SALARY_ALLOWED_KEYS, 'get_occupation_salary');
 
-  if (rawArgs.slug !== undefined && typeof rawArgs.slug !== 'string') {
-    throw new ToolInputError('The slug parameter must be a string from find_occupation, such as "programista".');
+  if (rawArgs.slug !== undefined) {
+    if (typeof rawArgs.slug !== 'string') {
+      throw new ToolInputError('The slug parameter must be a string from find_occupation, such as "programista".');
+    }
+    if (rawArgs.slug.length > MAX_RAW_INPUT_LENGTH) {
+      throw new ToolInputError(`The slug parameter must be at most ${MAX_SLUG_LENGTH} characters.`);
+    }
   }
-  if (rawArgs.code !== undefined && typeof rawArgs.code !== 'string') {
-    throw new ToolInputError('The code parameter must be a GUS group code as a string, such as "251".');
+  if (rawArgs.code !== undefined) {
+    if (typeof rawArgs.code !== 'string') {
+      throw new ToolInputError('The code parameter must be a GUS group code as a string, such as "251".');
+    }
+    if (rawArgs.code.length > MAX_RAW_INPUT_LENGTH) {
+      throw new ToolInputError(`The code parameter must be at most ${MAX_CODE_LENGTH} characters.`);
+    }
   }
-  if (rawArgs.level !== undefined && typeof rawArgs.level !== 'string') {
+  if (rawArgs.level !== undefined && (typeof rawArgs.level !== 'string' || rawArgs.level.length > MAX_RAW_INPUT_LENGTH)) {
     throw new ToolInputError('The level parameter must be one of: typical, junior, mid, senior, lead.');
   }
 
   const rawSlug = rawArgs.slug ? rawArgs.slug.trim().toLowerCase() : '';
   const rawCode = rawArgs.code ? rawArgs.code.trim() : '';
+
+  if (rawSlug.length > MAX_SLUG_LENGTH) {
+    throw new ToolInputError(`The slug parameter must be at most ${MAX_SLUG_LENGTH} characters.`);
+  }
+  if (rawCode.length > MAX_CODE_LENGTH) {
+    throw new ToolInputError(`The code parameter must be at most ${MAX_CODE_LENGTH} characters.`);
+  }
 
   if (!rawSlug && !rawCode) {
     throw new ToolInputError(
