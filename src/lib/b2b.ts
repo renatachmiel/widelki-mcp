@@ -1,4 +1,5 @@
 // Generated snapshot for widelkiplacowe.pl MCP.
+import { Y2027, PIT2027 } from './y2027.ts';
 export const T = {
   "year": 2026,
   "minWage": 4806,
@@ -37,6 +38,15 @@ export const T = {
   "holidaysWeekday": 8,
   "workdaysUoP": 251
 };
+const base27 = {
+  ...T, year: 2027, minWage: Y2027.minWage, avgWageForecast: Y2027.avgWageForecast, capER: Y2027.zusCap,
+  healthMin: Y2027.healthMin, linearHealthDeductCap: Y2027.linearHealthDeductCap,
+  weekdays: 261, holidaysWeekday: 8, workdaysUoP: 251,
+};
+/* Skala z dzisiejszych przepisów (12% do 120 000 zł, potem 32%) i skala z ustawy z druku 3293 (po wejściu w życie). */
+export const T27_OLD: Rates = { ...base27 };
+export const T27_NEW: Rates = { ...base27, pitThreshold: PIT2027.t1, pitMid: PIT2027.mid, pitMidThreshold: PIT2027.t2 };
+export const T27: Rates = PIT2027.inForce ? T27_NEW : T27_OLD;
 const r2 = (v: number) => Math.round(v * 100) / 100;
 
 // Podstawa w groszach, stawka w punktach bazowych. Każdą składkę ZUS zaokrąglamy osobno (§ 20 ust. 1, Dz.U. 2022 poz. 1771).

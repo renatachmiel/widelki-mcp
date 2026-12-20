@@ -79,12 +79,15 @@ assert.ok(listed.tools.every(({ annotations }) => annotations.readOnlyHint && !a
 const search = await tool('find_occupation', { query: 'programista', limit: 1 }, null);
 const { code } = search.matches[0];
 assert.equal(code, '251');
-const currentRates = Date.now() >= Date.parse('2027-01-01T00:00:00+01:00') ? 2027 : 2026;
+const currentRates = 2027;
 const pay = await tool('get_occupation_salary', { code }, currentRates);
 assert.equal(pay.rawDeciles2024.period, '2024-10');
 const net = await tool('calculate_net_pay', { amount: 10_000, year: 2027 }, 2027);
 assert.ok(net.net > 0 && net.net < net.gross);
-const contracts = await tool('compare_contracts', { gross: 10_000 }, 2026);
+const contracts = await tool('compare_contracts', { gross: 10_000 }, currentRates);
 assert.ok(contracts.uop.netAvgMonthly > 0);
+const contracts27 = await tool('compare_contracts', { gross: 15_000, year: 2027 }, 2027);
+assert.equal(contracts27.b2b.atSameNominalAmount.netInPocketAvgMonthly, 8_879.57);
+assert.equal(contracts27.b2b.breakEvenInvoiceNet, 16_450);
 await tool('calculate_net_pay', { amount: -1, year: 2027 }, 2027, true);
 console.log(`Smoke passed: initialize, tools/list, ${names.join(', ')}, and error provenance.`);
