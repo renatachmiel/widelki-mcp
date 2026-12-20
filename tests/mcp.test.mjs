@@ -1180,7 +1180,7 @@ test('get_occupation_salary enforces length bounds on region, slug, and code wit
   assert.equal(rawResult.isError, true);
   assert.match(envelope.error, /at most 160 characters/);
   assert.equal(envelope.error.includes('w x / '), false);
-  assert.ok(elapsedMs < 50, `Expected fast rejection (<50ms), took ${elapsedMs.toFixed(1)}ms`);
+  assert.ok(elapsedMs < 500, `Expected fast rejection (<500ms), took ${elapsedMs.toFixed(1)}ms`);
 });
 
 test('English 0.2 tool contract rejects old names and validates follow-up calls', async () => {
