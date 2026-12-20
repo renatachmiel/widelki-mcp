@@ -127,7 +127,7 @@ export const TOOLS: McpToolDefinition[] = [
         year: {
           type: 'integer',
           enum: [2026, 2027],
-          description: 'Tax and contribution rate year (2026 or 2027). If omitted, the server switches from 2026 to 2027 at midnight in Poland on 1 January 2027.',
+          description: 'Tax and contribution rate year (2026 or 2027). Defaults to 2027.',
         },
         ppk: {
           type: 'boolean',
@@ -157,10 +157,15 @@ export const TOOLS: McpToolDefinition[] = [
     name: 'compare_contracts',
     title: 'Compare employment, B2B and mandate contracts in Poland',
     description:
-      'Compares employment, B2B and a contract of mandate using 2026 rates only, with a separate employment-only 2027 reference.\nPL: umowa o pracę, B2B, zlecenie, UoP, na rękę, faktura',
+      'Compares employment, B2B and a contract of mandate using 2026 or 2027 rates.\nPL: umowa o pracę, B2B, zlecenie, UoP, na rękę, faktura',
     inputSchema: {
       type: 'object',
       properties: {
+        year: {
+          type: 'integer',
+          enum: [2026, 2027],
+          description: 'Tax and contribution rate year (2026 or 2027). Defaults to 2027.',
+        },
         gross: {
           type: 'number',
           description: 'Monthly gross pay on an employment contract in PLN. Required if employmentNet is omitted.',
@@ -225,7 +230,7 @@ export const TOOLS: McpToolDefinition[] = [
         },
         b2bUnpaidDays: {
           type: 'integer',
-          description: 'Working days per year not billed under B2B. Defaults to 28 (20 days of leave and eight weekday public holidays in 2026). Use 0 if all working days are paid.',
+          description: 'Working days per year not billed under B2B. Defaults to 28 (20 days of leave and eight weekday public holidays). Use 0 if all working days are paid.',
           minimum: 0,
           maximum: 261,
           default: 28,

@@ -1,15 +1,13 @@
 // Generated snapshot for widelkiplacowe.pl MCP.
-import { T, uop, type Rates, type UopOpts } from './b2b';
-import { Y2027, PIT2027 } from './y2027';
-
-const base2027 = { ...T, year: 2027, minWage: Y2027.minWage, avgWageForecast: Y2027.avgWageForecast, capER: Y2027.zusCap };
+import { T, T27, T27_OLD, T27_NEW, uop, type Rates, type UopOpts } from './b2b';
+import { PIT2027 } from './y2027';
 
 /* Skala z dzisiejszych przepisów: 12% do 120 000 zł, 32% powyżej. */
-export const T2027_OLD: Rates = { ...base2027 };
+export const T2027_OLD: Rates = T27_OLD;
 /* Skala z ustawy (druk 3293): 12% do 130 000 zł, 24% do 150 000 zł, 32% powyżej. */
-export const T2027_NEW: Rates = { ...base2027, pitThreshold: PIT2027.t1, pitMid: PIT2027.mid, pitMidThreshold: PIT2027.t2 };
+export const T2027_NEW: Rates = T27_NEW;
 /* To, co obowiązuje: nowa skala dopiero po publikacji ustawy. */
-export const T2027: Rates = PIT2027.inForce ? T2027_NEW : T2027_OLD;
+export const T2027: Rates = T27;
 
 export const uop2027 = (g: number, o: Omit<UopOpts, 't'> = {}) => uop(g, { ...o, t: T2027 });
 /* Ile więcej na rękę (średnio w miesiącu) da nowa skala, gdy ustawa wejdzie w życie. */

@@ -48,7 +48,7 @@ export function cbopNote(source: string, nationalMin: number, regionalMin: numbe
   const hours = source.match(/×\s*(\d+)\s*h/)?.[1];
   const publishedMin = source.match(/od\s+(\d+)\s+ofert/)?.[1];
   return `Vacancies reported to Polish public employment offices. We use the midpoint of each advertised pay range or its stated starting amount, convert hourly rates to a full-time monthly equivalent${hours ? ` (${hours} hours)` : ''}, and exclude part-time postings.` +
-    (publishedMin ? ` The underlying dataset publishes groups from ${publishedMin} postings.` : '') +
+    (publishedMin && Number(publishedMin) !== nationalMin ? ` The underlying dataset publishes groups from ${publishedMin} postings.` : '') +
     ` This tool requires at least ${nationalMin} national postings and at least ${regionalMin} for a regional breakdown.`;
 }
 
@@ -169,10 +169,37 @@ const labels: Copy = {
   'Dyplomowany kurator specjalista (tytuł honorowy)': 'Certified specialist probation officer (honorary title)',
   'Z dodatkiem terenowym # zł': 'With fieldwork allowance: PLN $1',
   'Magister z przygotowaniem pedagogicznym': 'Master’s degree with teacher training',
+  'Stopień i wykształcenie': 'Grade and education',
   'Wymagane na stanowisku': 'Qualifications required for the position',
   'Nauczyciel początkujący': 'Beginning teacher',
   'Nauczyciel mianowany': 'Appointed teacher',
   'Nauczyciel dyplomowany': 'Chartered teacher',
+  'Początkujący, magister z przygotowaniem pedagogicznym': 'Beginning teacher, master’s degree with teacher training',
+  'Mianowany, magister z przygotowaniem pedagogicznym': 'Appointed teacher, master’s degree with teacher training',
+  'Dyplomowany, magister z przygotowaniem pedagogicznym': 'Chartered teacher, master’s degree with teacher training',
+  'Początkujący, inne wykształcenie': 'Beginning teacher, other qualifications',
+  'Mianowany, inne wykształcenie': 'Appointed teacher, other qualifications',
+  'Dyplomowany, inne wykształcenie': 'Chartered teacher, other qualifications',
+  'Szeregowy, uposażenie zasadnicze': 'Private, basic pay',
+  'Na rękę od # lat': 'Take-home pay, age $1 and over',
+  'Generał, grupa #, brutto': 'General, group $1, gross',
+  'Na rękę: ok. # zł do # lat, ok. # zł od # lat': 'Take-home: approx. PLN $1 under age $2; approx. PLN $3 from age $4',
+  'Stopień i grupa': 'Rank and pay group',
+  'Uposażenie zasadnicze': 'Basic pay',
+  'Starszy szeregowy specjalista, grupa #A': 'Senior private specialist (starszy szeregowy specjalista), group $1A',
+  'Strażnik graniczny, służba stała': 'Border Guard officer, permanent service',
+  'Na rękę, służba stała': 'Take-home pay, permanent service',
+  'Służba przygotowawcza, brutto': 'Preparatory service, gross',
+  'Na rękę w przygotowawczej': 'Take-home pay, preparatory service',
+  'Strażnik graniczny, służba stała, grupa #': 'Border Guard officer, permanent service, group $1',
+  'Strażnik graniczny, służba przygotowawcza i kontraktowa, grupa #': 'Border Guard officer, preparatory and contract service, group $1',
+  'Kursant, grupa #': 'Trainee, group $1',
+  'Służba kandydacka': 'Candidate service',
+  '#% najniższej stawki po zaokrągleniu, czyli grupy #': '$1% of the lowest rate after rounding (group $2)',
+  'Grupa': 'Pay group',
+  'Grupa #, kursant': 'Group $1, trainee',
+  'Grupa #, strażnik graniczny': 'Group $1, Border Guard officer',
+  'Grupa #': 'Group $1',
   'Pielęgniarka z tytułem magistra i specjalizacją': 'Nurse with a master’s degree and specialisation',
   'Pielęgniarka z magistrem albo ze specjalizacją po licencjacie lub szkole średniej': 'Nurse with a master’s degree, or a bachelor’s or secondary qualification plus specialisation',
   'Pielęgniarka po licencjacie albo szkole średniej, bez specjalizacji': 'Nurse with a bachelor’s or secondary qualification, without specialisation',
@@ -211,9 +238,38 @@ const courtNames: Copy = {
 const rateDescriptions: Copy = { 'na start': 'starting rate', 'najwyższa': 'highest rate' };
 const sizeLabels: Copy = { 'do # tys.': 'Up to $1,000 residents', 'od # do # tys.': '$1,000–$2,000 residents', 'powyżej # tys.': 'Over $1,000 residents' };
 
+const militaryRanks: Copy = {
+  'Szeregowy (marynarz)': 'Private / Seaman (szeregowy / marynarz)',
+  'Starszy szeregowy (starszy marynarz)': 'Senior private / Senior seaman (starszy szeregowy)',
+  'Starszy szeregowy specjalista (starszy marynarz specjalista)': 'Senior private specialist (starszy szeregowy specjalista)',
+  'Kapral (mat)': 'Corporal / Petty officer (kapral / mat)',
+  'Starszy kapral (starszy mat)': 'Senior corporal (starszy kapral)',
+  'Plutonowy (bosmanmat)': 'Platoon sergeant (plutonowy / bosmanmat)',
+  'Sierżant (bosman)': 'Sergeant / Boatswain (sierżant / bosman)',
+  'Starszy sierżant (starszy bosman)': 'Senior sergeant (starszy sierżant)',
+  'Młodszy chorąży (młodszy chorąży marynarki)': 'Junior warrant officer (młodszy chorąży)',
+  'Chorąży (chorąży marynarki)': 'Warrant officer (chorąży)',
+  'Starszy chorąży (starszy chorąży marynarki)': 'Senior warrant officer (starszy chorąży)',
+  'Starszy chorąży sztabowy (starszy chorąży sztabowy marynarki)': 'Senior staff warrant officer (starszy chorąży sztabowy)',
+  'Podporucznik (podporucznik marynarki)': 'Second lieutenant / Ensign (podporucznik)',
+  'Porucznik (porucznik marynarki)': 'First lieutenant / Lieutenant (porucznik)',
+  'Kapitan (kapitan marynarki)': 'Captain / Lieutenant commander (kapitan)',
+  'Major (komandor podporucznik)': 'Major / Lieutenant commander (major)',
+  'Podpułkownik (komandor porucznik)': 'Lieutenant colonel / Commander (podpułkownik)',
+  'Pułkownik (komandor)': 'Colonel / Captain (pułkownik / komandor)',
+  'Generał brygady (kontradmirał)': 'Brigadier general / Rear admiral (generał brygady)',
+  'Generał dywizji (wiceadmirał)': 'Major general / Vice admiral (generał dywizji)',
+  'Generał broni (admirał floty)': 'Lieutenant general / Admiral of the fleet (generał broni)',
+  'Generał (admirał)': 'General / Admiral (generał / admirał)',
+};
+
 function label(source: string): string {
   const signature = source.replace(numeral, '#');
   if (Object.hasOwn(labels, signature)) return details(source, labels[signature]);
+  const military = source.match(/^(.+), grupa (\d+[A-C]?)$/);
+  if (military && Object.hasOwn(militaryRanks, military[1])) {
+    return `${militaryRanks[military[1]]}, group ${military[2]}`;
+  }
   const rate = source.match(/^(.+), stawka (\d+) \((.+)\)$/);
   if (rate && Object.hasOwn(courtNames, rate[1])) {
     const years = rate[3].match(/^po (\d+) latach$/);
@@ -281,6 +337,43 @@ const statutoryCopy: Record<string, StatutoryCopy> = {
       'Rescue and firefighting units work in shifts. Callouts and hazardous duties bring extra pay.',
       'After basic training, benefits include an annual award (one twelfth of annual pay), holiday support and housing benefit.',
     ],
+  },
+  zolnierz: {
+    heading: 'Private’s basic pay in $1',
+    lead: 'Lowest basic pay rate for a professional soldier. Gross pay comes from the regulation annex. Take-home pay is estimated on this amount alone, excluding allowances, with the $1% health contribution and income tax.',
+    note: 'Under age $1, pay up to PLN $2 per year is exempt from income tax, while the health contribution still applies. The estimate assumes PLN $3 monthly deductible expenses and the PLN $4 monthly tax reduction (PIT-$5 filed). Without PIT-$6, monthly tax is PLN $7 higher.',
+    secondary: [
+      'Professional soldiers’ pay scale from $1 January $2',
+      'Monthly basic pay by rank and pay group. A single rank may span several groups depending on the position. Take-home pay is estimated from basic pay alone.',
+      'Basis: annex to the Ministry of National Defence (MON) regulation of $1 February $2 (Dz.U. $3 item $4), effective from $5 January $6. Monthly basic pay excludes special, service, long-service, incentive and compensatory allowances. Take-home pay is a monthly average for age $7 and over with PLN $8 expenses and PLN $9 tax reduction; where the $10% tax bracket applies during the year, monthly take-home varies. Territorial Defence Force soldiers receive a daily rate under a separate regulation.',
+    ],
+    net: 'Professional soldiers are covered by the military pension system and do not pay ZUS pension or disability contributions. Deductions comprise the $1% health contribution and income tax, assuming PLN $2 monthly expenses and the PLN $3 monthly tax reduction (PIT-$4). Calculations cover basic pay only; allowances increase both pay and the contribution base. A private does not reach the $5% tax bracket during the year, so take-home pay is equal each month.',
+    factors: [
+      'Pay group: each rank has one or more groups (e.g. group $1 for a private; groups $2, $3A or $4B for a captain), assigned by position.',
+      'Allowances: special, service, long-service, incentive and compensatory allowances are paid on top of basic pay and excluded from the table.',
+      'Age: under age $1, pay up to PLN $2 per year is exempt from income tax, though the health contribution still applies.',
+      'Type of service: the table covers monthly basic pay for professional soldiers; Territorial Defence Force soldiers receive a separate daily rate.',
+    ],
+    hero: 'Gross rates from Ministry of National Defence (MON) regulations; take-home pay is estimated on basic pay alone.',
+  },
+  'straznik-graniczny': {
+    heading: 'Border Guard officer pay in $1',
+    lead: 'Group $1 is the Border Guard officer position, group $2 is for trainees, and candidate service receives $3% of the lowest rate.',
+    note: 'Take-home pay is for age $1 and over, with the $2% health contribution, PLN $3 monthly expenses and the PLN $4 monthly tax reduction (PIT-$5). For candidate service, only gross pay is shown.',
+    secondary: [
+      'Border Guard pay scale from $1 January $2',
+      'Monthly basic pay for permanent service (category I), excluding seniority increases.',
+      'Basis: Annex $1 to the Ministry of the Interior and Administration (MSWiA) regulation of $2 October $3 (Dz.U. $4 item $5) and the PLN $6 base amount from the $7 Budget Act (Dz.U. $8 item $9, Article $10($11)($12)(d)). Multiplied amounts are rounded to the nearest PLN $13 (PLN $14 and up rounded up; below PLN $15 rounded down). Take-home pay is a monthly average for age $16 and over with PLN $17 expenses and PLN $18 tax reduction; where the $19% tax bracket applies during the year, monthly take-home varies.',
+    ],
+    net: 'Border Guard officers are covered by the uniformed services pension system and do not pay ZUS pension or disability contributions. Deductions comprise the $1% health contribution and income tax, assuming PLN $2 monthly expenses and the PLN $3 monthly tax reduction (PIT-$4). Calculations cover basic pay only, excluding seniority and allowances.',
+    factors: [
+      'Pay group: positions span groups $1 to $2 (group $3 for a Border Guard officer, group $4 for a trainee), with higher multipliers in higher groups.',
+      'Service category: permanent service uses category I, while preparatory and contract service use category II; groups $1 and $2 have category I only.',
+      'Seniority: basic pay increases with years of service under Article $1($2) of the Border Guard Act; table rates exclude seniority increases.',
+      'Allowances: officers also receive a rank allowance plus a service or position allowance (Border Guard Act, Article $1($2)), which are excluded from the table.',
+      'Age: under age $1, pay up to PLN $2 per year is exempt from income tax, though the health contribution still applies.',
+    ],
+    hero: 'Gross rates equal the group multiplier × the PLN $1 base amount, rounded to PLN $2. Take-home pay is estimated on basic pay alone.',
   },
   prezydent: {
     heading: 'President’s pay in $1',
@@ -557,6 +650,32 @@ const roleCopy: Readonly<Record<string, readonly [string, ...string[]]>> = {
     'Furniture manufacturing and construction carpentry are classified separately.', 'Bespoke work in one’s own business is excluded.', 'Experience, CNC machinery and made-to-measure work.'],
   smieciarz: ['Group $1 combines employed waste collectors, street cleaners and sorters. Groups $2 and $3 cover drivers (including refuse trucks) and other elementary occupations.',
     'Refuse loaders and drivers are classified separately.', 'Municipal and private operators have different pay rules, supplements and bonuses.', 'Early starts and a premium for each hour of night work (Labour Code, Article $1⁸).'],
+  'przedstawiciel-handlowy': ['GUS groups sales representatives together with insurance agents and buyers, so the data does not separate pay for sales representatives alone.',
+    'Commission structure: companies may calculate commission on total order value or on sales margin.', 'Commission payout timing: if paid only after the customer settles the invoice, commission arrives later than the monthly base salary.'],
+  magazynier: ['Group $1 covers warehouse clerks who receive, issue and track inventory, alongside production planners and transport dispatchers. GUS does not publish a separate median for warehouse workers.',
+    'Scope of duties: some roles focus on inventory systems and goods receipt, while others centre on loading and unloading lorries.', 'Shifts and night work: shift schedules include night-work premiums, so compare pay on day shifts alone.'],
+  kasjer: ['GUS combines retail cashiers and ticket clerks rather than reporting supermarket cashiers separately; bank tellers are in a different group. Employers with at most $1 staff are excluded.',
+    'Working hours: part-time pay scales down proportionally, so compare offers on a full-time equivalent basis.', 'Bonuses: where adverts include an attendance bonus, check the base salary and conditions for receiving the full bonus.'],
+  sprzedawca: ['GUS combines shop assistants across grocery, clothing and other retail stores with sales floor supervisors, without separate medians by store type. Employers with at most $1 staff are excluded.',
+    'Sales bonuses: these may depend on individual sales targets or overall store turnover.', 'Additional duties: running a shift, scheduling staff or reconciling tills may carry an extra allowance.'],
+  lesniczy: ['The classification has no separate code for foresters; the closest match is forestry technician ($1) in GUS group $2 alongside agricultural and food-technology technicians. Compare groups $3 (forestry engineers) and $4 (forestry workers).',
+    'Position in the forest district: assistant forester, forester and district forester carry different responsibilities and pay.', 'Seniority and promotion: seniority allowances grow with years of service, and promotion from assistant forester to forester increases pay.', 'Employer: State Forests districts, national parks and private forests each apply different pay rules.'],
+  'trener-personalny': ['The classification has no code for personal trainers; the closest matches are sports coach ($1) and fitness instructor ($2) in GUS group $3. Self-employed trainers and civil-law mandate contracts are excluded.',
+    'Client volume: earnings depend directly on how many training sessions a coach runs each week.', 'Gym employment versus self-employment: many trainers work independently and set their own session rates.', 'City and club tier: session rates are typically higher in large cities and premium fitness clubs.'],
+  spedytor: ['Freight forwarders ($1) belong to GUS group $2 (business services agents) alongside customs agents, event organisers and property agents. Compare group $3 (warehouse staff, planners and transport dispatchers).',
+    'Performance bonuses: pay often includes a share of the profit margin on organised shipments.', 'Transport mode: road, sea, air and rail forwarding pay differently, and international freight usually requires foreign languages.', 'Experience and client book: an established carrier network and regular clients support higher pay.'],
+  fotograf: ['Photographers ($1) belong to GUS group $2 alongside interior decorators, museum staff and head chefs. Self-employed photographers are excluded; compare group $3 (creative artists, including art photographers).',
+    'Type of photography: weddings, product shoots, advertising, press and studio work are priced differently.', 'Employment versus self-employment: many photographers bill per session or shooting day on their own account.', 'Equipment and portfolio: a strong portfolio and owned gear enable higher-value commissions.'],
+  'technik-weterynarii': ['Veterinary technicians ($1) belong to GUS group $2 with veterinary laboratory assistants. In October $3 at least one in ten earned no more than the then minimum (PLN $4 gross). Compare group $5 (veterinarians).',
+    'Workplace: animal clinics, veterinary inspection, abattoirs and livestock farms pay differently.', 'On-call and shift work: 24-hour clinics add night and public holiday allowances.', 'Experience: experienced technicians often take on a wider share of procedures and diagnostics.'],
+  cukiernik: ['Pastry chefs ($1) belong to GUS group $2 (food processing trades) alongside bakers and butchers. In October $3 at least one in ten earned no more than the then minimum (PLN $4 gross). Employers with at most $5 staff are excluded.',
+    'Employer type: small bakeries, large food plants and hotels offer different pay scales.', 'Working hours: baking often starts at night or early morning, which carries a statutory night-work premium (Labour Code, Article $1⁸).', 'Craft skills: bespoke cakes and specialist decoration can command higher pay.'],
+  grabarz: ['Gravediggers ($1) belong to GUS group $2 (mining and construction labourers) alongside road workers and construction helpers. In October $3 at least two in ten earned no more than the then minimum (PLN $4 gross). Compare group $5 (funeral service workers).',
+    'Employer: municipal cemetery authorities, parishes and private funeral homes set different pay terms.', 'Seasonality: digging in frozen winter ground takes longer, and burial volumes vary across the year.', 'Additional duties: grounds maintenance and assisting at funerals can increase pay.'],
+  ochroniarz: ['Security guards ($1) belong to GUS group $2 (protective services) alongside concierges, municipal guards and lifeguards. In October $3 at least one in ten earned no more than the then minimum (PLN $4 gross), and half earned at most PLN $5. Civil-law mandate contracts are excluded.',
+    'Hours and shifts: 12-hour, night and weekend shifts are common; night hours carry a statutory premium (Labour Code, Article $1⁸).', 'Licence and permits: registered qualified security staff with a firearms permit can earn more.', 'Contract type: many security guards work on civil-law mandate contracts, which are outside GUS data.'],
+  'doradca-podatkowy': ['Tax advisers ($1) belong to GUS group $2 (finance professionals) alongside statutory auditors, accounting specialists and financial analysts. Compare group $3 (associate finance professionals and accountants).',
+    'Credentials: becoming a licensed tax adviser requires a state exam and registration; without it, roles are typically tax specialist positions.', 'Employer: large advisory firms and corporate tax departments generally pay more than small practices.', 'Own practice: self-employed tax advisers’ income is outside GUS employment data.'],
 };
 
 export function describeRole(role: Role) {
@@ -570,10 +689,10 @@ export function describeRole(role: Role) {
     minimum: minimum ? {
       type: 'statutory' as const,
       heading: reviewed ? details(minimum.heading, teacher
-        ? 'Minimum teacher basic pay in $1'
+        ? 'Teacher pay scale in $1'
         : 'Healthcare basic pay minima from $1 July $2') : 'Statutory minimum basic pay',
       lead: !reviewed ? seePage : teacher
-        ? details(minimum.lead, 'Gross monthly minimum basic pay for full-time public school teachers, excluding allowances and overtime. Applies from $1 January $2.')
+        ? details(minimum.lead, 'Gross monthly minimum basic pay for full-time public school teachers, excluding allowances and overtime. Applies from $1 January $2. Take-home figures are calculated on this basic amount under an employment contract.')
         : details(minimum.lead, 'Gross monthly minimum basic pay on an employment contract in healthcare facilities, excluding on-call duty and allowances. Listed rates apply through $1 June $2. Where present, next is an estimate from the following July, not a confirmed statutory amount.'),
       columnHeader: label(minimum.th),
       rows: minimum.rows.map((row) => ({ ...row, label: label(row.label) })),
