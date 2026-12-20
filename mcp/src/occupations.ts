@@ -1323,11 +1323,11 @@ export function getOccupationSalaries(rawArgs: Record<string, unknown>): McpTool
   const regionName = dataRegionName(regionSlug);
   const regionFactor = regionSlug === 'polska' ? 1 : regionsMap[regionSlug].i / 100;
   const scaleFactor = INDEX.factor * regionFactor;
-  const r100 = (v: number) => Math.round(v / 100) * 100;
+  const r10 = (v: number) => Math.round(v / 10) * 10;
   const scaledRaw = g0.raw.map((v) => v * scaleFactor);
-  const rawBandLow = r100(pct(scaledRaw, levelInfo.lo));
-  const rawBandMid = r100(pct(scaledRaw, levelInfo.mid));
-  const rawBandHigh = r100(pct(scaledRaw, levelInfo.hi));
+  const rawBandLow = r10(pct(scaledRaw, levelInfo.lo));
+  const rawBandMid = r10(pct(scaledRaw, levelInfo.mid));
+  const rawBandHigh = r10(pct(scaledRaw, levelInfo.hi));
   const bandFloored = rawBandLow < floor || rawBandMid < floor || rawBandHigh < floor;
   const bandLow = Math.max(rawBandLow, floor);
   const bandMid = Math.max(rawBandMid, floor);
@@ -1505,7 +1505,7 @@ export function getOccupationSalaries(rawArgs: Record<string, unknown>): McpTool
         unflooredLowGross: rawBandLow,
         unflooredMidGross: rawBandMid,
         unflooredHighGross: rawBandHigh,
-        note: 'The range uses GUS deciles and regional wage ratios from GUS Table 2, rounded to the nearest PLN 100 and floored at the full-time minimum wage. It covers the occupation group and the named data region. There are no separate city, specialisation or remote-work estimates. GUS does not report experience levels.',
+        note: 'The range uses GUS deciles and regional wage ratios from GUS Table 2, rounded to the nearest PLN 10 and floored at the full-time minimum wage. It covers the occupation group and the named data region. There are no separate city, specialisation or remote-work estimates. GUS does not report experience levels.',
       },
       statutoryMinimum: roleCopy?.minimum ?? null,
       cbopOffers: cbop,

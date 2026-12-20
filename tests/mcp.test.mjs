@@ -1123,6 +1123,16 @@ test('Occupation pay handles conflicting identifiers, statutory roles, source da
   assert.equal(lowBand.data.bandEstimate.minWageFloorApplied, true);
   assert.equal(lowBand.data.bandEstimate.lowGross, T.minWage);
   assert.ok(lowBand.data.bandEstimate.unflooredLowGross < T.minWage);
+
+  const { envelope: progTypical } = await callToolHttp('get_occupation_salary', {
+    slug: 'programista',
+  });
+  assert.equal(progTypical.data.decilesIndexed.d5_median, 15_720);
+  assert.equal(progTypical.data.bandEstimate.midGross, 15_720);
+  assert.equal(progTypical.data.bandEstimate.midGross, progTypical.data.decilesIndexed.d5_median);
+  assert.equal(progTypical.data.bandEstimate.lowGross % 10, 0);
+  assert.equal(progTypical.data.bandEstimate.highGross % 10, 0);
+  assert.match(progTypical.data.bandEstimate.note, /nearest PLN 10\b/);
 });
 
 test('Tool schemas reject unknown arguments, invalid types, and illegal flat-tax rates', async () => {
