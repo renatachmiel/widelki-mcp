@@ -39,9 +39,13 @@ export const T = {
 };
 const r2 = (v: number) => Math.round(v * 100) / 100;
 
-// Podstawa w groszach, stawka w punktach bazowych. Każdą składkę firmy zaokrąglamy osobno.
-const employerContribution = (base: number, rate: number) =>
+// Podstawa w groszach, stawka w punktach bazowych. Każdą składkę ZUS zaokrąglamy osobno (§ 20 ust. 1, Dz.U. 2022 poz. 1771).
+export const zusContrib = (base: number, rate: number) =>
   Math.round(Math.round(base * 100) * Math.round(rate * 10_000) / 10_000) / 100;
+
+/* Składki społeczne pracownika: emerytalna, rentowa i chorobowa zaokrąglane osobno w groszach. */
+export const employeeSocial = (gross: number, erBase = gross, t: Rates = T) =>
+  r2(zusContrib(erBase, t.eeEmer) + zusContrib(erBase, t.eeRent) + zusContrib(gross, t.eeChor));
 
 export type Zus = 'full' | 'pref' | 'start';
 export type Form = 'ryczalt' | 'liniowy' | 'skala';
@@ -64,9 +68,9 @@ export function uop(gross: number, o: UopOpts = {}) {
   for (let m = 1; m <= 12; m++) {
     const erBase = Math.max(0, Math.min(gross, t.capER - cumER));
     cumER += gross;
-    const social = r2(erBase * (t.eeEmer + t.eeRent)) + r2(gross * t.eeChor);
+    const social = employeeSocial(gross, erBase, t);
     const health = r2((gross - social) * t.health);
-    const ppkEr = o.ppk ? employerContribution(gross, t.ppkEr) : 0;
+    const ppkEr = o.ppk ? zusContrib(gross, t.ppkEr) : 0;
     const ppkEe = o.ppk ? r2(gross * t.ppkEe) : 0;
     // Ulga dla młodych: zwolniona część przychodu (pensja + wpłata firmy do PPK) do limitu w roku.
     // Od części zwolnionej nie odlicza się składek (proporcja), a koszty tylko do wysokości części opodatkowanej (art. 22 ust. 3b).
@@ -89,9 +93,9 @@ export function uop(gross: number, o: UopOpts = {}) {
     // youthMonth = pierwszy miesiąc, w którym przy uldze firma pobiera zaliczkę.
     if (o.under26 && pit > 0 && youthMonth === null) youthMonth = m;
     const net = r2(gross - social - health - pit - ppkEe);
-    const erCost = gross + employerContribution(erBase, t.erEmer) + employerContribution(erBase, t.erRent)
-      + employerContribution(gross, t.erWyp) + employerContribution(gross, t.erFgsp)
-      + (gross >= t.minWage ? employerContribution(gross, t.erFp) : 0) + ppkEr;
+    const erCost = gross + zusContrib(erBase, t.erEmer) + zusContrib(erBase, t.erRent)
+      + zusContrib(gross, t.erWyp) + zusContrib(gross, t.erFgsp)
+      + (gross >= t.minWage ? zusContrib(gross, t.erFp) : 0) + ppkEr;
     months.push(net);
     tot.net += net; tot.pit += pit; tot.social += social; tot.health += health; tot.ppk += ppkEe; tot.erCost += erCost;
     tot.pension += erBase * (t.eeEmer + t.erEmer);

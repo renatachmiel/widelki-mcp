@@ -1,5 +1,5 @@
 // Generated snapshot for widelkiplacowe.pl MCP.
-import { T } from './b2b';
+import { T, zusContrib } from './b2b';
 const r2 = (v: number) => Math.round(v * 100) / 100;
 
 export interface ZlOpts { student?: boolean; under26?: boolean; sick?: boolean; pit2?: boolean }
@@ -8,7 +8,7 @@ export interface ZlOpts { student?: boolean; under26?: boolean; sick?: boolean; 
    under26 = ulga dla młodych (PIT 0 do 85 528 zł w roku). pit2 = złożony PIT-2 (300 zł mniej podatku). */
 export function zlecenie(gross: number, o: ZlOpts = {}) {
   const young = o.student || o.under26;
-  const social = o.student ? 0 : r2(r2(gross * (T.eeEmer + T.eeRent)) + (o.sick ? r2(gross * T.eeChor) : 0));
+  const social = o.student ? 0 : r2(zusContrib(gross, T.eeEmer) + zusContrib(gross, T.eeRent) + (o.sick ? zusContrib(gross, T.eeChor) : 0));
   const health = o.student ? 0 : r2((gross - social) * T.health);
   const kup = r2((gross - social) * 0.2);
   const base = Math.max(0, Math.round(gross - social - kup));
