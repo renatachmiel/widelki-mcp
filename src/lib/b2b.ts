@@ -47,6 +47,13 @@ export const zusContrib = (base: number, rate: number) =>
 export const employeeSocial = (gross: number, erBase = gross, t: Rates = T) =>
   r2(zusContrib(erBase, t.eeEmer) + zusContrib(erBase, t.eeRent) + zusContrib(gross, t.eeChor));
 
+/* Miesięczny koszt firmy bez PPK: pensja + składki firmy, każda zaokrąglona osobno, jak w dokumentach ZUS.
+   erBase = podstawa emerytalnej i rentowej po rocznym limicie 30-krotności. Fundusz Pracy dopiero od najniższej krajowej. */
+export const employerCost = (gross: number, t: Rates = T, erBase = gross) =>
+  gross + zusContrib(erBase, t.erEmer) + zusContrib(erBase, t.erRent)
+  + zusContrib(gross, t.erWyp) + zusContrib(gross, t.erFgsp)
+  + (gross >= t.minWage ? zusContrib(gross, t.erFp) : 0);
+
 export type Zus = 'full' | 'pref' | 'start';
 export type Form = 'ryczalt' | 'liniowy' | 'skala';
 
@@ -93,9 +100,7 @@ export function uop(gross: number, o: UopOpts = {}) {
     // youthMonth = pierwszy miesiąc, w którym przy uldze firma pobiera zaliczkę.
     if (o.under26 && pit > 0 && youthMonth === null) youthMonth = m;
     const net = r2(gross - social - health - pit - ppkEe);
-    const erCost = gross + zusContrib(erBase, t.erEmer) + zusContrib(erBase, t.erRent)
-      + zusContrib(gross, t.erWyp) + zusContrib(gross, t.erFgsp)
-      + (gross >= t.minWage ? zusContrib(gross, t.erFp) : 0) + ppkEr;
+    const erCost = employerCost(gross, t, erBase) + ppkEr;
     months.push(net);
     tot.net += net; tot.pit += pit; tot.social += social; tot.health += health; tot.ppk += ppkEe; tot.erCost += erCost;
     tot.pension += erBase * (t.eeEmer + t.erEmer);
@@ -128,40 +133,40 @@ export function grossFromNet(net: number, o: UopOpts = {}) {
   return best;
 }
 
-export function zusSocial(zus: Zus, sick: boolean) {
+export function zusSocial(zus: Zus, sick: boolean, t: Rates = T) {
   if (zus === 'start') return { base: 0, social: 0, total: 0, pension: 0 };
-  const base = zus === 'full' ? r2(T.avgWageForecast * 0.6) : r2(T.minWage * 0.3);
-  const parts = [T.zEmer, T.zRent, T.zWyp, sick ? T.zChor : 0];
+  const base = zus === 'full' ? r2(t.avgWageForecast * 0.6) : r2(t.minWage * 0.3);
+  const parts = [t.zEmer, t.zRent, t.zWyp, sick ? t.zChor : 0];
   const social = r2(parts.reduce((s, p) => s + r2(base * p), 0));
-  const funds = zus === 'full' ? r2(base * T.zFp) : 0;
-  return { base, social, total: r2(social + funds), pension: r2(base * T.zEmer) };
+  const funds = zus === 'full' ? r2(base * t.zFp) : 0;
+  return { base, social, total: r2(social + funds), pension: r2(base * t.zEmer) };
 }
 
 // Przychód za rok po odliczeniu składek społecznych (bez FP/FS).
-export function ryczaltHealth(annualAfterSocial: number) {
+export function ryczaltHealth(annualAfterSocial: number, t: Rates = T) {
   const band = annualAfterSocial <= 60_000 ? 0.6 : annualAfterSocial <= 300_000 ? 1 : 1.8;
-  return r2(T.avgWageQ4 * band * T.health);
+  return r2(t.avgWageQ4 * band * t.health);
 }
 
 /* B2B: średni miesiąc w roku. rate = stawka miesięczna bez VAT za pełny miesiąc pracy. */
-export function b2b(rate: number, o: B2bOpts = B2B_DEFAULTS) {
-  const billable = Math.max(0, T.weekdays - o.unpaidDays) / T.weekdays;
+export function b2b(rate: number, o: B2bOpts = B2B_DEFAULTS, t: Rates = T) {
+  const billable = Math.max(0, t.weekdays - o.unpaidDays) / t.weekdays;
   const revenue = rate * billable;              // średni przychód miesięczny po dniach bez faktury
-  const z = zusSocial(o.zus, o.sick);
+  const z = zusSocial(o.zus, o.sick, t);
   let health: number, tax: number;
   if (o.form === 'ryczalt') {
     const annualAfterSocial = r2((revenue - z.social) * 12);
-    health = ryczaltHealth(annualAfterSocial);
+    health = ryczaltHealth(annualAfterSocial, t);
     const base = Math.max(0, annualAfterSocial - 0.5 * health * 12);
     tax = base * o.ryczaltRate / 12;
   } else {
     const income = revenue - o.costs - z.total;  // miesięczny dochód po składkach społecznych
-    health = r2(Math.max(T.healthMin, Math.max(0, income) * (o.form === 'liniowy' ? T.healthLinear : T.health)));
+    health = r2(Math.max(t.healthMin, Math.max(0, income) * (o.form === 'liniowy' ? t.healthLinear : t.health)));
     const yInc = Math.max(0, income * 12);
     if (o.form === 'liniowy') {
-      tax = Math.max(0, (yInc - Math.min(health * 12, T.linearHealthDeductCap)) * T.linear) / 12;
+      tax = Math.max(0, (yInc - Math.min(health * 12, t.linearHealthDeductCap)) * t.linear) / 12;
     } else {
-      const y = yInc <= T.pitThreshold ? yInc * T.pitLow - T.freeReduce : T.pitThreshold * T.pitLow - T.freeReduce + (yInc - T.pitThreshold) * T.pitHigh;
+      const y = yInc <= t.pitThreshold ? yInc * t.pitLow - t.freeReduce : t.pitThreshold * t.pitLow - t.freeReduce + (yInc - t.pitThreshold) * t.pitHigh;
       tax = Math.max(0, y) / 12;
     }
   }
@@ -171,12 +176,54 @@ export function b2b(rate: number, o: B2bOpts = B2B_DEFAULTS) {
   return { rate, revenue: r2(revenue), social: z.total, health, tax, costs: o.costs, net, pension: z.pension, sickPay, zusBase: z.base };
 }
 
+const MAX_BREAK_EVEN_STEP = 1e10; // 100 mld zł/mies. — bezpieczny limit chroniący przed nieskończoną pętlą
+
 /* Stawka B2B (bez VAT), przy której średnio na rękę zostaje tyle samo co na etacie. */
-export function breakEven(targetNet: number, o: B2bOpts = B2B_DEFAULTS) {
-  let lo = 0, hi = Math.max(10000, targetNet * 4);
-  for (let i = 0; i < 60; i++) {
-    const mid = (lo + hi) / 2;
-    if (b2b(mid, o).net < targetNet) lo = mid; else hi = mid;
+export function breakEven(targetNet: number, o: B2bOpts = B2B_DEFAULTS, t: Rates = T) {
+  if (b2b(0, o, t).net >= targetNet) return 0;
+  const billable = Math.max(0, t.weekdays - o.unpaidDays) / t.weekdays;
+  if (billable <= 0) return Infinity;
+
+  const searchBand = (loK: number, hiK: number): number | null => {
+    if (loK > hiK || b2b(hiK * 10, o, t).net < targetNet) return null;
+    if (b2b(loK * 10, o, t).net >= targetNet) return loK * 10;
+    let lo = loK, hi = hiK;
+    while (lo < hi) {
+      const mid = lo + Math.floor((hi - lo) / 2);
+      if (b2b(mid * 10, o, t).net < targetNet) lo = mid + 1; else hi = mid;
+    }
+    return hi * 10;
+  };
+
+  const searchUnbounded = (startK: number): number => {
+    if (startK > MAX_BREAK_EVEN_STEP) return Infinity;
+    if (b2b(startK * 10, o, t).net >= targetNet) return startK * 10;
+    let lo = startK;
+    let hi = Math.min(MAX_BREAK_EVEN_STEP, Math.max(startK + 1, Math.ceil(Math.max(10_000, targetNet * 4) / 10)));
+    while (hi < MAX_BREAK_EVEN_STEP && b2b(hi * 10, o, t).net < targetNet) {
+      lo = hi;
+      hi = Math.min(MAX_BREAK_EVEN_STEP, hi * 2);
+    }
+    return searchBand(lo, hi) ?? Infinity;
+  };
+
+  if (o.form === 'ryczalt') {
+    const z = zusSocial(o.zus, o.sick, t);
+    const annualAfterSocial = (k: number) => r2((k * 10 * billable - z.social) * 12);
+    const maxKForLimit = (limit: number) => {
+      let k = Math.min(MAX_BREAK_EVEN_STEP, Math.max(0, Math.floor((limit / 12 + z.social) / (10 * billable))));
+      while (k < MAX_BREAK_EVEN_STEP && annualAfterSocial(k + 1) <= limit) k++;
+      while (k > 0 && annualAfterSocial(k) > limit) k--;
+      return annualAfterSocial(k) <= limit ? k : -1;
+    };
+    const k1 = maxKForLimit(60_000);
+    const hit1 = searchBand(0, k1);
+    if (hit1 !== null) return hit1;
+    const k2 = maxKForLimit(300_000);
+    const hit2 = searchBand(k1 + 1, k2);
+    if (hit2 !== null) return hit2;
+    return searchUnbounded(k2 + 1);
   }
-  return Math.ceil(hi / 10) * 10;
+
+  return searchUnbounded(0);
 }

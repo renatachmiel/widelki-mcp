@@ -1,6 +1,6 @@
 // Source-text revisions for the reviewed English templates; numbers are not frozen here.
 export const reviewedRoleCopy: Readonly<Record<string, string>> = {
-  "nauczyciel": "310acade",
+  "nauczyciel": "e4979d6f",
   "pielegniarka": "0cff7d30",
   "lekarz": "81c291d0",
   "ratownik-medyczny": "8a04fc6b",
@@ -55,12 +55,27 @@ export const reviewedRoleCopy: Readonly<Record<string, string>> = {
   "kucharz": "9f05b209",
   "kelner": "6a03e43f",
   "stolarz": "45cae125",
-  "smieciarz": "c5900647"
+  "smieciarz": "c5900647",
+  "przedstawiciel-handlowy": "5ce025d4",
+  "magazynier": "231eb46d",
+  "kasjer": "2a91cda7",
+  "sprzedawca": "e54d5416",
+  "lesniczy": "fb4eb684",
+  "trener-personalny": "57f6ae21",
+  "spedytor": "6365ebb9",
+  "fotograf": "2f000cb5",
+  "technik-weterynarii": "66bbd5f8",
+  "cukiernik": "192d37d7",
+  "grabarz": "5423a994",
+  "ochroniarz": "9e253008",
+  "doradca-podatkowy": "611fe01e"
 };
 
 export const reviewedStatutoryCopy: Readonly<Record<string, string>> = {
   "policjant": "e6d06985",
   "strazak": "92291cfe",
+  "zolnierz": "6684c599",
+  "straznik-graniczny": "e4892355",
   "prezydent": "6088d73f",
   "posel": "6a8ae2a0",
   "wojt": "4a0bca0f",
