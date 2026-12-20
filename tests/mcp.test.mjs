@@ -49,7 +49,7 @@ const { OFFICIALS_LIVE } = await import('../src/data/officials.ts');
 const { T, uop, grossFromNet, b2b, breakEven } = await import('../src/lib/b2b.ts');
 const { T2027, T2027_NEW, uop2027 } = await import('../src/lib/pay2027.ts');
 const { PIT2027 } = await import('../src/lib/y2027.ts');
-const { group, employerCost, UPDATED } = await import('../src/lib/pay.ts');
+const { group, employerCost, INDEX, UPDATED } = await import('../src/lib/pay.ts');
 const { zlecenie } = await import('../src/lib/zlecenie.ts');
 const { ALIASES } = await import('../mcp/src/occupations.ts');
 const { describeRole, describeStatutory, roleCopyRevision, statutoryCopyRevision } = await import('../mcp/src/occupation-copy.ts');
@@ -1285,6 +1285,36 @@ test('Occupation pay handles conflicting identifiers, statutory roles, source da
   assert.equal(lowBand.data.bandEstimate.minWageFloorApplied, true);
   assert.equal(lowBand.data.bandEstimate.lowGross, T2027.minWage);
   assert.ok(lowBand.data.bandEstimate.unflooredLowGross < T2027.minWage);
+
+  const r10 = (v) => Math.round(v / 10) * 10;
+  const { envelope: progTypical } = await callToolHttp('get_occupation_salary', {
+    slug: 'programista',
+  });
+  const expectedProgLow = r10(((expectedGus251.raw[1] + expectedGus251.raw[2]) / 2) * INDEX.factor);
+  const expectedProgMid = r10(expectedGus251.raw[4] * INDEX.factor);
+  const expectedProgHigh = r10(((expectedGus251.raw[6] + expectedGus251.raw[7]) / 2) * INDEX.factor);
+  assert.equal(progTypical.data.decilesIndexed.d5_median, expectedGus251.median);
+  assert.equal(progTypical.data.bandEstimate.lowGross, expectedProgLow);
+  assert.equal(progTypical.data.bandEstimate.midGross, expectedProgMid);
+  assert.equal(progTypical.data.bandEstimate.highGross, expectedProgHigh);
+  assert.equal(progTypical.data.bandEstimate.midGross, progTypical.data.decilesIndexed.d5_median);
+  assert.equal(progTypical.data.bandEstimate.lowGross % 10, 0);
+  assert.equal(progTypical.data.bandEstimate.highGross % 10, 0);
+  assert.match(progTypical.data.bandEstimate.note, /nearest PLN 10\b/);
+
+  // Verify 10-PLN (not 100-PLN) rounding on a group whose indexed median is not a multiple of 100.
+  const minFloor = Math.max(T.minWage, T2027.minWage);
+  const non100Group = gusJson.groups.find((g) => {
+    const med = r10(g.d[4] * INDEX.factor);
+    return med > minFloor && med % 100 !== 0;
+  });
+  assert.ok(non100Group, 'Expected at least one GUS group with indexed median not divisible by 100');
+  const { envelope: non100Env } = await callToolHttp('get_occupation_salary', {
+    code: non100Group.c,
+  });
+  assert.equal(non100Env.data.bandEstimate.midGross, group(non100Group.c).median);
+  assert.equal(non100Env.data.bandEstimate.midGross % 10, 0);
+  assert.notEqual(non100Env.data.bandEstimate.midGross % 100, 0);
 });
 
 test('Tool schemas reject unknown arguments, invalid types, and illegal flat-tax rates', async () => {
