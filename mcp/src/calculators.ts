@@ -2,6 +2,7 @@
 
 import {
   T,
+  employerCost,
   uop,
   grossFromNet,
   b2b,
@@ -209,6 +210,17 @@ export function calculateNetPay(rawArgs: Record<string, unknown>): McpToolEnvelo
 
   const sumMonthsNet = r2(result.months.reduce((acc, m) => acc + m, 0));
   const annualNetAvg = r2(result.net * 12);
+  let cumER = 0;
+  let annualEmployerCostSum = 0;
+  const ppkEr = ppk
+    ? Math.round(Math.round(gross * 100) * Math.round(rates.ppkEr * 10_000) / 10_000) / 100
+    : 0;
+  for (let m = 1; m <= 12; m++) {
+    const erBase = Math.max(0, Math.min(gross, rates.capER - cumER));
+    cumER += gross;
+    annualEmployerCostSum += employerCost(gross, rates, erBase) + ppkEr;
+  }
+  const sumMonthsEmployerCost = r2(annualEmployerCostSum);
   const annualEmployerCost = r2(result.erCost * 12);
 
   // First-month contributions match the breakdown on the amount page.
@@ -324,6 +336,7 @@ export function calculateNetPay(rawArgs: Record<string, unknown>): McpToolEnvelo
         gross: r2(gross * 12),
         netSumOfMonths: sumMonthsNet,
         netFromMonthlyAvg: annualNetAvg,
+        employerCostSumOfMonths: sumMonthsEmployerCost,
         employerCostFromAvg: annualEmployerCost,
       },
       thresholdMonth: result.thresholdMonth,
