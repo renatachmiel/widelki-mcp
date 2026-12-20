@@ -1141,10 +1141,22 @@ test('Tool schemas reject unknown arguments, invalid types, and illegal flat-tax
     ['compare_contracts', { gross: 10_000, b2bFlatRate: 1 }],
     ['compare_contracts', { gross: 10_000, b2bUnpaidDays: 12.5 }],
     ['compare_contracts', { gross: 10_000, foo: 'bar' }],
+    ['compare_contracts', { gross: 10_000, employmentNet: 20_000 }],
+    ['compare_contracts', { gross: 10_000, employmentNet: 'not-a-number' }],
+    ['compare_contracts', { gross: 10_000, employmentNet: -500 }],
+    ['compare_contracts', { gross: 10_000, employmentNet: null }],
   ]) {
     const { rawResult } = await callToolHttp(tool, badArgs);
     assert.equal(rawResult.isError, true, `Expected a validation error for ${tool} with ${JSON.stringify(badArgs)}`);
   }
+
+  const { rawResult: conflictResult, envelope: conflictEnvelope } = await callToolHttp(
+    'compare_contracts',
+    { gross: 10_000, employmentNet: 20_000 },
+  );
+  assert.equal(conflictResult.isError, true);
+  assert.match(conflictEnvelope.error, /gross.*employmentNet.*not both/i);
+  assert.equal(conflictEnvelope.ratesYear, 2026);
 });
 
 test('get_occupation_salary enforces length bounds on region, slug, and code without super-linear parsing', async () => {
