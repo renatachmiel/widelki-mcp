@@ -44,13 +44,16 @@ const { AMOUNTS } = await import('../src/data/amounts.ts');
 const { CONTACT_EMAIL } = await import('../src/data/site.ts');
 const { S } = await import('../src/data/sources.ts');
 const { ROLES } = await import('../src/data/roles.ts');
+const { UNIFORMED } = await import('../src/data/uniformed.ts');
 const { OFFICIALS_LIVE } = await import('../src/data/officials.ts');
 const { T, uop, grossFromNet, b2b, breakEven } = await import('../src/lib/b2b.ts');
 const { T2027, uop2027 } = await import('../src/lib/pay2027.ts');
+const { PIT2027 } = await import('../src/lib/y2027.ts');
 const { group, employerCost, UPDATED } = await import('../src/lib/pay.ts');
 const { zlecenie } = await import('../src/lib/zlecenie.ts');
 const { ALIASES } = await import('../mcp/src/occupations.ts');
-const { describeRole, describeStatutory } = await import('../mcp/src/occupation-copy.ts');
+const { describeRole, describeStatutory, roleCopyRevision, statutoryCopyRevision } = await import('../mcp/src/occupation-copy.ts');
+const { reviewedRoleCopy, reviewedStatutoryCopy } = await import('../mcp/src/occupation-copy-revisions.ts');
 const workerModule = await import('../mcp/src/index.ts');
 const worker = workerModule.default;
 
@@ -1302,6 +1305,101 @@ test('Worker and tool results reference only the public service and official sou
   }
 });
 
+test('Every role, uniformed service, and official has reviewed English copy and translated statutory labels', () => {
+  const fallback = /See the (?:linked occupation page|corresponding label)/;
+  const assertNoFallback = (value, label) => {
+    assert.ok(typeof value === 'string' && value.length > 0, `Empty localized string for ${label}`);
+    assert.doesNotMatch(value, fallback, `Fallback copy rendered for ${label}: ${value}`);
+  };
+
+  for (const role of ROLES) {
+    assert.equal(
+      reviewedRoleCopy[role.slug],
+      roleCopyRevision(role),
+      `Missing or stale reviewedRoleCopy hash for role "${role.slug}"`,
+    );
+    const copy = describeRole(role);
+    if (role.note) assertNoFallback(copy.limitationsNote, `role:${role.slug}:limitationsNote`);
+    copy.factors.forEach((factor, i) => assertNoFallback(factor, `role:${role.slug}:factor[${i}]`));
+    if (copy.minimum) {
+      assertNoFallback(copy.minimum.heading, `role:${role.slug}:minimum.heading`);
+      assertNoFallback(copy.minimum.lead, `role:${role.slug}:minimum.lead`);
+      assertNoFallback(copy.minimum.columnHeader, `role:${role.slug}:minimum.columnHeader`);
+      copy.minimum.rows.forEach((row, i) => assertNoFallback(row.label, `role:${role.slug}:minimum.rows[${i}]`));
+    }
+  }
+
+  for (const entry of [...UNIFORMED, ...OFFICIALS_LIVE]) {
+    assert.equal(
+      reviewedStatutoryCopy[entry.slug],
+      statutoryCopyRevision(entry),
+      `Missing or stale reviewedStatutoryCopy hash for statutory entry "${entry.slug}"`,
+    );
+    const copy = describeStatutory(entry);
+    assertNoFallback(copy.summary.label, `statutory:${entry.slug}:summary.label`);
+    copy.summary.highlights.forEach((h, i) => assertNoFallback(h.k, `statutory:${entry.slug}:summary.highlights[${i}]`));
+    assertNoFallback(copy.payTable.heading, `statutory:${entry.slug}:payTable.heading`);
+    assertNoFallback(copy.payTable.lead, `statutory:${entry.slug}:payTable.lead`);
+    assertNoFallback(copy.payTable.note, `statutory:${entry.slug}:payTable.note`);
+    copy.payTable.columns.forEach((col, i) => assertNoFallback(col, `statutory:${entry.slug}:payTable.columns[${i}]`));
+    copy.payTable.rows.forEach((row, i) => {
+      assertNoFallback(row.label, `statutory:${entry.slug}:payTable.rows[${i}].label`);
+      if (row.sub !== undefined) assertNoFallback(row.sub, `statutory:${entry.slug}:payTable.rows[${i}].sub`);
+    });
+    if (copy.secondaryTable) {
+      assertNoFallback(copy.secondaryTable.heading, `statutory:${entry.slug}:secondaryTable.heading`);
+      assertNoFallback(copy.secondaryTable.lead, `statutory:${entry.slug}:secondaryTable.lead`);
+      assertNoFallback(copy.secondaryTable.rowHeader, `statutory:${entry.slug}:secondaryTable.rowHeader`);
+      assertNoFallback(copy.secondaryTable.valueHeader, `statutory:${entry.slug}:secondaryTable.valueHeader`);
+      assertNoFallback(copy.secondaryTable.note, `statutory:${entry.slug}:secondaryTable.note`);
+      copy.secondaryTable.rows.forEach((row, i) => assertNoFallback(row.label, `statutory:${entry.slug}:secondaryTable.rows[${i}]`));
+    }
+    assertNoFallback(copy.netNote, `statutory:${entry.slug}:netNote`);
+    copy.factors.forEach((factor, i) => assertNoFallback(factor, `statutory:${entry.slug}:factors[${i}]`));
+    if (entry.heroNote) assertNoFallback(copy.heroNote, `statutory:${entry.slug}:heroNote`);
+  }
+});
+
+test('Synced snapshot serves 27.11.2026 PIT 2027 veto date, updated datasets, and newly added occupations', async () => {
+  assert.match(PIT2027.status, /27\.11\.2026/);
+  assert.match(S.pit2027.note, /27\.11\.2026/);
+  assert.equal(ROLES.length, 69);
+  assert.deepEqual(UNIFORMED.map((u) => u.slug), ['policjant', 'strazak', 'zolnierz', 'straznik-graniczny']);
+
+  assert.match(gusJson.index.from.url, /^https:\/\/stat\.gov\.pl\//);
+  const ofertyJson = JSON.parse(fs.readFileSync(new URL('../public/data/oferty.json', import.meta.url), 'utf8'));
+  for (const key of ['from', 'to', 'offers', 'withPay', 'used']) {
+    assert.ok(Object.hasOwn(ofertyJson.source, key), `oferty.json missing source.${key}`);
+  }
+  assert.match(ofertyJson.source.method, /od 20 ofert/);
+  assert.match(ofertyJson.source.method, /od 10 ofert/);
+  assert.doesNotMatch(ofertyJson.source.method, /od 5 ofert/);
+
+  const { envelope: teacher } = await callToolHttp('get_occupation_salary', { slug: 'nauczyciel' });
+  assert.equal(teacher.data.statutoryMinimum.rows.length, 6);
+
+  for (const [query, expectedSlug] of [
+    ['soldier', 'zolnierz'],
+    ['żołnierz zawodowy', 'zolnierz'],
+    ['border guard', 'straznik-graniczny'],
+    ['strażnik graniczny', 'straznik-graniczny'],
+    ['warehouse worker', 'magazynier'],
+    ['tax adviser', 'doradca-podatkowy'],
+    ['pastry chef', 'cukiernik'],
+    ['freight forwarder', 'spedytor'],
+  ]) {
+    const { envelope: found } = await callToolHttp('find_occupation', { query });
+    assert.equal(found.data.matches[0].roleSlug, expectedSlug, `Query "${query}" should resolve to "${expectedSlug}"`);
+  }
+
+  for (const slug of ['zolnierz', 'straznik-graniczny']) {
+    const { envelope: pay } = await callToolHttp('get_occupation_salary', { slug });
+    assertUnifiedEnvelope(pay);
+    assert.equal(pay.data.type, 'statutory');
+    assert.equal(pay.data.slug, slug);
+  }
+});
+
 test('Employer cost parity (zlecenie, pay.ts), exact 12-month annualTotals, and active-rates occupation employerCost', async (t) => {
   const { employerCost: canonicalEmployerCost } = await import('../src/lib/b2b.ts');
   assert.equal(zlecenie(5_015).erCost, 6_042.08);
@@ -1330,14 +1428,22 @@ test('Employer cost parity (zlecenie, pay.ts), exact 12-month annualTotals, and 
     );
   }
 
-  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-31T22:59:59Z') });
-  for (const [time, rates] of [['2026-12-31T22:59:59Z', T], ['2026-12-31T23:00:00Z', T2027]]) {
-    t.mock.timers.setTime(Date.parse(time));
-    // Group 112 has a high median where 2026 vs 2027 30x ZUS cap changes employer cost, or any group verifies active rates.
-    const { envelope } = await callToolHttp('get_occupation_salary', { code: '112' });
-    const { medianGross, employerCostExact, employerCostRounded10 } = envelope.data.netAndEmployerCostAtMedian;
-    const expected = uop(medianGross, { t: rates });
-    assert.equal(employerCostExact, expected.erCost);
-    assert.equal(employerCostRounded10, Math.round(expected.erCost / 10) * 10);
-  }
+  // Verify get_occupation_salary netAndEmployerCostAtMedian matches uop(medianGross, { t: activeRates })
+  // both under the default active year and explicitly under 2027 rates (compatible with #24's immediate 2027 default).
+  const { envelope: defaultEnv } = await callToolHttp('get_occupation_salary', { code: '112' });
+  const defaultActiveRates = defaultEnv.data.netAndEmployerCostAtMedian.ratesYear === 2027 ? T2027 : T;
+  const defaultExpected = uop(defaultEnv.data.netAndEmployerCostAtMedian.medianGross, { t: defaultActiveRates });
+  assert.equal(defaultEnv.data.netAndEmployerCostAtMedian.employerCostExact, defaultExpected.erCost);
+  assert.equal(
+    defaultEnv.data.netAndEmployerCostAtMedian.employerCostRounded10,
+    Math.round(defaultExpected.erCost / 10) * 10,
+  );
+
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-31T23:00:00Z') });
+  const { envelope: env2027 } = await callToolHttp('get_occupation_salary', { code: '112' });
+  const { ratesYear, medianGross, employerCostExact, employerCostRounded10 } = env2027.data.netAndEmployerCostAtMedian;
+  assert.equal(ratesYear, 2027);
+  const expected2027 = uop(medianGross, { t: T2027 });
+  assert.equal(employerCostExact, expected2027.erCost);
+  assert.equal(employerCostRounded10, Math.round(expected2027.erCost / 10) * 10);
 });
