@@ -541,6 +541,39 @@ test('Contract comparison preserves options and detects unreachable break-even',
   assert.equal(highUnpaid.data.b2b.breakEvenInvoiceNet, null);
 });
 
+test('Contract comparison enforces 12-month mandate annual caps (youth, 32% PIT, 30x ZUS)', async () => {
+  const { envelope: young } = await callToolHttp('compare_contracts', {
+    gross: 10_000,
+    under26: true,
+    mandatePit2: false,
+  });
+  const expYoung = zlecenie(10_000, { under26: true, sick: false, pit2: false });
+  assert.deepEqual(young.data.mandate.selected, expYoung);
+  assert.equal(young.data.mandate.selected.youthMonth, 9);
+  assert.ok(young.data.mandate.selected.pit > 0);
+  assert.ok(young.data.mandate.selected.net < 8_075.34);
+  assert.match(young.explanation, /month 9/i);
+  assert.ok(young.data.assumptions.mandate.capNotes?.length);
+
+  const { envelope: student } = await callToolHttp('compare_contracts', {
+    gross: 10_000,
+    mandateStudent: true,
+    mandatePit2: false,
+  });
+  assert.equal(student.data.mandate.selected.social, 0);
+  assert.equal(student.data.mandate.selected.health, 0);
+  assert.equal(student.data.mandate.selected.youthMonth, 9);
+  assert.ok(student.data.mandate.selected.pit > 0);
+
+  const { envelope: highPit } = await callToolHttp('compare_contracts', { gross: 15_000, mandatePit2: false });
+  assert.equal(highPit.data.mandate.selected.thresholdMonth, 12);
+  assert.match(highPit.explanation, /32% PIT/i);
+
+  const { envelope: zusCap } = await callToolHttp('compare_contracts', { gross: 25_000 });
+  assert.equal(zusCap.data.mandate.selected.zusCapMonth, 12);
+  assert.match(zusCap.explanation, /30x ZUS/i);
+});
+
 test('Occupation search matches the website alias dictionary and prioritizes longer phrases', async () => {
   assert.deepEqual(ALIASES, webAliases);
   for (const q of ['główna księgowa', 'księgowa', 'lekarz weterynarii', 'lekarz', 'rekruterka', 'programista', 'sale', 'sales', 'sprzedaż']) {

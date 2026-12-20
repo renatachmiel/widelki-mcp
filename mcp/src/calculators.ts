@@ -479,11 +479,25 @@ export function compareContracts(rawArgs: Record<string, unknown>): McpToolEnvel
     ? ` A B2B offer of ${fmtZlAuto(b2bOfferedRate!)} per invoice before VAT gives an average monthly take-home of ${fmtZl2(b2bOffered.net)} (${offeredDiff >= 0 ? `+${fmtZl2(offeredDiff)}` : fmtZl2(offeredDiff)} compared with employment).`
     : '';
 
+  const mandateCapNotes: string[] = [];
+  if (mandateSelected.youthMonth) {
+    mandateCapNotes.push(`under-26 tax relief ends in month ${mandateSelected.youthMonth} (${fmtZl0(T.youthLimit)} annual limit)`);
+  }
+  if (mandateSelected.thresholdMonth) {
+    mandateCapNotes.push(`32% PIT bracket starts in month ${mandateSelected.thresholdMonth} (${fmtZl0(T.pitThreshold)} threshold)`);
+  }
+  if (mandateSelected.zusCapMonth) {
+    mandateCapNotes.push(`30x ZUS pension/disability cap applies from month ${mandateSelected.zusCapMonth} (${fmtZl0(T.capER)} cap)`);
+  }
+  const mandateCapSentence = mandateCapNotes.length
+    ? ` (${mandateCapNotes.join('; ')}; January ${fmtZl2(mandateSelected.firstMonthNet)}, December ${fmtZl2(mandateSelected.months[11])})`
+    : '';
+
   const explanation =
     `Full contract comparison using 2026 rates. At ${fmtZlAuto(gross)} gross under an employment contract, average monthly take-home pay is ${fmtZl2(uopRes.net)} and total employer cost is ${fmtZl2(uopRes.erCost)}. ` +
     beSentence +
     offeredSentence +
-    ` Under a mandate contract, ${fmtZlAuto(mandateGross)} gross gives ${fmtZl2(mandateSelected.net)} take-home pay.` +
+    ` Under a mandate contract, ${fmtZlAuto(mandateGross)} gross gives ${fmtZl2(mandateSelected.net)} average monthly take-home pay${mandateCapSentence}.` +
     ' The separate 2027 figure (uop.netAvgMonthly2027) uses 2027 employment rates only. A 2027 B2B or mandate comparison is unavailable.';
 
   const sharedCompareArgs: Record<string, unknown> = {
@@ -570,7 +584,8 @@ export function compareContracts(rawArgs: Record<string, unknown>): McpToolEnvel
           pit2: mandatePit2,
           studentUnder26: mandateStudent,
           under26: mandateUnder26,
-          note: 'One mandate contract as the sole basis for ZUS coverage (20% deductible expenses).',
+          note: 'Sole ZUS mandate (20% KUP), 12-month average with annual caps (85,528 PLN youth, 120,000 PLN PIT, 282,600 PLN ZUS).',
+          ...(mandateCapNotes.length ? { capNotes: mandateCapNotes } : {}),
         },
       },
       uop: {
