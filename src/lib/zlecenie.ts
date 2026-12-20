@@ -1,5 +1,5 @@
 // Generated snapshot for widelkiplacowe.pl MCP.
-import { T, employerCost, type Rates } from './b2b';
+import { T, employerCost, zusContrib, type Rates } from './b2b';
 const r2 = (v: number) => Math.round(v * 100) / 100;
 
 export interface ZlOpts { student?: boolean; under26?: boolean; sick?: boolean; pit2?: boolean }
@@ -19,7 +19,7 @@ export function zlecenie(gross: number, o: ZlOpts = {}, t: Rates = T) {
       erBase = Math.max(0, Math.min(gross, t.capER - cumER));
       if (erBase < gross && zusCapMonth === null) zusCapMonth = m;
       cumER += gross;
-      social = r2(r2(erBase * (t.eeEmer + t.eeRent)) + (o.sick ? r2(gross * t.eeChor) : 0));
+      social = r2(zusContrib(erBase, t.eeEmer) + zusContrib(erBase, t.eeRent) + (o.sick ? zusContrib(gross, t.eeChor) : 0));
       health = r2((gross - social) * t.health);
     }
     const exempt = young ? Math.max(0, Math.min(gross, t.youthLimit - cumRev)) : 0;
