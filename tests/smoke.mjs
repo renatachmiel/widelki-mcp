@@ -79,7 +79,7 @@ assert.ok(listed.tools.every(({ annotations }) => annotations.readOnlyHint && !a
 const search = await tool('find_occupation', { query: 'programista', limit: 1 }, null);
 const { code } = search.matches[0];
 assert.equal(code, '251');
-const currentRates = Date.now() >= Date.parse('2027-01-01T00:00:00+01:00') ? 2027 : 2026;
+const currentRates = 2027;
 const pay = await tool('get_occupation_salary', { code }, currentRates);
 assert.equal(pay.rawDeciles2024.period, '2024-10');
 const net = await tool('calculate_net_pay', { amount: 10_000, year: 2027 }, 2027);

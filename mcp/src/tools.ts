@@ -127,7 +127,7 @@ export const TOOLS: McpToolDefinition[] = [
         year: {
           type: 'integer',
           enum: [2026, 2027],
-          description: 'Tax and contribution rate year (2026 or 2027). If omitted, the server switches from 2026 to 2027 at midnight in Poland on 1 January 2027.',
+          description: 'Tax and contribution rate year (2026 or 2027). Defaults to 2027.',
         },
         ppk: {
           type: 'boolean',
@@ -164,7 +164,7 @@ export const TOOLS: McpToolDefinition[] = [
         year: {
           type: 'integer',
           enum: [2026, 2027],
-          description: 'Tax and contribution rate year (2026 or 2027). If omitted, the server switches from 2026 to 2027 at midnight in Poland on 1 January 2027.',
+          description: 'Tax and contribution rate year (2026 or 2027). Defaults to 2027.',
         },
         gross: {
           type: 'number',

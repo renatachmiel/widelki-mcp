@@ -363,66 +363,75 @@ test('Rate limit responses include retry and provenance; binding failures hide d
   await assertRpcError(unavailable, 503, -32603, null);
 });
 
-test('Rate year follows the selected ruleset, including on errors, independently of the GUS observation period', async (t) => {
-  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-31T22:59:59Z') });
+test('Rate year follows the selected ruleset, including on errors, independently of the GUS observation period', async () => {
   const net = (args) => callToolHttp('calculate_net_pay', args);
-  const checkRates = (payload, year) => {
+  const checkRates = (payload, year, { isComparison = false } = {}) => {
     assertProvenance(payload, year);
     const sources = payload.source.sources.map((s) => s.url);
     assert.ok(sources.includes(S[`min${year}`].url));
     assert.ok(sources.includes(S[`cap${year}`].url));
     assert.ok(!sources.includes(S[`min${year === 2027 ? 2026 : 2027}`].url));
+    if (isComparison) {
+      if (year === 2027) {
+        assert.ok(!sources.includes(S.zus2026.url), '2027 comparison must not cite zus2026');
+        assert.ok(sources.includes(S.healthDeduct2027.url), '2027 comparison must cite healthDeduct2027');
+      } else {
+        assert.ok(sources.includes(S.zus2026.url), '2026 comparison must cite zus2026');
+        assert.ok(!sources.includes(S.healthDeduct2027.url), '2026 comparison must not cite healthDeduct2027');
+      }
+    }
   };
-  for (const [time, year] of [['2026-12-31T22:59:59Z', 2026], ['2026-12-31T23:00:00Z', 2027]]) {
-    t.mock.timers.setTime(Date.parse(time));
-    const employment = (await net({ amount: 10_000 })).envelope;
-    checkRates(employment, year);
-    const comparisonSteps = employment.nextSteps.filter(({ tool }) => tool === 'compare_contracts');
-    assert.equal(comparisonSteps.length, 1);
-    assert.match(comparisonSteps[0].description, new RegExp(`${year} rates`));
-    assert.equal(comparisonSteps[0].arguments.year, year);
-    checkRates((await net({})).envelope, year);
-    const search = await callToolHttp('find_occupation', { query: 'programista' });
-    assertProvenance(search.envelope, null);
-    const gus = (await callToolHttp('get_occupation_salary', { code: '251' })).envelope;
-    checkRates(gus, year);
-    assert.equal(gus.data.rawDeciles2024.period, '2024-10');
-    assert.equal(gus.data.netAndEmployerCostAtMedian.ratesYear, year);
-    assert.match(gus.nextSteps.find(({ tool }) => tool === 'compare_contracts').description, new RegExp(`${year} rates`));
-    for (const slug of ['policjant', 'sedzia']) {
-      assertProvenance((await callToolHttp('get_occupation_salary', { slug })).envelope, 2026);
-    }
-    const autoCmp = (await callToolHttp('compare_contracts', { gross: 10_000 })).envelope;
-    checkRates(autoCmp, year);
-    assert.equal(autoCmp.data.ratesYear, year);
-    for (const explicit of [2026, 2027]) {
-      checkRates((await net({ amount: 10_000, year: explicit })).envelope, explicit);
-      const { rawResult, envelope } = await net({ amount: -1, year: explicit });
-      assert.equal(rawResult.isError, true);
-      assert.equal(envelope.data, undefined);
-      checkRates(envelope, explicit);
-      checkRates((await callToolHttp('compare_contracts', { gross: 10_000, year: explicit })).envelope, explicit);
-      const cmpErr = await callToolHttp('compare_contracts', { gross: -1, year: explicit });
-      assert.equal(cmpErr.rawResult.isError, true);
-      checkRates(cmpErr.envelope, explicit);
-    }
+  const year = 2027;
+  const employment = (await net({ amount: 10_000 })).envelope;
+  checkRates(employment, year);
+  const comparisonSteps = employment.nextSteps.filter(({ tool }) => tool === 'compare_contracts');
+  assert.equal(comparisonSteps.length, 1);
+  assert.match(comparisonSteps[0].description, /2027 rates/);
+  assert.equal(comparisonSteps[0].arguments.year, year);
+  checkRates((await net({})).envelope, year);
+  const search = await callToolHttp('find_occupation', { query: 'programista' });
+  assertProvenance(search.envelope, null);
+  const gus = (await callToolHttp('get_occupation_salary', { code: '251' })).envelope;
+  checkRates(gus, year);
+  assert.equal(gus.data.rawDeciles2024.period, '2024-10');
+  assert.equal(gus.data.netAndEmployerCostAtMedian.ratesYear, year);
+  assert.match(gus.nextSteps.find(({ tool }) => tool === 'compare_contracts').description, /2027 rates/);
+  for (const slug of ['policjant', 'sedzia']) {
+    assertProvenance((await callToolHttp('get_occupation_salary', { slug })).envelope, 2026);
   }
-  t.mock.timers.setTime(Date.parse('2026-12-31T22:59:59Z'));
-  for (const [tool, args, year] of [
+  const autoCmp = (await callToolHttp('compare_contracts', { gross: 10_000 })).envelope;
+  checkRates(autoCmp, year, { isComparison: true });
+  assert.equal(autoCmp.data.ratesYear, year);
+  assert.equal(autoCmp.asOfDate, employment.asOfDate);
+  for (const explicit of [2026, 2027]) {
+    const netRes = (await net({ amount: 10_000, year: explicit })).envelope;
+    checkRates(netRes, explicit);
+    const { rawResult, envelope } = await net({ amount: -1, year: explicit });
+    assert.equal(rawResult.isError, true);
+    assert.equal(envelope.data, undefined);
+    checkRates(envelope, explicit);
+    const cmpRes = (await callToolHttp('compare_contracts', { gross: 10_000, year: explicit })).envelope;
+    checkRates(cmpRes, explicit, { isComparison: true });
+    if (explicit === 2027) assert.equal(cmpRes.asOfDate, netRes.asOfDate);
+    const cmpErr = await callToolHttp('compare_contracts', { gross: -1, year: explicit });
+    assert.equal(cmpErr.rawResult.isError, true);
+    checkRates(cmpErr.envelope, explicit, { isComparison: true });
+  }
+  for (const [tool, args, expectedYear] of [
     ['find_occupation', {}, null],
     ['get_occupation_salary', { code: 'brak' }, null],
     ['calculate_net_pay', { amount: 1, year: 2020 }, null],
     ['calculate_net_pay', { year: '2027' }, null],
     ['calculate_net_pay', [], null],
-    ['compare_contracts', { gross: -1 }, 2026],
+    ['compare_contracts', { gross: -1 }, 2027],
     ['compare_contracts', { gross: 1, year: 2020 }, null],
     ['compare_contracts', { gross: 1, year: '2027' }, null],
   ]) {
     const { rawResult, envelope } = await callToolHttp(tool, args);
     assert.equal(rawResult.isError, true);
     assert.ok(envelope.error);
-    assertProvenance(envelope, year);
-    if (year === null) assert.equal(new URL(envelope.source.sources[0].url).pathname, '/regulamin/');
+    assertProvenance(envelope, expectedYear);
+    if (expectedYear === null) assert.equal(new URL(envelope.source.sources[0].url).pathname, '/regulamin/');
   }
 });
 
@@ -536,18 +545,30 @@ test('2027 compare_contracts matches website figures for 15,000 PLN across all B
   assert.equal(ryczalt.ratesYear, 2027);
   assert.equal(ryczalt.data.b2b.atSameNominalAmount.netInPocketAvgMonthly, 8_879.57);
   assert.equal(ryczalt.data.b2b.breakEvenInvoiceNet, 16_450);
+  const estimateRe = /estimate based on the Q4 2025 average wage \(9,228\.64 PLN\) until GUS publishes Q4 2026 in late January 2027/;
+  assert.match(ryczalt.explanation, estimateRe);
+  assert.match(ryczalt.method, estimateRe);
+  assert.match(ryczalt.data.assumptions.b2b.healthContributionNote, estimateRe);
 
   const { envelope: liniowy } = await callToolHttp('compare_contracts', {
     gross: 15_000, year: 2027, b2bForm: 'flat_tax',
   });
   assert.equal(liniowy.data.b2b.atSameNominalAmount.netInPocketAvgMonthly, 8_503.18);
+  assert.equal(liniowy.data.assumptions.b2b.healthContributionNote, undefined);
+  assert.doesNotMatch(liniowy.explanation, estimateRe);
+  assert.doesNotMatch(liniowy.method, estimateRe);
 
   const { envelope: skala } = await callToolHttp('compare_contracts', {
     gross: 15_000, year: 2027, b2bForm: 'progressive',
   });
   assert.equal(skala.data.b2b.atSameNominalAmount.netInPocketAvgMonthly, 8_812.80);
+  assert.equal(skala.data.assumptions.b2b.healthContributionNote, undefined);
+  assert.doesNotMatch(skala.explanation, estimateRe);
+  assert.doesNotMatch(skala.method, estimateRe);
 
   const { envelope: mandate26 } = await callToolHttp('compare_contracts', { gross: 4_850, year: 2026 });
+  assert.equal(mandate26.data.assumptions.b2b.healthContributionNote, undefined);
+  assert.doesNotMatch(mandate26.explanation, estimateRe);
   const { envelope: mandate27 } = await callToolHttp('compare_contracts', { gross: 4_850, year: 2027 });
   assert.equal(Math.round((mandate26.data.mandate.selected.erCost - mandate27.data.mandate.selected.erCost) * 100) / 100, 118.83);
 });
@@ -555,6 +576,7 @@ test('2027 compare_contracts matches website figures for 15,000 PLN across all B
 test('Contract comparison preserves options and detects unreachable break-even', async () => {
   const { envelope: a } = await callToolHttp('compare_contracts', {
     gross: 15_000,
+    year: 2026,
     b2bRate: 20_000,
     b2bForm: 'flat_rate',
     b2bFlatRate: 0.12,
@@ -563,6 +585,7 @@ test('Contract comparison preserves options and detects unreachable break-even',
   });
   const { envelope: b } = await callToolHttp('compare_contracts', {
     gross: 15_000,
+    year: 2026,
     b2bRate: 20_000,
     b2bForm: 'flat_rate',
     b2bFlatRate: 12,
@@ -582,12 +605,27 @@ test('Contract comparison preserves options and detects unreachable break-even',
   assert.equal(a.nextSteps[0].arguments.ppk, true);
   assert.equal(a.nextSteps[0].arguments.under26, true);
 
-  const { envelope: highCosts } = await callToolHttp('compare_contracts', { gross: 5_000, b2bCosts: 8_000 });
-  assert.equal(highCosts.data.b2b.breakEvenInvoiceNet, null);
-  assert.ok(highCosts.data.b2b.breakEvenNote);
+  const { envelope: highCosts } = await callToolHttp('compare_contracts', { gross: 5_000, year: 2026, b2bCosts: 8_000 });
+  assert.equal(highCosts.data.b2b.breakEvenInvoiceNet, 18_120);
+  assert.equal(highCosts.data.b2b.breakEvenNote, null);
 
-  const { envelope: highUnpaid } = await callToolHttp('compare_contracts', { gross: 5_000, b2bUnpaidDays: 250 });
-  assert.equal(highUnpaid.data.b2b.breakEvenInvoiceNet, null);
+  const { envelope: highUnpaid } = await callToolHttp('compare_contracts', { gross: 5_000, year: 2026, b2bUnpaidDays: 250 });
+  assert.equal(highUnpaid.data.b2b.breakEvenInvoiceNet, 176_100);
+  assert.equal(highUnpaid.data.b2b.breakEvenNote, null);
+
+  const { envelope: ryczaltBoundary } = await callToolHttp('compare_contracts', {
+    gross: 34_606,
+    year: 2026,
+    b2bForm: 'flat_rate',
+    b2bFlatRate: 0.12,
+  });
+  assert.equal(ryczaltBoundary.data.b2b.breakEvenInvoiceNet, 29_950);
+  assert.equal(ryczaltBoundary.data.b2b.breakEvenNote, null);
+
+  const { envelope: zeroBillable } = await callToolHttp('compare_contracts', { gross: 5_000, year: 2026, b2bUnpaidDays: 261 });
+  assert.equal(zeroBillable.data.b2b.breakEvenInvoiceNet, null);
+  assert.ok(zeroBillable.data.b2b.breakEvenNote);
+  assert.match(zeroBillable.data.b2b.breakEvenNote, /261/);
 });
 
 test('Occupation search matches the website alias dictionary and prioritizes longer phrases', async () => {
@@ -689,7 +727,7 @@ test('Codex audit regression covers all 15 prompts through MCP tools/call', asyn
       assert.equal(result.nextSteps.find(({ tool }) => tool === 'calculate_net_pay').arguments.amount, result.data.bandEstimate.midGross);
       const compareStep = result.nextSteps.find(({ tool }) => tool === 'compare_contracts');
       assert.equal(compareStep.arguments.gross, result.data.bandEstimate.midGross);
-      assert.match(compareStep.description, /2026 rates/);
+      assert.match(compareStep.description, /2027 rates/);
     }
     return lookup;
   };
@@ -1111,9 +1149,7 @@ test('Regional MCP asks what to exclude for Mazovia outside Warsaw', async () =>
   }
 });
 
-test('Occupation pay handles conflicting identifiers, statutory roles, source dates and flat deciles', async (t) => {
-  // This fixture checks the 2026 floor. The rate-year test covers the rollover separately.
-  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-01T12:00:00Z') });
+test('Occupation pay handles conflicting identifiers, statutory roles, source dates and flat deciles', async () => {
   const { rawResult: mismatch1 } = await callToolHttp('get_occupation_salary', { slug: 'pielegniarka', code: '251' });
   assert.equal(mismatch1.isError, true);
   assert.match(mismatch1.structuredContent.error, /222/);
@@ -1177,8 +1213,8 @@ test('Occupation pay handles conflicting identifiers, statutory roles, source da
     region: 'lubelskie',
   });
   assert.equal(lowBand.data.bandEstimate.minWageFloorApplied, true);
-  assert.equal(lowBand.data.bandEstimate.lowGross, T.minWage);
-  assert.ok(lowBand.data.bandEstimate.unflooredLowGross < T.minWage);
+  assert.equal(lowBand.data.bandEstimate.lowGross, T2027.minWage);
+  assert.ok(lowBand.data.bandEstimate.unflooredLowGross < T2027.minWage);
 });
 
 test('Tool schemas reject unknown arguments, invalid types, and illegal flat-tax rates', async () => {
@@ -1265,6 +1301,7 @@ test('English 0.2 tool contract rejects old names and validates follow-up calls'
   assert.equal(tools.find(({ name }) => name === 'get_occupation_salary').title, 'Get Polish salary data and GUS deciles for an occupation');
   assert.match(init.result.instructions, /Answer in the user's language/);
   assert.match(init.result.instructions, /ile zarabia księgowa/);
+  assert.match(init.result.instructions, /9,228\.64 PLN/);
 
   for (const name of ['szukaj_zawodu', 'sprawdz_zarobki_zawodu', 'policz_netto', 'porownaj_umowy']) {
     const r = await mcpPost({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: {} } });

@@ -143,6 +143,7 @@ const SOURCE_NOTES = {
   cap2026: 'Annual pension and disability contribution base cap in 2026',
   min2027: 'Monthly minimum wage and minimum hourly rate in 2027',
   cap2027: 'Annual pension and disability contribution base cap in 2027',
+  healthDeduct2027: 'Annual health insurance deduction cap for 19% flat-tax businesses in 2027 (15,100 PLN)',
   pit2027: 'Legislative record for the proposed 2027 income tax scale',
   ppkWho: 'Employee and employer contributions to PPK',
   youth: 'Income tax relief for workers under 26, including on eligible mandate contracts',
@@ -169,8 +170,10 @@ export function netPaySources(year: RatesYear, ppk = false, under26 = false): So
 
 function comparisonSources(year: RatesYear, youth = false): SourceItem[] {
   const keys: (keyof typeof S)[] = [
-    'zusRates', 'zus2026', 'zusHealth', 'bizHealth', 'pitScale', 'pitAct', 'zusCivil',
-    ...(year === 2026 ? (['min2026', 'cap2026'] as const) : (['min2027', 'cap2027', 'pit2027'] as const)),
+    'zusRates',
+    ...(year === 2026 ? (['zus2026'] as const) : []),
+    'zusHealth', 'bizHealth', 'pitScale', 'pitAct', 'zusCivil',
+    ...(year === 2026 ? (['min2026', 'cap2026'] as const) : (['min2027', 'cap2027', 'healthDeduct2027', 'pit2027'] as const)),
   ];
   if (youth) keys.push('youth');
   return keys.map(englishSource);
@@ -430,8 +433,8 @@ export function compareContracts(rawArgs: Record<string, unknown>): McpToolEnvel
   const uop2027Res = year === 2027 ? uopRes : uop2027(gross, { kupFar: higherDeductibleExpenses, ppk, under26 });
 
   const beCandidate = breakEven(uopRes.net, b2bOpts, rates);
-  const beCheck = b2b(beCandidate, b2bOpts, rates);
-  const beReachable = b2bUnpaidDays < rates.weekdays && beCheck.net + 0.01 >= uopRes.net;
+  const beCheck = Number.isFinite(beCandidate) ? b2b(beCandidate, b2bOpts, rates) : null;
+  const beReachable = Number.isFinite(beCandidate) && b2bUnpaidDays < rates.weekdays && beCheck !== null && beCheck.net + 0.01 >= uopRes.net;
   const beInvoiceNet = beReachable ? beCandidate : null;
   const breakEvenNote = beReachable
     ? null
@@ -468,11 +471,16 @@ export function compareContracts(rawArgs: Record<string, unknown>): McpToolEnvel
   const zusLabel =
     privateZus === 'full' ? 'full ZUS contributions' : privateZus === 'pref' ? 'reduced ZUS contributions' : 'ZUS start-up relief';
 
+  const flatRateHealth2027Note = year === 2027 && privateForm === 'ryczalt'
+    ? `For 2027 flat-rate B2B, the health contribution is an estimate based on the Q4 2025 average wage (${fmtZl2(rates.avgWageQ4)}) until GUS publishes Q4 2026 in late January 2027.`
+    : null;
+
   const method =
     `Comparison of monthly averages over 12 months using ${year} rates: ` +
     `employment contract (${fmtZlAuto(gross)} gross, ${fmtZl0(higherDeductibleExpenses ? rates.kupFar : rates.kup)} in deductible expenses, ${fmtZl0(rates.pitReduce)} PIT-2 reduction, ${ppk ? 'with PPK' : 'without PPK'}${under26 ? ', with under-26 tax relief' : ''}), ` +
     `B2B (${formLabel}, ${zusLabel} ${b2bSick ? 'with sickness insurance' : 'without sickness insurance'}, monthly business costs of ${fmtZlAuto(b2bCosts)}, ${b2bUnpaidDays} non-billable days out of ${rates.weekdays} weekdays per year), ` +
-    `and mandate contract (${fmtZlAuto(mandateGross)} gross, only job, 20% deductible expenses).`;
+    `and mandate contract (${fmtZlAuto(mandateGross)} gross, only job, 20% deductible expenses).` +
+    (flatRateHealth2027Note ? ` ${flatRateHealth2027Note}` : '');
 
   const beSentence = beInvoiceNet !== null
     ? `To match that average take-home pay under B2B (${formLabel}, ${zusLabel}, ${fmtZlAuto(b2bCosts)} in monthly costs, ${b2bUnpaidDays} non-billable days), a full month's invoice needs to be about ${fmtZl0(beInvoiceNet)} before VAT.`
@@ -487,7 +495,8 @@ export function compareContracts(rawArgs: Record<string, unknown>): McpToolEnvel
     `Full contract comparison using ${year} rates. At ${fmtZlAuto(gross)} gross under an employment contract, average monthly take-home pay is ${fmtZl2(uopRes.net)} and total employer cost is ${fmtZl2(uopRes.erCost)}. ` +
     beSentence +
     offeredSentence +
-    ` Under a mandate contract, ${fmtZlAuto(mandateGross)} gross gives ${fmtZl2(mandateSelected.net)} take-home pay.`;
+    ` Under a mandate contract, ${fmtZlAuto(mandateGross)} gross gives ${fmtZl2(mandateSelected.net)} take-home pay.` +
+    (flatRateHealth2027Note ? ` ${flatRateHealth2027Note}` : '');
 
   const sharedCompareArgs: Record<string, unknown> = {
     year,
@@ -567,6 +576,7 @@ export function compareContracts(rawArgs: Record<string, unknown>): McpToolEnvel
           monthlyCosts: b2bCosts,
           unpaidDaysPerYear: b2bUnpaidDays,
           weekdaysInYear: rates.weekdays,
+          ...(flatRateHealth2027Note ? { healthContributionNote: flatRateHealth2027Note } : {}),
         },
         mandate: {
           gross: mandateGross,
@@ -659,6 +669,7 @@ export function compareContracts(rawArgs: Record<string, unknown>): McpToolEnvel
     nextSteps,
     primarySource: S.pitAct.name,
     sources: comparisonSources(year, under26 || mandateUnder26 || mandateStudent),
+    asOfDate: year === 2027 ? PIT2027.checked : undefined,
     pathOrUrl: '/kalkulator-b2b-uop/',
     disclaimer: CALC_DISCLAIMER,
     method,

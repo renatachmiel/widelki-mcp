@@ -182,12 +182,54 @@ export function b2b(rate: number, o: B2bOpts = B2B_DEFAULTS, t: Rates = T) {
   return { rate, revenue: r2(revenue), social: z.total, health, tax, costs: o.costs, net, pension: z.pension, sickPay, zusBase: z.base };
 }
 
+const MAX_BREAK_EVEN_STEP = 1e10; // 100 mld zł/mies. — bezpieczny limit chroniący przed nieskończoną pętlą
+
 /* Stawka B2B (bez VAT), przy której średnio na rękę zostaje tyle samo co na etacie. */
 export function breakEven(targetNet: number, o: B2bOpts = B2B_DEFAULTS, t: Rates = T) {
-  let lo = 0, hi = Math.max(10000, targetNet * 4);
-  for (let i = 0; i < 60; i++) {
-    const mid = (lo + hi) / 2;
-    if (b2b(mid, o, t).net < targetNet) lo = mid; else hi = mid;
+  if (b2b(0, o, t).net >= targetNet) return 0;
+  const billable = Math.max(0, t.weekdays - o.unpaidDays) / t.weekdays;
+  if (billable <= 0) return Infinity;
+
+  const searchBand = (loK: number, hiK: number): number | null => {
+    if (loK > hiK || b2b(hiK * 10, o, t).net < targetNet) return null;
+    if (b2b(loK * 10, o, t).net >= targetNet) return loK * 10;
+    let lo = loK, hi = hiK;
+    while (lo < hi) {
+      const mid = lo + Math.floor((hi - lo) / 2);
+      if (b2b(mid * 10, o, t).net < targetNet) lo = mid + 1; else hi = mid;
+    }
+    return hi * 10;
+  };
+
+  const searchUnbounded = (startK: number): number => {
+    if (startK > MAX_BREAK_EVEN_STEP) return Infinity;
+    if (b2b(startK * 10, o, t).net >= targetNet) return startK * 10;
+    let lo = startK;
+    let hi = Math.min(MAX_BREAK_EVEN_STEP, Math.max(startK + 1, Math.ceil(Math.max(10_000, targetNet * 4) / 10)));
+    while (hi < MAX_BREAK_EVEN_STEP && b2b(hi * 10, o, t).net < targetNet) {
+      lo = hi;
+      hi = Math.min(MAX_BREAK_EVEN_STEP, hi * 2);
+    }
+    return searchBand(lo, hi) ?? Infinity;
+  };
+
+  if (o.form === 'ryczalt') {
+    const z = zusSocial(o.zus, o.sick, t);
+    const annualAfterSocial = (k: number) => r2((k * 10 * billable - z.social) * 12);
+    const maxKForLimit = (limit: number) => {
+      let k = Math.min(MAX_BREAK_EVEN_STEP, Math.max(0, Math.floor((limit / 12 + z.social) / (10 * billable))));
+      while (k < MAX_BREAK_EVEN_STEP && annualAfterSocial(k + 1) <= limit) k++;
+      while (k > 0 && annualAfterSocial(k) > limit) k--;
+      return annualAfterSocial(k) <= limit ? k : -1;
+    };
+    const k1 = maxKForLimit(60_000);
+    const hit1 = searchBand(0, k1);
+    if (hit1 !== null) return hit1;
+    const k2 = maxKForLimit(300_000);
+    const hit2 = searchBand(k1 + 1, k2);
+    if (hit2 !== null) return hit2;
+    return searchUnbounded(k2 + 1);
   }
-  return Math.ceil(hi / 10) * 10;
+
+  return searchUnbounded(0);
 }
