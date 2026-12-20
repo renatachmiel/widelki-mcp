@@ -1147,6 +1147,42 @@ test('Tool schemas reject unknown arguments, invalid types, and illegal flat-tax
   }
 });
 
+test('get_occupation_salary enforces length bounds on region, slug, and code without super-linear parsing', async () => {
+  const listRes = await mcpPost({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
+  const { result: { tools } } = await listRes.json();
+  const salarySchema = tools.find(({ name }) => name === 'get_occupation_salary').inputSchema.properties;
+  assert.equal(salarySchema.slug.maxLength, 100);
+  assert.equal(salarySchema.code.maxLength, 20);
+  assert.equal(salarySchema.region.maxLength, 160);
+
+  for (const [args, marker] of [
+    [{ slug: 'a'.repeat(101) }, 'a'.repeat(50)],
+    [{ code: '1'.repeat(21) }, '1'.repeat(21)],
+    [{ slug: 'programista', region: 'r'.repeat(161) }, 'r'.repeat(50)],
+    [{ slug: ' '.repeat(600) + 'programista' }, ' '.repeat(50)],
+    [{ code: ' '.repeat(600) + '251' }, ' '.repeat(50)],
+    [{ slug: 'programista', region: ' '.repeat(600) + 'warszawa' }, ' '.repeat(50)],
+    [{ slug: 'programista', level: ' '.repeat(600) + 'senior' }, ' '.repeat(50)],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', args);
+    assert.equal(rawResult.isError, true, `Expected ToolInputError for ${JSON.stringify(Object.keys(args))}`);
+    assert.equal(envelope.error.includes(marker), false, 'Error message must not reflect oversized input');
+  }
+
+  const repeatedRegion = 'w x / '.repeat(2000);
+  assert.equal(repeatedRegion.length, 12_000);
+  const started = performance.now();
+  const { rawResult, envelope } = await callToolHttp('get_occupation_salary', {
+    slug: 'programista',
+    region: repeatedRegion,
+  });
+  const elapsedMs = performance.now() - started;
+  assert.equal(rawResult.isError, true);
+  assert.match(envelope.error, /at most 160 characters/);
+  assert.equal(envelope.error.includes('w x / '), false);
+  assert.ok(elapsedMs < 500, `Expected fast rejection (<500ms), took ${elapsedMs.toFixed(1)}ms`);
+});
+
 test('English 0.2 tool contract rejects old names and validates follow-up calls', async () => {
   const res = await mcpPost({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
   const { result: { tools } } = await res.json();
