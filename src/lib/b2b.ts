@@ -1,4 +1,5 @@
 // Generated snapshot for widelkiplacowe.pl MCP.
+import { Y2027, PIT2027 } from './y2027.ts';
 export const T = {
   "year": 2026,
   "minWage": 4806,
@@ -37,18 +38,31 @@ export const T = {
   "holidaysWeekday": 8,
   "workdaysUoP": 251
 };
+const base27 = {
+  ...T, year: 2027, minWage: Y2027.minWage, avgWageForecast: Y2027.avgWageForecast, capER: Y2027.zusCap,
+  healthMin: Y2027.healthMin, linearHealthDeductCap: Y2027.linearHealthDeductCap,
+  weekdays: 261, holidaysWeekday: 8, workdaysUoP: 251,
+};
+/* Skala z dzisiejszych przepisów (12% do 120 000 zł, potem 32%) i skala z ustawy z druku 3293 (po wejściu w życie). */
+export const T27_OLD: Rates = { ...base27 };
+export const T27_NEW: Rates = { ...base27, pitThreshold: PIT2027.t1, pitMid: PIT2027.mid, pitMidThreshold: PIT2027.t2 };
+export const T27: Rates = PIT2027.inForce ? T27_NEW : T27_OLD;
 const r2 = (v: number) => Math.round(v * 100) / 100;
 
-// Podstawa w groszach, stawka w punktach bazowych. Każdą składkę firmy zaokrąglamy osobno.
-const employerContribution = (base: number, rate: number) =>
+// Podstawa w groszach, stawka w punktach bazowych. Każdą składkę ZUS zaokrąglamy osobno (§ 20 ust. 1, Dz.U. 2022 poz. 1771).
+export const zusContrib = (base: number, rate: number) =>
   Math.round(Math.round(base * 100) * Math.round(rate * 10_000) / 10_000) / 100;
+
+/* Składki społeczne pracownika: emerytalna, rentowa i chorobowa zaokrąglane osobno w groszach. */
+export const employeeSocial = (gross: number, erBase = gross, t: Rates = T) =>
+  r2(zusContrib(erBase, t.eeEmer) + zusContrib(erBase, t.eeRent) + zusContrib(gross, t.eeChor));
 
 /* Miesięczny koszt firmy bez PPK: pensja + składki firmy, każda zaokrąglona osobno, jak w dokumentach ZUS.
    erBase = podstawa emerytalnej i rentowej po rocznym limicie 30-krotności. Fundusz Pracy dopiero od najniższej krajowej. */
 export const employerCost = (gross: number, t: Rates = T, erBase = gross) =>
-  gross + employerContribution(erBase, t.erEmer) + employerContribution(erBase, t.erRent)
-  + employerContribution(gross, t.erWyp) + employerContribution(gross, t.erFgsp)
-  + (gross >= t.minWage ? employerContribution(gross, t.erFp) : 0);
+  gross + zusContrib(erBase, t.erEmer) + zusContrib(erBase, t.erRent)
+  + zusContrib(gross, t.erWyp) + zusContrib(gross, t.erFgsp)
+  + (gross >= t.minWage ? zusContrib(gross, t.erFp) : 0);
 
 export type Zus = 'full' | 'pref' | 'start';
 export type Form = 'ryczalt' | 'liniowy' | 'skala';
@@ -71,9 +85,9 @@ export function uop(gross: number, o: UopOpts = {}) {
   for (let m = 1; m <= 12; m++) {
     const erBase = Math.max(0, Math.min(gross, t.capER - cumER));
     cumER += gross;
-    const social = r2(erBase * (t.eeEmer + t.eeRent)) + r2(gross * t.eeChor);
+    const social = employeeSocial(gross, erBase, t);
     const health = r2((gross - social) * t.health);
-    const ppkEr = o.ppk ? employerContribution(gross, t.ppkEr) : 0;
+    const ppkEr = o.ppk ? zusContrib(gross, t.ppkEr) : 0;
     const ppkEe = o.ppk ? r2(gross * t.ppkEe) : 0;
     // Ulga dla młodych: zwolniona część przychodu (pensja + wpłata firmy do PPK) do limitu w roku.
     // Od części zwolnionej nie odlicza się składek (proporcja), a koszty tylko do wysokości części opodatkowanej (art. 22 ust. 3b).
@@ -172,12 +186,54 @@ export function b2b(rate: number, o: B2bOpts = B2B_DEFAULTS, t: Rates = T) {
   return { rate, revenue: r2(revenue), social: z.total, health, tax, costs: o.costs, net, pension: z.pension, sickPay, zusBase: z.base };
 }
 
+const MAX_BREAK_EVEN_STEP = 1e10; // 100 mld zł/mies. — bezpieczny limit chroniący przed nieskończoną pętlą
+
 /* Stawka B2B (bez VAT), przy której średnio na rękę zostaje tyle samo co na etacie. */
 export function breakEven(targetNet: number, o: B2bOpts = B2B_DEFAULTS, t: Rates = T) {
-  let lo = 0, hi = Math.max(10000, targetNet * 4);
-  for (let i = 0; i < 60; i++) {
-    const mid = (lo + hi) / 2;
-    if (b2b(mid, o, t).net < targetNet) lo = mid; else hi = mid;
+  if (b2b(0, o, t).net >= targetNet) return 0;
+  const billable = Math.max(0, t.weekdays - o.unpaidDays) / t.weekdays;
+  if (billable <= 0) return Infinity;
+
+  const searchBand = (loK: number, hiK: number): number | null => {
+    if (loK > hiK || b2b(hiK * 10, o, t).net < targetNet) return null;
+    if (b2b(loK * 10, o, t).net >= targetNet) return loK * 10;
+    let lo = loK, hi = hiK;
+    while (lo < hi) {
+      const mid = lo + Math.floor((hi - lo) / 2);
+      if (b2b(mid * 10, o, t).net < targetNet) lo = mid + 1; else hi = mid;
+    }
+    return hi * 10;
+  };
+
+  const searchUnbounded = (startK: number): number => {
+    if (startK > MAX_BREAK_EVEN_STEP) return Infinity;
+    if (b2b(startK * 10, o, t).net >= targetNet) return startK * 10;
+    let lo = startK;
+    let hi = Math.min(MAX_BREAK_EVEN_STEP, Math.max(startK + 1, Math.ceil(Math.max(10_000, targetNet * 4) / 10)));
+    while (hi < MAX_BREAK_EVEN_STEP && b2b(hi * 10, o, t).net < targetNet) {
+      lo = hi;
+      hi = Math.min(MAX_BREAK_EVEN_STEP, hi * 2);
+    }
+    return searchBand(lo, hi) ?? Infinity;
+  };
+
+  if (o.form === 'ryczalt') {
+    const z = zusSocial(o.zus, o.sick, t);
+    const annualAfterSocial = (k: number) => r2((k * 10 * billable - z.social) * 12);
+    const maxKForLimit = (limit: number) => {
+      let k = Math.min(MAX_BREAK_EVEN_STEP, Math.max(0, Math.floor((limit / 12 + z.social) / (10 * billable))));
+      while (k < MAX_BREAK_EVEN_STEP && annualAfterSocial(k + 1) <= limit) k++;
+      while (k > 0 && annualAfterSocial(k) > limit) k--;
+      return annualAfterSocial(k) <= limit ? k : -1;
+    };
+    const k1 = maxKForLimit(60_000);
+    const hit1 = searchBand(0, k1);
+    if (hit1 !== null) return hit1;
+    const k2 = maxKForLimit(300_000);
+    const hit2 = searchBand(k1 + 1, k2);
+    if (hit2 !== null) return hit2;
+    return searchUnbounded(k2 + 1);
   }
-  return Math.ceil(hi / 10) * 10;
+
+  return searchUnbounded(0);
 }

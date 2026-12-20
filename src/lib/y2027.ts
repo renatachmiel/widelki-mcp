@@ -1,8 +1,13 @@
 // Generated snapshot for widelkiplacowe.pl MCP.
 export const Y2027 = {
   "minWage": 4950,
+  "minHourly": 32.3,
   "avgWageForecast": 10033,
-  "zusCap": 300990
+  "zusCap": 300990,
+  "fullZusBase": 6019.8,
+  "prefZusBase": 1485,
+  "linearHealthDeductCap": 15100,
+  "healthMin": 445.5
 };
 export const PIT2027 = {
   "inForce": false,
