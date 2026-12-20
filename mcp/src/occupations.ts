@@ -1422,8 +1422,8 @@ export function getOccupationSalaries(rawArgs: Record<string, unknown>): McpTool
     },
     {
       tool: 'compare_contracts' as const,
-      description: `Compare an employment contract, B2B and a civil-law mandate contract using ${payrollBasis} under 2026 rates`,
-      arguments: { gross: payrollGross },
+      description: `Compare an employment contract, B2B and a civil-law mandate contract using ${payrollBasis} under ${currentYear} rates`,
+      arguments: { gross: payrollGross, year: currentYear },
     },
     ...(relatedGroups[0]
       ? [

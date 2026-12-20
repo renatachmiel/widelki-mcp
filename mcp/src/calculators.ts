@@ -2,6 +2,7 @@
 
 import {
   T,
+  T27,
   uop,
   grossFromNet,
   b2b,
@@ -107,6 +108,7 @@ function parseFlatRate(val: unknown): number {
 
 const NET_ALLOWED_KEYS = ['amount', 'mode', 'year', 'ppk', 'under26', 'higherDeductibleExpenses'] as const;
 const COMPARE_ALLOWED_KEYS = [
+  'year',
   'gross',
   'employmentNet',
   'b2bRate',
@@ -165,9 +167,10 @@ export function netPaySources(year: RatesYear, ppk = false, under26 = false): So
   return keys.map(englishSource);
 }
 
-function comparisonSources(youth = false): SourceItem[] {
+function comparisonSources(year: RatesYear, youth = false): SourceItem[] {
   const keys: (keyof typeof S)[] = [
-    'zusRates', 'zus2026', 'zusHealth', 'bizHealth', 'pitScale', 'pitAct', 'zusCivil', 'min2026', 'cap2026',
+    'zusRates', 'zus2026', 'zusHealth', 'bizHealth', 'pitScale', 'pitAct', 'zusCivil',
+    ...(year === 2026 ? (['min2026', 'cap2026'] as const) : (['min2027', 'cap2027', 'pit2027'] as const)),
   ];
   if (youth) keys.push('youth');
   return keys.map(englishSource);
@@ -178,9 +181,9 @@ export function calculatorErrorProvenance(tool: 'calculate_net_pay' | 'compare_c
   const path = isNet ? '/kalkulator-wynagrodzen/' : '/kalkulator-b2b-uop/';
   if (args !== undefined && (!args || typeof args !== 'object' || Array.isArray(args))) return serviceProvenance(path);
   const requested = (args as Record<string, unknown> | undefined)?.year;
-  const year = isNet ? netRatesYear(requested) : requested === undefined ? 2026 : null;
+  const year = netRatesYear(requested);
   if (year === null) return serviceProvenance(path);
-  return provenance(path, year, S.pitAct.name, isNet ? netPaySources(year) : comparisonSources());
+  return provenance(path, year, S.pitAct.name, isNet ? netPaySources(year) : comparisonSources(year));
 }
 
 export function calculateNetPay(rawArgs: Record<string, unknown>): McpToolEnvelope<Record<string, unknown>> {
@@ -254,11 +257,11 @@ export function calculateNetPay(rawArgs: Record<string, unknown>): McpToolEnvelo
 
   const otherYear: 2026 | 2027 = year === 2026 ? 2027 : 2026;
   const nextSteps = [
-    ...(year === 2026 ? [{
+    {
       tool: 'compare_contracts' as const,
-      description: `Compare ${fmtZlAuto(gross)} gross under an employment contract with B2B and a mandate contract using 2026 rates`,
-      arguments: { gross, ppk, under26, higherDeductibleExpenses },
-    }] : []),
+      description: `Compare ${fmtZlAuto(gross)} gross under an employment contract with B2B and a mandate contract using ${year} rates`,
+      arguments: { gross, year, ppk, under26, higherDeductibleExpenses },
+    },
     {
       tool: 'calculate_net_pay' as const,
       description: `Check the same gross salary of ${fmtZlAuto(gross)} using ${otherYear} rates`,
@@ -352,10 +355,11 @@ export function calculateNetPay(rawArgs: Record<string, unknown>): McpToolEnvelo
 }
 
 export function compareContracts(rawArgs: Record<string, unknown>): McpToolEnvelope<Record<string, unknown>> {
-  if (Object.hasOwn(rawArgs, 'year')) {
-    throw new ToolInputError('Unknown parameter "year" for compare_contracts. The full comparison uses 2026 rates only. Use calculate_net_pay for employment pay in 2027.');
-  }
   assertAllowedKeys(rawArgs, COMPARE_ALLOWED_KEYS, 'compare_contracts');
+
+  const year = netRatesYear(rawArgs.year);
+  if (year === null) throw new ToolInputError('Enter the integer 2026 or 2027 in year.');
+  const rates = year === 2027 ? T27 : T;
 
   if (rawArgs.gross === undefined && rawArgs.employmentNet === undefined) {
     throw new ToolInputError(
@@ -366,7 +370,7 @@ export function compareContracts(rawArgs: Record<string, unknown>): McpToolEnvel
   const ppk = parseOptionalBool(rawArgs.ppk, false, 'ppk');
   const under26 = parseOptionalBool(rawArgs.under26, false, 'under26');
   const higherDeductibleExpenses = parseOptionalBool(rawArgs.higherDeductibleExpenses, false, 'higherDeductibleExpenses');
-  const uopOpts: UopOpts = { kupFar: higherDeductibleExpenses, ppk, under26, t: T };
+  const uopOpts: UopOpts = { kupFar: higherDeductibleExpenses, ppk, under26, t: rates };
 
   const gross = rawArgs.gross !== undefined
     ? parsePlnAmount(rawArgs.gross, 'gross', 1, 1_000_000)
@@ -395,9 +399,9 @@ export function compareContracts(rawArgs: Record<string, unknown>): McpToolEnvel
       typeof rawArgs.b2bUnpaidDays !== 'number' ||
       !Number.isInteger(rawArgs.b2bUnpaidDays) ||
       rawArgs.b2bUnpaidDays < 0 ||
-      rawArgs.b2bUnpaidDays > T.weekdays
+      rawArgs.b2bUnpaidDays > rates.weekdays
     ) {
-      throw new ToolInputError(`Enter a whole number from 0 to ${T.weekdays} for unpaid days per year in b2bUnpaidDays.`);
+      throw new ToolInputError(`Enter a whole number from 0 to ${rates.weekdays} for unpaid days per year in b2bUnpaidDays.`);
     }
     b2bUnpaidDays = rawArgs.b2bUnpaidDays;
   }
@@ -421,38 +425,38 @@ export function compareContracts(rawArgs: Record<string, unknown>): McpToolEnvel
   const mandateStudent = parseOptionalBool(rawArgs.mandateStudent, false, 'mandateStudent');
   const mandateUnder26 = parseOptionalBool(rawArgs.mandateUnder26, under26, 'mandateUnder26');
 
-  // Compare all contracts using the shared 2026 rates.
+  // Compare all contracts using the selected year's rates.
   const uopRes = uop(gross, uopOpts);
-  const uop2027Res = uop2027(gross, { kupFar: higherDeductibleExpenses, ppk, under26 });
+  const uop2027Res = year === 2027 ? uopRes : uop2027(gross, { kupFar: higherDeductibleExpenses, ppk, under26 });
 
-  const beCandidate = breakEven(uopRes.net, b2bOpts);
-  const beCheck = b2b(beCandidate, b2bOpts);
-  const beReachable = b2bUnpaidDays < T.weekdays && beCheck.net + 0.01 >= uopRes.net;
+  const beCandidate = breakEven(uopRes.net, b2bOpts, rates);
+  const beCheck = b2b(beCandidate, b2bOpts, rates);
+  const beReachable = b2bUnpaidDays < rates.weekdays && beCheck.net + 0.01 >= uopRes.net;
   const beInvoiceNet = beReachable ? beCandidate : null;
   const breakEvenNote = beReachable
     ? null
-    : b2bUnpaidDays >= T.weekdays
-      ? `With ${T.weekdays} non-billable days, B2B revenue is ${fmtZl0(0)}, so no break-even invoice rate can be calculated.`
+    : b2bUnpaidDays >= rates.weekdays
+      ? `With ${rates.weekdays} non-billable days, B2B revenue is ${fmtZl0(0)}, so no break-even invoice rate can be calculated.`
       : `With monthly business costs of ${fmtZlAuto(b2bCosts)} and ${b2bUnpaidDays} non-billable days, the break-even rate exceeds the calculator's search limit (${fmtZl0(beCandidate)}). Reduce costs or non-billable days, or enter a specific rate in b2bRate.`;
 
-  const b2bSameNominal = b2b(gross, b2bOpts);
-  const b2bAtEmployerBudget = b2b(uopRes.erCost, b2bOpts);
-  const b2bOffered = b2bOfferedRate !== null ? b2b(b2bOfferedRate, b2bOpts) : null;
-  const zusDetails = zusSocial(privateZus, b2bSick);
+  const b2bSameNominal = b2b(gross, b2bOpts, rates);
+  const b2bAtEmployerBudget = b2b(uopRes.erCost, b2bOpts, rates);
+  const b2bOffered = b2bOfferedRate !== null ? b2b(b2bOfferedRate, b2bOpts, rates) : null;
+  const zusDetails = zusSocial(privateZus, b2bSick, rates);
 
   const mandateSelected = zlecenie(mandateGross, {
     sick: mandateSick,
     pit2: mandatePit2,
     student: mandateStudent,
     under26: mandateUnder26,
-  });
+  }, rates);
 
   const mandateVariants = {
-    standardWithPit2: zlecenie(mandateGross, { sick: false, pit2: true }),
-    standardWithoutPit2: zlecenie(mandateGross, { sick: false, pit2: false }),
-    withSickAndPit2: zlecenie(mandateGross, { sick: true, pit2: true }),
-    under26NoSchool: zlecenie(mandateGross, { under26: true, sick: false, pit2: false }),
-    studentUnder26: zlecenie(mandateGross, { student: true }),
+    standardWithPit2: zlecenie(mandateGross, { sick: false, pit2: true }, rates),
+    standardWithoutPit2: zlecenie(mandateGross, { sick: false, pit2: false }, rates),
+    withSickAndPit2: zlecenie(mandateGross, { sick: true, pit2: true }, rates),
+    under26NoSchool: zlecenie(mandateGross, { under26: true, sick: false, pit2: false }, rates),
+    studentUnder26: zlecenie(mandateGross, { student: true }, rates),
   };
 
   const formLabel =
@@ -465,9 +469,9 @@ export function compareContracts(rawArgs: Record<string, unknown>): McpToolEnvel
     privateZus === 'full' ? 'full ZUS contributions' : privateZus === 'pref' ? 'reduced ZUS contributions' : 'ZUS start-up relief';
 
   const method =
-    `Comparison of monthly averages over 12 months using 2026 rates: ` +
-    `employment contract (${fmtZlAuto(gross)} gross, ${fmtZl0(higherDeductibleExpenses ? T.kupFar : T.kup)} in deductible expenses, ${fmtZl0(T.pitReduce)} PIT-2 reduction, ${ppk ? 'with PPK' : 'without PPK'}${under26 ? ', with under-26 tax relief' : ''}), ` +
-    `B2B (${formLabel}, ${zusLabel} ${b2bSick ? 'with sickness insurance' : 'without sickness insurance'}, monthly business costs of ${fmtZlAuto(b2bCosts)}, ${b2bUnpaidDays} non-billable days out of ${T.weekdays} weekdays per year), ` +
+    `Comparison of monthly averages over 12 months using ${year} rates: ` +
+    `employment contract (${fmtZlAuto(gross)} gross, ${fmtZl0(higherDeductibleExpenses ? rates.kupFar : rates.kup)} in deductible expenses, ${fmtZl0(rates.pitReduce)} PIT-2 reduction, ${ppk ? 'with PPK' : 'without PPK'}${under26 ? ', with under-26 tax relief' : ''}), ` +
+    `B2B (${formLabel}, ${zusLabel} ${b2bSick ? 'with sickness insurance' : 'without sickness insurance'}, monthly business costs of ${fmtZlAuto(b2bCosts)}, ${b2bUnpaidDays} non-billable days out of ${rates.weekdays} weekdays per year), ` +
     `and mandate contract (${fmtZlAuto(mandateGross)} gross, only job, 20% deductible expenses).`;
 
   const beSentence = beInvoiceNet !== null
@@ -480,13 +484,13 @@ export function compareContracts(rawArgs: Record<string, unknown>): McpToolEnvel
     : '';
 
   const explanation =
-    `Full contract comparison using 2026 rates. At ${fmtZlAuto(gross)} gross under an employment contract, average monthly take-home pay is ${fmtZl2(uopRes.net)} and total employer cost is ${fmtZl2(uopRes.erCost)}. ` +
+    `Full contract comparison using ${year} rates. At ${fmtZlAuto(gross)} gross under an employment contract, average monthly take-home pay is ${fmtZl2(uopRes.net)} and total employer cost is ${fmtZl2(uopRes.erCost)}. ` +
     beSentence +
     offeredSentence +
-    ` Under a mandate contract, ${fmtZlAuto(mandateGross)} gross gives ${fmtZl2(mandateSelected.net)} take-home pay.` +
-    ' The separate 2027 figure (uop.netAvgMonthly2027) uses 2027 employment rates only. A 2027 B2B or mandate comparison is unavailable.';
+    ` Under a mandate contract, ${fmtZlAuto(mandateGross)} gross gives ${fmtZl2(mandateSelected.net)} take-home pay.`;
 
   const sharedCompareArgs: Record<string, unknown> = {
+    year,
     gross,
     ...(b2bOfferedRate !== null ? { b2bRate: b2bOfferedRate } : {}),
     ...(rawArgs.mandateGross !== undefined ? { mandateGross } : {}),
@@ -508,7 +512,7 @@ export function compareContracts(rawArgs: Record<string, unknown>): McpToolEnvel
       ? [
           {
             tool: 'compare_contracts' as const,
-            description: 'Run the 2026 comparison with the 19% flat tax instead of the flat-rate tax on revenue',
+            description: `Run the ${year} comparison with the 19% flat tax instead of the flat-rate tax on revenue`,
             arguments: {
               ...sharedCompareArgs,
               b2bForm: 'flat_tax',
@@ -518,7 +522,7 @@ export function compareContracts(rawArgs: Record<string, unknown>): McpToolEnvel
       : [
           {
             tool: 'compare_contracts' as const,
-            description: 'Run the 2026 comparison with the 12% flat-rate tax on revenue',
+            description: `Run the ${year} comparison with the 12% flat-rate tax on revenue`,
             arguments: {
               ...sharedCompareArgs,
               b2bForm: 'flat_rate',
@@ -528,8 +532,8 @@ export function compareContracts(rawArgs: Record<string, unknown>): McpToolEnvel
         ]),
     {
       tool: 'calculate_net_pay' as const,
-      description: `See your take-home pay for each month of 2026 on ${fmtZlAuto(gross)} gross under an employment contract`,
-      arguments: { amount: gross, mode: 'gross', year: 2026, ppk, under26, higherDeductibleExpenses },
+      description: `See your take-home pay for each month of ${year} on ${fmtZlAuto(gross)} gross under an employment contract`,
+      arguments: { amount: gross, mode: 'gross', year, ppk, under26, higherDeductibleExpenses },
     },
     {
       tool: 'find_occupation' as const,
@@ -538,16 +542,16 @@ export function compareContracts(rawArgs: Record<string, unknown>): McpToolEnvel
   ];
 
   return createEnvelope({
-    ratesYear: 2026,
+    ratesYear: year,
     data: {
       type: 'calculation',
-      ratesYear: 2026,
+      ratesYear: year,
       disclaimer: CALC_DISCLAIMER,
       assumptions: {
         uop: {
           gross,
-          deductibleExpensesMonthly: higherDeductibleExpenses ? T.kupFar : T.kup,
-          pit2MonthlyReduction: T.pitReduce,
+          deductibleExpensesMonthly: higherDeductibleExpenses ? rates.kupFar : rates.kup,
+          pit2MonthlyReduction: rates.pitReduce,
           ppk,
           under26,
           minWage2026: T.minWage,
@@ -562,7 +566,7 @@ export function compareContracts(rawArgs: Record<string, unknown>): McpToolEnvel
           sickInsurance: b2bSick,
           monthlyCosts: b2bCosts,
           unpaidDaysPerYear: b2bUnpaidDays,
-          weekdaysInYear: T.weekdays,
+          weekdaysInYear: rates.weekdays,
         },
         mandate: {
           gross: mandateGross,
@@ -654,7 +658,7 @@ export function compareContracts(rawArgs: Record<string, unknown>): McpToolEnvel
     explanation,
     nextSteps,
     primarySource: S.pitAct.name,
-    sources: comparisonSources(under26 || mandateUnder26 || mandateStudent),
+    sources: comparisonSources(year, under26 || mandateUnder26 || mandateStudent),
     pathOrUrl: '/kalkulator-b2b-uop/',
     disclaimer: CALC_DISCLAIMER,
     method,
