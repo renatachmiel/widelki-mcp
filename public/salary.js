@@ -123,8 +123,9 @@
     ['mid', /\b(mid|regular|samodzielny|samodzielna)\b/]
   ];
   const CITIES = {
-    warszawa: ['warszawa', 'warszawie', 'warsaw', 'piaseczno', 'pruszkow', 'legionowo', 'otwock', 'grodzisk mazowiecki', 'mazowieckie'],
+    warszawa: ['warszawa', 'warszawie', 'warsaw', 'piaseczno', 'pruszkow', 'legionowo', 'otwock', 'grodzisk mazowiecki'],
     'mazowieckie-reg': ['radom', 'radomiu', 'plock', 'plocku', 'siedlce', 'ostroleka', 'ciechanow'],
+    mazowieckie: ['mazowieckie'],
     'małopolskie': ['krakow', 'krakowie', 'cracow', 'tarnow', 'nowy sacz', 'malopolska', 'malopolskie'],
     'dolnośląskie': ['wroclaw', 'wroclawiu', 'legnica', 'walbrzych', 'jelenia gora', 'dolnoslaskie', 'dolny slask'],
     'wielkopolskie': ['poznan', 'poznaniu', 'kalisz', 'konin', 'pila', 'leszno', 'wielkopolska', 'wielkopolskie'],
