@@ -24,6 +24,7 @@ export function zlecenie(gross: number, o: ZlOpts = {}) {
     }
     const exempt = young ? Math.max(0, Math.min(gross, T.youthLimit - cumRev)) : 0;
     cumRev += gross;
+    if (young && cumRev > T.youthLimit && youthMonth === null) youthMonth = m;
     const taxed = gross - exempt;
     const socialDed = exempt > 0 ? (gross > 0 ? social * taxed / gross : 0) : social;
     const kup = r2((taxed - socialDed) * 0.2);
@@ -33,7 +34,6 @@ export function zlecenie(gross: number, o: ZlOpts = {}) {
     if (high > 0 && thresholdMonth === null) thresholdMonth = m;
     cumIncome += base;
     const pit = Math.max(0, Math.round(low * T.pitLow + high * T.pitHigh - (o.pit2 ? T.pitReduce : 0)));
-    if (young && pit > 0 && youthMonth === null) youthMonth = m;
     const net = r2(gross - social - health - pit);
     const fp = !o.student && gross >= T.minWage ? r2(gross * T.erFp) : 0;
     const erCost = o.student ? gross : r2(gross + r2(erBase * T.erEmer) + r2(erBase * T.erRent) + r2(gross * T.erWyp) + fp + r2(gross * T.erFgsp));

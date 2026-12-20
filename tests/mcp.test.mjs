@@ -555,6 +555,15 @@ test('Contract comparison enforces 12-month mandate annual caps (youth, 32% PIT,
   assert.match(young.explanation, /month 9/i);
   assert.ok(young.data.assumptions.mandate.capNotes?.length);
 
+  const { envelope: youngPit2 } = await callToolHttp('compare_contracts', {
+    gross: 8_000,
+    under26: true,
+    mandatePit2: true,
+  });
+  assert.equal(youngPit2.data.mandate.selected.youthMonth, 11);
+  assert.match(youngPit2.data.assumptions.mandate.note, /85,528 PLN youth, 120,000 PLN PIT, 282,600 PLN ZUS/);
+  assert.match(youngPit2.explanation, /month 11/i);
+
   const { envelope: student } = await callToolHttp('compare_contracts', {
     gross: 10_000,
     mandateStudent: true,

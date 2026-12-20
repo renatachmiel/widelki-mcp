@@ -357,6 +357,8 @@ export function compareContracts(rawArgs: Record<string, unknown>): McpToolEnvel
   }
   assertAllowedKeys(rawArgs, COMPARE_ALLOWED_KEYS, 'compare_contracts');
 
+  const rates = T;
+
   if (rawArgs.gross === undefined && rawArgs.employmentNet === undefined) {
     throw new ToolInputError(
       'Enter the gross monthly employment salary in gross or the January take-home pay in employmentNet.',
@@ -481,13 +483,13 @@ export function compareContracts(rawArgs: Record<string, unknown>): McpToolEnvel
 
   const mandateCapNotes: string[] = [];
   if (mandateSelected.youthMonth) {
-    mandateCapNotes.push(`under-26 tax relief ends in month ${mandateSelected.youthMonth} (${fmtZl0(T.youthLimit)} annual limit)`);
+    mandateCapNotes.push(`under-26 tax relief ends in month ${mandateSelected.youthMonth} (${fmtZl0(rates.youthLimit)} annual limit)`);
   }
   if (mandateSelected.thresholdMonth) {
-    mandateCapNotes.push(`32% PIT bracket starts in month ${mandateSelected.thresholdMonth} (${fmtZl0(T.pitThreshold)} threshold)`);
+    mandateCapNotes.push(`32% PIT bracket starts in month ${mandateSelected.thresholdMonth} (${fmtZl0(rates.pitThreshold)} threshold)`);
   }
   if (mandateSelected.zusCapMonth) {
-    mandateCapNotes.push(`30x ZUS pension/disability cap applies from month ${mandateSelected.zusCapMonth} (${fmtZl0(T.capER)} cap)`);
+    mandateCapNotes.push(`30x ZUS pension/disability cap applies from month ${mandateSelected.zusCapMonth} (${fmtZl0(rates.capER)} cap)`);
   }
   const mandateCapSentence = mandateCapNotes.length
     ? ` (${mandateCapNotes.join('; ')}; January ${fmtZl2(mandateSelected.firstMonthNet)}, December ${fmtZl2(mandateSelected.months[11])})`
@@ -584,7 +586,7 @@ export function compareContracts(rawArgs: Record<string, unknown>): McpToolEnvel
           pit2: mandatePit2,
           studentUnder26: mandateStudent,
           under26: mandateUnder26,
-          note: 'Sole ZUS mandate (20% KUP), 12-month average with annual caps (85,528 PLN youth, 120,000 PLN PIT, 282,600 PLN ZUS).',
+          note: `Sole ZUS mandate (20% KUP), 12-month average with annual caps (${fmtZl0(rates.youthLimit)} youth, ${fmtZl0(rates.pitThreshold)} PIT, ${fmtZl0(rates.capER)} ZUS).`,
           ...(mandateCapNotes.length ? { capNotes: mandateCapNotes } : {}),
         },
       },
