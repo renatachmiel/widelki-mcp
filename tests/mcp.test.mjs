@@ -1302,7 +1302,7 @@ test('Worker and tool results reference only the public service and official sou
   }
 });
 
-test('Employer cost parity (zlecenie, pay.ts) and exact 12-month annualTotals at 30,000 PLN in 2027', async () => {
+test('Employer cost parity (zlecenie, pay.ts), exact 12-month annualTotals, and active-rates occupation employerCost', async (t) => {
   const { employerCost: canonicalEmployerCost } = await import('../src/lib/b2b.ts');
   assert.equal(zlecenie(5_015).erCost, 6_042.08);
   assert.equal(zlecenie(5_015, { student: true }).erCost, 5_015);
@@ -1322,7 +1322,22 @@ test('Employer cost parity (zlecenie, pay.ts) and exact 12-month annualTotals at
     }
     const expectedErSum = Math.round(erSum * 100) / 100;
     assert.equal(envelope.data.annualTotals.netSumOfMonths, expectedNetSum);
-    assert.equal(envelope.data.annualTotals.netFromMonthlyAvg, expectedNetSum);
-    assert.equal(envelope.data.annualTotals.employerCostFromAvg, expectedErSum);
+    assert.equal(envelope.data.annualTotals.netFromMonthlyAvg, Math.round(envelope.data.net * 12 * 100) / 100);
+    assert.equal(envelope.data.annualTotals.employerCostSumOfMonths, expectedErSum);
+    assert.equal(
+      envelope.data.annualTotals.employerCostFromAvg,
+      Math.round(envelope.data.employerCostAvgMonthly * 12 * 100) / 100,
+    );
+  }
+
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-31T22:59:59Z') });
+  for (const [time, rates] of [['2026-12-31T22:59:59Z', T], ['2026-12-31T23:00:00Z', T2027]]) {
+    t.mock.timers.setTime(Date.parse(time));
+    // Group 112 has a high median where 2026 vs 2027 30x ZUS cap changes employer cost, or any group verifies active rates.
+    const { envelope } = await callToolHttp('get_occupation_salary', { code: '112' });
+    const { medianGross, employerCostExact, employerCostRounded10 } = envelope.data.netAndEmployerCostAtMedian;
+    const expected = uop(medianGross, { t: rates });
+    assert.equal(employerCostExact, expected.erCost);
+    assert.equal(employerCostRounded10, Math.round(expected.erCost / 10) * 10);
   }
 });

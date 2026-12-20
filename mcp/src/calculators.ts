@@ -208,7 +208,7 @@ export function calculateNetPay(rawArgs: Record<string, unknown>): McpToolEnvelo
   const withPpkPreview = ppk ? result : uop(gross, { ...uopOpts, ppk: true });
 
   const sumMonthsNet = r2(result.months.reduce((acc, m) => acc + m, 0));
-  const annualNetAvg = sumMonthsNet;
+  const annualNetAvg = r2(result.net * 12);
   let cumER = 0;
   let annualEmployerCostSum = 0;
   const ppkEr = ppk
@@ -219,7 +219,8 @@ export function calculateNetPay(rawArgs: Record<string, unknown>): McpToolEnvelo
     cumER += gross;
     annualEmployerCostSum += employerCost(gross, rates, erBase) + ppkEr;
   }
-  const annualEmployerCost = r2(annualEmployerCostSum);
+  const sumMonthsEmployerCost = r2(annualEmployerCostSum);
+  const annualEmployerCost = r2(result.erCost * 12);
 
   // First-month contributions match the breakdown on the amount page.
   const firstMonthPensionAndDisability = r2(gross * (rates.eeEmer + rates.eeRent));
@@ -331,6 +332,7 @@ export function calculateNetPay(rawArgs: Record<string, unknown>): McpToolEnvelo
         gross: r2(gross * 12),
         netSumOfMonths: sumMonthsNet,
         netFromMonthlyAvg: annualNetAvg,
+        employerCostSumOfMonths: sumMonthsEmployerCost,
         employerCostFromAvg: annualEmployerCost,
       },
       thresholdMonth: result.thresholdMonth,
