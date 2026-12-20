@@ -1301,3 +1301,127 @@ test('Worker and tool results reference only the public service and official sou
     checkLinks(JSON.stringify((await callToolHttp(name, args)).envelope));
   }
 });
+
+test('Contract matrix covers resources/prompts lists, level/slug boundaries, compare_contracts combinations, and high-net nextSteps', async () => {
+  // 1. resources/list and prompts/list return empty arrays with valid service provenance.
+  for (const [method, key] of [
+    ['resources/list', 'resources'],
+    ['prompts/list', 'prompts'],
+  ]) {
+    const id = rpcId++;
+    const res = await mcpPost({ jsonrpc: '2.0', id, method, params: {} });
+    assert.equal(res.status, 200, `${method}: HTTP status`);
+    const body = await res.json();
+    assert.equal(body.jsonrpc, '2.0');
+    assert.equal(body.id, id);
+    assert.equal(body.error, undefined);
+    assert.deepEqual(body.result[key], [], `${method} should return an empty ${key} list`);
+    assertProvenance(body.result._meta['widelkiplacowe.pl/provenance'], null);
+  }
+
+  // 2. get_occupation_salary rejects empty/whitespace level strings, defaults omitted level to typical,
+  //    and rejects diacritic or spaced slugs.
+  const { rawResult: omittedLevelRes, envelope: omittedLevelEnv } = await callToolHttp('get_occupation_salary', {
+    slug: 'programista',
+  });
+  assert.notEqual(omittedLevelRes.isError, true);
+  assert.equal(omittedLevelEnv.data.bandEstimate.level, 'typical');
+
+  for (const badLevel of ['', '   ', '\t\n']) {
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', {
+      slug: 'programista',
+      level: badLevel,
+    });
+    assert.equal(rawResult.isError, true, `Expected validation error for level=${JSON.stringify(badLevel)}`);
+    assert.match(envelope.error, /typical, junior, mid, senior, lead/);
+  }
+
+  for (const badSlug of ['księgowa', 'pielęgniarka', 'programista java', 'inżynier danych']) {
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', { slug: badSlug });
+    assert.equal(rawResult.isError, true, `Expected validation error for slug=${JSON.stringify(badSlug)}`);
+    assert.match(envelope.error, /Unknown occupation slug/);
+    assert.match(envelope.error, /find_occupation/);
+  }
+
+  // 3. compare_contracts with both gross and employmentNet supplied uses gross precedence.
+  const { rawResult: grossOnlyRes, envelope: grossOnlyEnv } = await callToolHttp('compare_contracts', {
+    gross: 10_000,
+  });
+  assert.notEqual(grossOnlyRes.isError, true);
+  const { rawResult: bothInputsRes, envelope: bothInputsEnv } = await callToolHttp('compare_contracts', {
+    gross: 10_000,
+    employmentNet: 20_000,
+  });
+  assert.notEqual(bothInputsRes.isError, true);
+  assert.equal(bothInputsEnv.data.uop.gross, 10_000);
+  assert.equal(bothInputsEnv.data.uop.netAvgMonthly, grossOnlyEnv.data.uop.netAvgMonthly);
+
+  // 4. compare_contracts with b2bFlatRate paired with non-flat_rate b2bForm:
+  //    valid statutory rate is accepted and ignored in assumptions/results; illegal rate is still rejected.
+  for (const b2bForm of ['flat_tax', 'progressive']) {
+    const { rawResult: baseRes, envelope: baseEnv } = await callToolHttp('compare_contracts', {
+      gross: 10_000,
+      b2bForm,
+    });
+    assert.notEqual(baseRes.isError, true);
+
+    const { rawResult: pairedRes, envelope: pairedEnv } = await callToolHttp('compare_contracts', {
+      gross: 10_000,
+      b2bForm,
+      b2bFlatRate: 0.085,
+    });
+    assert.notEqual(pairedRes.isError, true, `Expected valid b2bFlatRate to be accepted with b2bForm=${b2bForm}`);
+    assert.equal(pairedEnv.data.assumptions.b2b.form, b2bForm);
+    assert.equal(pairedEnv.data.assumptions.b2b.flatRate, null);
+    assert.equal(
+      pairedEnv.data.b2b.atSameNominalAmount.netInPocketAvgMonthly,
+      baseEnv.data.b2b.atSameNominalAmount.netInPocketAvgMonthly,
+    );
+
+    const { rawResult: illegalRateRes } = await callToolHttp('compare_contracts', {
+      gross: 10_000,
+      b2bForm,
+      b2bFlatRate: 0.5,
+    });
+    assert.equal(illegalRateRes.isError, true, `Expected illegal b2bFlatRate to fail even with b2bForm=${b2bForm}`);
+  }
+
+  // 5. High-net calculate_net_pay (mode: 'net') and high employmentNet compare_contracts nextSteps round-trips:
+  //    - Within the 1,000,000 gross cap (500,000 net -> ~859,003 gross), every emitted nextSteps call executes cleanly.
+  for (const [name, args] of [
+    ['calculate_net_pay', { amount: 500_000, mode: 'net', year: 2026 }],
+    ['compare_contracts', { employmentNet: 500_000 }],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp(name, args);
+    assert.notEqual(rawResult.isError, true, `${name} should succeed for high net within gross cap`);
+    const followUps = envelope.nextSteps.filter((step) => step.arguments);
+    assert.ok(followUps.length > 0, `${name} should emit executable nextSteps`);
+    for (const followUp of followUps) {
+      const { rawResult: stepRes } = await callToolHttp(followUp.tool, followUp.arguments);
+      assert.notEqual(stepRes.isError, true, `${name} emitted invalid nextStep: ${JSON.stringify(followUp)}`);
+    }
+  }
+
+  //    - Boundary behavior: 700,000 net implies gross > 1,000,000; the primary call succeeds, while emitted
+  //      nextSteps carry that gross and currently hit the 1,000,000 gross/amount upper bound.
+  for (const [name, args] of [
+    ['calculate_net_pay', { amount: 700_000, mode: 'net', year: 2026 }],
+    ['compare_contracts', { employmentNet: 700_000 }],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp(name, args);
+    assert.notEqual(rawResult.isError, true, `${name} should succeed at boundary net=700,000`);
+    const impliedGross = name === 'calculate_net_pay' ? envelope.data.gross : envelope.data.uop.gross;
+    assert.ok(impliedGross > 1_000_000, `Expected implied gross > 1,000,000 for ${name}, got ${impliedGross}`);
+    const followUps = envelope.nextSteps.filter((step) => step.arguments);
+    assert.ok(followUps.length > 0, `${name} should emit nextSteps with arguments`);
+    for (const followUp of followUps) {
+      const { rawResult: stepRes, envelope: stepEnv } = await callToolHttp(followUp.tool, followUp.arguments);
+      assert.equal(
+        stepRes.isError,
+        true,
+        `Expected boundary nextStep for ${name} (gross=${impliedGross}) to hit the 1,000,000 input cap`,
+      );
+      assert.match(stepEnv.error, /1[\s,]?000[\s,]?000/);
+    }
+  }
+});
