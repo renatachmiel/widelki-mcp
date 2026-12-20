@@ -49,6 +49,7 @@ const { T, uop, grossFromNet, b2b, breakEven } = await import('../src/lib/b2b.ts
 const { T2027, uop2027 } = await import('../src/lib/pay2027.ts');
 const { group, employerCost, UPDATED } = await import('../src/lib/pay.ts');
 const { zlecenie } = await import('../src/lib/zlecenie.ts');
+const { assertAllowedKeys, ToolInputError } = await import('../mcp/src/envelope.ts');
 const { ALIASES } = await import('../mcp/src/occupations.ts');
 const { describeRole, describeStatutory } = await import('../mcp/src/occupation-copy.ts');
 const workerModule = await import('../mcp/src/index.ts');
@@ -1299,5 +1300,141 @@ test('Worker and tool results reference only the public service and official sou
     ['compare_contracts', { gross: 10_000 }],
   ]) {
     checkLinks(JSON.stringify((await callToolHttp(name, args)).envelope));
+  }
+});
+
+test('assertAllowedKeys reports all unknown keys with bounded typo and case/separator suggestions', () => {
+  const allowed = ['gross', 'b2bRate', 'ppk', 'higherDeductibleExpenses'];
+
+  // Single unrelated key keeps exact singular format with no suggestion clause.
+  assert.throws(
+    () => assertAllowedKeys({ gross: 10_000, foo: 'bar' }, allowed, 'compare_contracts'),
+    (err) => {
+      assert.ok(err instanceof ToolInputError);
+      assert.equal(
+        err.message,
+        'Unknown parameter "foo" for compare_contracts. Allowed parameters: gross, b2bRate, ppk, higherDeductibleExpenses.',
+      );
+      return true;
+    },
+  );
+
+  // Single close typo keeps singular prefix and appends suggestion clause.
+  assert.throws(
+    () => assertAllowedKeys({ gros: 12_000 }, allowed, 'compare_contracts'),
+    (err) => {
+      assert.ok(err instanceof ToolInputError);
+      assert.equal(
+        err.message,
+        'Unknown parameter "gros" for compare_contracts. Did you mean: "gros" -> "gross"? Allowed parameters: gross, b2bRate, ppk, higherDeductibleExpenses.',
+      );
+      return true;
+    },
+  );
+
+  // Multiple unknown keys preserve input order and suggest snake_case, kebab-case, and typos.
+  assert.throws(
+    () => assertAllowedKeys(
+      { gros: 12_000, b2b_rate: 0.12, 'higher-deductible-expenses': true },
+      allowed,
+      'compare_contracts',
+    ),
+    (err) => {
+      assert.ok(err instanceof ToolInputError);
+      assert.equal(
+        err.message,
+        'Unknown parameters "gros", "b2b_rate", "higher-deductible-expenses" for compare_contracts. ' +
+          'Did you mean: "gros" -> "gross", "b2b_rate" -> "b2bRate", "higher-deductible-expenses" -> "higherDeductibleExpenses"? ' +
+          'Allowed parameters: gross, b2bRate, ppk, higherDeductibleExpenses.',
+      );
+      return true;
+    },
+  );
+
+  // Mixed known typo and unrelated key reports both keys but only suggests the close match.
+  assert.throws(
+    () => assertAllowedKeys({ gros: 12_000, currency: 'PLN' }, allowed, 'compare_contracts'),
+    (err) => {
+      assert.ok(err instanceof ToolInputError);
+      assert.equal(
+        err.message,
+        'Unknown parameters "gros", "currency" for compare_contracts. Did you mean: "gros" -> "gross"? Allowed parameters: gross, b2bRate, ppk, higherDeductibleExpenses.',
+      );
+      return true;
+    },
+  );
+
+  // Short keys (length <= 3) allow 1 edit (pp -> ppk) but reject 2-edit false positives (pay, foo).
+  assert.throws(
+    () => assertAllowedKeys({ pp: true, pay: 10_000, ___: 1, ['x'.repeat(200)]: 2 }, allowed, 'compare_contracts'),
+    (err) => {
+      assert.ok(err instanceof ToolInputError);
+      assert.match(err.message, /^Unknown parameters "pp", "pay", "___", "x{200}" for compare_contracts\. Did you mean: "pp" -> "ppk"\? Allowed parameters:/);
+      return true;
+    },
+  );
+});
+
+test('MCP tools report all unknown parameters with closest-match suggestions over HTTP', async () => {
+  // compare_contracts with multiple typos / snake_case keys
+  {
+    const { rawResult, envelope } = await callToolHttp('compare_contracts', { gros: 12_000, b2b_rate: 0.12 });
+    assert.equal(rawResult.isError, true);
+    assert.match(envelope.error, /^Unknown parameters "gros", "b2b_rate" for compare_contracts\./);
+    assert.match(envelope.error, /Did you mean: "gros" -> "gross", "b2b_rate" -> "b2bRate"\?/);
+    assert.match(envelope.error, /Allowed parameters: gross, employmentNet, b2bRate,/);
+    assert.ok(envelope.url && envelope.source && envelope.disclaimer);
+    assert.equal(envelope.ratesYear, 2026);
+  }
+
+  // calculate_net_pay with multiple unrelated keys emits no misleading suggestions
+  {
+    const { rawResult, envelope } = await callToolHttp('calculate_net_pay', {
+      amount: 10_000,
+      currency: 'PLN',
+      period: 'monthly',
+    });
+    assert.equal(rawResult.isError, true);
+    assert.equal(
+      envelope.error,
+      'Unknown parameters "currency", "period" for calculate_net_pay. Allowed parameters: amount, mode, year, ppk, under26, higherDeductibleExpenses.',
+    );
+    assert.doesNotMatch(envelope.error, /Did you mean/);
+  }
+
+  // Single unknown key preserves singular prefix
+  {
+    const { rawResult, envelope } = await callToolHttp('compare_contracts', { gross: 10_000, foo: 'bar' });
+    assert.equal(rawResult.isError, true);
+    assert.match(envelope.error, /^Unknown parameter "foo" for compare_contracts\. Allowed parameters:/);
+    assert.doesNotMatch(envelope.error, /Did you mean/);
+  }
+
+  // find_occupation and get_occupation_salary report all unknown keys and close matches
+  {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { qury: 'programista', limt: 5 });
+    assert.equal(rawResult.isError, true);
+    assert.equal(
+      envelope.error,
+      'Unknown parameters "qury", "limt" for find_occupation. Did you mean: "qury" -> "query", "limt" -> "limit"? Allowed parameters: query, limit.',
+    );
+  }
+  {
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', { slg: 'programista', regon: 'mazowieckie' });
+    assert.equal(rawResult.isError, true);
+    assert.equal(
+      envelope.error,
+      'Unknown parameters "slg", "regon" for get_occupation_salary. Did you mean: "slg" -> "slug", "regon" -> "region"? Allowed parameters: slug, code, level, region.',
+    );
+  }
+
+  // compare_contracts preserves dedicated year guidance for 2026 rates only
+  {
+    const { rawResult, envelope } = await callToolHttp('compare_contracts', { gross: 30_000, year: 2027 });
+    assert.equal(rawResult.isError, true);
+    assert.equal(
+      envelope.error,
+      'Unknown parameter "year" for compare_contracts. The full comparison uses 2026 rates only. Use calculate_net_pay for employment pay in 2027.',
+    );
   }
 });
