@@ -2,6 +2,8 @@ name: Propose updated website inputs
 on:
   push:
     branches: ['sync/website-inputs']
+  schedule:
+    - cron: '15 8 * * 1,4'
   workflow_dispatch:
 
 permissions:
@@ -14,19 +16,32 @@ jobs:
   propose:
     runs-on: ubuntu-latest
     steps:
-      - name: Open or reuse the data PR
+      - name: Open or reuse the data PR and check for unmerged sync drift
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          EVENT_NAME: ${{ github.event_name }}
         shell: bash
         run: |
           set -euo pipefail
           branch=sync/website-inputs
-          open=$(gh pr list --base main --head "$branch" --state open --json number,isCrossRepository --jq 'map(select(.isCrossRepository | not))[0].number // empty')
-          changed=$(gh api "repos/$GH_REPO/compare/main...sync%2Fwebsite-inputs" --jq '.files | length')
+          if ! gh api "repos/$GH_REPO/branches/sync%2Fwebsite-inputs" >/dev/null 2>&1; then
+            echo "No $branch branch exists; main is in sync."
+            exit 0
+          fi
+          compare=$(gh api "repos/$GH_REPO/compare/main...sync%2Fwebsite-inputs")
+          ahead=$(jq -r '.ahead_by' <<<"$compare")
+          changed=$(jq -r '.files | length' <<<"$compare")
+          open=$(gh pr list --base main --head "$branch" --state open --json number,url,isCrossRepository --jq 'map(select(.isCrossRepository | not))[0] // empty')
+          open_num=$(jq -r '.number // empty' <<<"${open:-{}}")
+          open_url=$(jq -r '.url // empty' <<<"${open:-{}}")
           if [[ "$changed" == 0 ]]; then
-            if [[ -n "$open" ]]; then gh pr close "$open"; fi
-          elif [[ -z "$open" ]]; then
-            gh pr create --base main --head "$branch" --title 'chore: sync shared payroll data and calculations' \
-              --body 'Generated from the approved website inputs. Review the diff and the two parity checks before merging.'
+            if [[ -n "$open_num" ]]; then gh pr close "$open_num"; fi
+          elif [[ -z "$open_num" ]]; then
+            open_url=$(gh pr create --base main --head "$branch" --title 'chore: sync shared payroll data and calculations' \
+              --body 'Generated from the approved website inputs. Review the diff and the two parity checks before merging.')
+          fi
+          if [[ "$EVENT_NAME" == "schedule" && "$ahead" -gt 0 ]]; then
+            echo "::error::Branch $branch is $ahead commit(s) ahead of main ($changed changed file(s)). Review and merge: ${open_url:-https://github.com/$GH_REPO/compare/main...sync%2Fwebsite-inputs}"
+            exit 1
           fi
