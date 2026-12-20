@@ -1147,6 +1147,52 @@ test('Tool schemas reject unknown arguments, invalid types, and illegal flat-tax
   }
 });
 
+test('get_occupation_salary normalizes Polish slugs and suggests close matches on typos', async () => {
+  for (const [inputSlug, expectedSlug, slugField] of [
+    ['księgowa', 'ksiegowa', 'roleSlug'],
+    ['Pielęgniarka', 'pielegniarka', 'roleSlug'],
+    ['sędzia', 'sedzia', 'slug'],
+    ['strażak', 'strazak', 'slug'],
+    ['kurator sądowy', 'kurator-sadowy', 'slug'],
+    ['kurator_sądowy', 'kurator-sadowy', 'slug'],
+    ['  Ratownik--Medyczny  ', 'ratownik-medyczny', 'roleSlug'],
+    ['opiekunka_w_żłobku', 'opiekunka-w-zlobku', 'roleSlug'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', { slug: inputSlug });
+    assert.notEqual(rawResult.isError, true, `Expected "${inputSlug}" to resolve to "${expectedSlug}"`);
+    assertUnifiedEnvelope(envelope);
+    assert.equal(envelope.data[slugField], expectedSlug);
+    assert.match(envelope.data.canonicalUrl, new RegExp(`/zarobki/${expectedSlug}/`));
+  }
+
+  for (const [typoSlug, expectedSuggestion] of [
+    ['programsta', 'programista'],
+    ['pielegnarka', 'pielegniarka'],
+    ['księgow', 'ksiegowa'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', { slug: typoSlug });
+    assert.equal(rawResult.isError, true, `Expected typo "${typoSlug}" to fail`);
+    assert.match(
+      envelope.error,
+      new RegExp(`Did you mean "${expectedSuggestion}"\\?.*find_occupation`),
+      `Expected suggestion "${expectedSuggestion}" before find_occupation for "${typoSlug}", got: ${envelope.error}`,
+    );
+  }
+
+  for (const invalidSlug of ['zgadywany-slug-xyz', '---', '!!!', '///']) {
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', { slug: invalidSlug });
+    assert.equal(rawResult.isError, true, `Expected "${invalidSlug}" to fail`);
+    assert.match(envelope.error, /Unknown occupation slug/);
+    assert.doesNotMatch(envelope.error, /Did you mean/);
+  }
+
+  const { rawResult: blankResult, envelope: blankEnvelope } = await callToolHttp('get_occupation_salary', {
+    slug: '   ',
+  });
+  assert.equal(blankResult.isError, true);
+  assert.match(blankEnvelope.error, /Provide a slug/);
+});
+
 test('get_occupation_salary enforces length bounds on region, slug, and code without super-linear parsing', async () => {
   const listRes = await mcpPost({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
   const { result: { tools } } = await listRes.json();
