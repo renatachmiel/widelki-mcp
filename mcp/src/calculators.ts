@@ -374,6 +374,8 @@ export function compareContracts(rawArgs: Record<string, unknown>): McpToolEnvel
   }
   assertAllowedKeys(rawArgs, COMPARE_ALLOWED_KEYS, 'compare_contracts');
 
+  const rates = T;
+
   if (rawArgs.gross === undefined && rawArgs.employmentNet === undefined) {
     throw new ToolInputError(
       'Enter the gross monthly employment salary in gross or the January take-home pay in employmentNet.',
@@ -462,14 +464,14 @@ export function compareContracts(rawArgs: Record<string, unknown>): McpToolEnvel
     pit2: mandatePit2,
     student: mandateStudent,
     under26: mandateUnder26,
-  });
+  }, rates);
 
   const mandateVariants = {
-    standardWithPit2: zlecenie(mandateGross, { sick: false, pit2: true }),
-    standardWithoutPit2: zlecenie(mandateGross, { sick: false, pit2: false }),
-    withSickAndPit2: zlecenie(mandateGross, { sick: true, pit2: true }),
-    under26NoSchool: zlecenie(mandateGross, { under26: true, sick: false, pit2: false }),
-    studentUnder26: zlecenie(mandateGross, { student: true }),
+    standardWithPit2: zlecenie(mandateGross, { sick: false, pit2: true }, rates),
+    standardWithoutPit2: zlecenie(mandateGross, { sick: false, pit2: false }, rates),
+    withSickAndPit2: zlecenie(mandateGross, { sick: true, pit2: true }, rates),
+    under26NoSchool: zlecenie(mandateGross, { under26: true, sick: false, pit2: false }, rates),
+    studentUnder26: zlecenie(mandateGross, { student: true }, rates),
   };
 
   const formLabel =
@@ -496,11 +498,25 @@ export function compareContracts(rawArgs: Record<string, unknown>): McpToolEnvel
     ? ` A B2B offer of ${fmtZlAuto(b2bOfferedRate!)} per invoice before VAT gives an average monthly take-home of ${fmtZl2(b2bOffered.net)} (${offeredDiff >= 0 ? `+${fmtZl2(offeredDiff)}` : fmtZl2(offeredDiff)} compared with employment).`
     : '';
 
+  const mandateCapNotes: string[] = [];
+  if (mandateSelected.youthMonth) {
+    mandateCapNotes.push(`under-26 tax relief ends in month ${mandateSelected.youthMonth} (${fmtZl0(rates.youthLimit)} annual limit)`);
+  }
+  if (mandateSelected.thresholdMonth) {
+    mandateCapNotes.push(`32% PIT bracket starts in month ${mandateSelected.thresholdMonth} (${fmtZl0(rates.pitThreshold)} threshold)`);
+  }
+  if (mandateSelected.zusCapMonth) {
+    mandateCapNotes.push(`30x ZUS pension/disability cap applies from month ${mandateSelected.zusCapMonth} (${fmtZl0(rates.capER)} cap)`);
+  }
+  const mandateCapSentence = mandateCapNotes.length
+    ? ` (${mandateCapNotes.join('; ')}; January ${fmtZl2(mandateSelected.firstMonthNet)}, December ${fmtZl2(mandateSelected.months[11])})`
+    : '';
+
   const explanation =
     `Full contract comparison using 2026 rates. At ${fmtZlAuto(gross)} gross under an employment contract, average monthly take-home pay is ${fmtZl2(uopRes.net)} and total employer cost is ${fmtZl2(uopRes.erCost)}. ` +
     beSentence +
     offeredSentence +
-    ` Under a mandate contract, ${fmtZlAuto(mandateGross)} gross gives ${fmtZl2(mandateSelected.net)} take-home pay.` +
+    ` Under a mandate contract, ${fmtZlAuto(mandateGross)} gross gives ${fmtZl2(mandateSelected.net)} average monthly take-home pay${mandateCapSentence}.` +
     ' The separate 2027 figure (uop.netAvgMonthly2027) uses 2027 employment rates only. A 2027 B2B or mandate comparison is unavailable.';
 
   const sharedCompareArgs: Record<string, unknown> = {
@@ -587,7 +603,8 @@ export function compareContracts(rawArgs: Record<string, unknown>): McpToolEnvel
           pit2: mandatePit2,
           studentUnder26: mandateStudent,
           under26: mandateUnder26,
-          note: 'One mandate contract as the sole basis for ZUS coverage (20% deductible expenses).',
+          note: `Sole ZUS mandate (20% KUP), 12-month average with annual caps (${fmtZl0(rates.youthLimit)} youth, ${fmtZl0(rates.pitThreshold)} PIT, ${fmtZl0(rates.capER)} ZUS).`,
+          ...(mandateCapNotes.length ? { capNotes: mandateCapNotes } : {}),
         },
       },
       uop: {
