@@ -1413,3 +1413,51 @@ test('Synced snapshot serves 27.11.2026 PIT 2027 veto date, updated datasets, an
     assert.equal(pay.data.slug, slug);
   }
 });
+
+test('Employer cost parity (zlecenie, pay.ts), exact 12-month annualTotals, and active-rates occupation employerCost', async (t) => {
+  const { employerCost: canonicalEmployerCost } = await import('../src/lib/b2b.ts');
+  assert.equal(zlecenie(5_015).erCost, 6_042.08);
+  assert.equal(zlecenie(5_015, { student: true }).erCost, 5_015);
+  assert.equal(employerCost(4_805.99), 5_670);
+  assert.equal(employerCost(30_000), 35_100);
+
+  for (const ppk of [false, true]) {
+    const { envelope } = await callToolHttp('calculate_net_pay', { amount: 30_000, mode: 'gross', year: 2027, ppk });
+    const expectedNetSum = Math.round(envelope.data.months.reduce((a, b) => a + b, 0) * 100) / 100;
+    let cumER = 0;
+    let erSum = 0;
+    const ppkEr = ppk ? Math.round(Math.round(30_000 * 100) * Math.round(T2027.ppkEr * 10_000) / 10_000) / 100 : 0;
+    for (let m = 1; m <= 12; m++) {
+      const erBase = Math.max(0, Math.min(30_000, T2027.capER - cumER));
+      cumER += 30_000;
+      erSum += canonicalEmployerCost(30_000, T2027, erBase) + ppkEr;
+    }
+    const expectedErSum = Math.round(erSum * 100) / 100;
+    assert.equal(envelope.data.annualTotals.netSumOfMonths, expectedNetSum);
+    assert.equal(envelope.data.annualTotals.netFromMonthlyAvg, Math.round(envelope.data.net * 12 * 100) / 100);
+    assert.equal(envelope.data.annualTotals.employerCostSumOfMonths, expectedErSum);
+    assert.equal(
+      envelope.data.annualTotals.employerCostFromAvg,
+      Math.round(envelope.data.employerCostAvgMonthly * 12 * 100) / 100,
+    );
+  }
+
+  // Verify get_occupation_salary netAndEmployerCostAtMedian matches uop(medianGross, { t: activeRates })
+  // both under the default active year and explicitly under 2027 rates (compatible with #24's immediate 2027 default).
+  const { envelope: defaultEnv } = await callToolHttp('get_occupation_salary', { code: '112' });
+  const defaultActiveRates = defaultEnv.data.netAndEmployerCostAtMedian.ratesYear === 2027 ? T2027 : T;
+  const defaultExpected = uop(defaultEnv.data.netAndEmployerCostAtMedian.medianGross, { t: defaultActiveRates });
+  assert.equal(defaultEnv.data.netAndEmployerCostAtMedian.employerCostExact, defaultExpected.erCost);
+  assert.equal(
+    defaultEnv.data.netAndEmployerCostAtMedian.employerCostRounded10,
+    Math.round(defaultExpected.erCost / 10) * 10,
+  );
+
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-31T23:00:00Z') });
+  const { envelope: env2027 } = await callToolHttp('get_occupation_salary', { code: '112' });
+  const { ratesYear, medianGross, employerCostExact, employerCostRounded10 } = env2027.data.netAndEmployerCostAtMedian;
+  assert.equal(ratesYear, 2027);
+  const expected2027 = uop(medianGross, { t: T2027 });
+  assert.equal(employerCostExact, expected2027.erCost);
+  assert.equal(employerCostRounded10, Math.round(expected2027.erCost / 10) * 10);
+});
