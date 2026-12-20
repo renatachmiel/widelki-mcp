@@ -1139,11 +1139,32 @@ test('Tool schemas reject unknown arguments, invalid types, and illegal flat-tax
     ['calculate_net_pay', { amount: 10_000, unknownOpt: true }],
     ['compare_contracts', { gross: 10_000, b2bFlatRate: 0.5 }],
     ['compare_contracts', { gross: 10_000, b2bFlatRate: 1 }],
+    ['compare_contracts', { gross: 15_000, b2bForm: 'flat_tax', b2bFlatRate: 0.19 }],
+    ['compare_contracts', { gross: 15_000, b2bForm: 'flat_tax', b2bFlatRate: 0.12 }],
+    ['compare_contracts', { gross: 15_000, b2bForm: 'progressive', b2bFlatRate: 0.12 }],
     ['compare_contracts', { gross: 10_000, b2bUnpaidDays: 12.5 }],
     ['compare_contracts', { gross: 10_000, foo: 'bar' }],
   ]) {
     const { rawResult } = await callToolHttp(tool, badArgs);
     assert.equal(rawResult.isError, true, `Expected a validation error for ${tool} with ${JSON.stringify(badArgs)}`);
+  }
+
+  for (const args of [
+    { gross: 15_000, b2bForm: 'flat_tax', b2bFlatRate: 0.19 },
+    { gross: 15_000, b2bForm: 'flat_tax', b2bFlatRate: 0.12 },
+    { gross: 15_000, b2bForm: 'progressive', b2bFlatRate: 0.12 },
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('compare_contracts', args);
+    assert.equal(rawResult.isError, true);
+    assert.match(envelope.error, /b2bFlatRate applies only when b2bForm is "flat_rate"/);
+    assert.match(envelope.error, /"flat_tax" or "progressive"/);
+  }
+
+  for (const b2bForm of ['flat_tax', 'progressive']) {
+    const { rawResult, envelope } = await callToolHttp('compare_contracts', { gross: 15_000, b2bForm });
+    assert.equal(rawResult.isError, undefined);
+    assert.equal(envelope.data.assumptions.b2b.form, b2bForm);
+    assert.equal(envelope.data.assumptions.b2b.flatRate, null);
   }
 });
 
@@ -1194,6 +1215,8 @@ test('English 0.2 tool contract rejects old names and validates follow-up calls'
   assert.deepEqual(schemas.calculate_net_pay.properties.mode.enum, ['gross', 'net']);
   assert.ok(schemas.calculate_net_pay.properties.higherDeductibleExpenses);
   assert.deepEqual(schemas.compare_contracts.properties.b2bForm.enum, ['flat_rate', 'flat_tax', 'progressive']);
+  assert.deepEqual(schemas.compare_contracts.properties.b2bFlatRate.enum, [0.02, 0.03, 0.055, 0.085, 0.1, 0.12, 0.125, 0.14, 0.15, 0.17]);
+  assert.match(schemas.compare_contracts.properties.b2bFlatRate.description, /flat_rate/);
   assert.deepEqual(schemas.compare_contracts.properties.b2bSocialInsurance.enum, ['full', 'reduced', 'start_relief']);
   assert.equal(tools.some(({ inputSchema }) => Object.hasOwn(inputSchema, 'anyOf')), false);
   for (const tool of tools) {

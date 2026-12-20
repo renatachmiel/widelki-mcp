@@ -62,7 +62,7 @@ const B2B_SOCIAL_INSURANCE = {
 } as const satisfies Record<string, Zus>;
 
 // Statutory flat-rate tax brackets for registered business revenue.
-const ALLOWED_FLAT_RATES = [0.02, 0.03, 0.055, 0.085, 0.1, 0.12, 0.125, 0.14, 0.15, 0.17] as const;
+export const ALLOWED_FLAT_RATES = [0.02, 0.03, 0.055, 0.085, 0.1, 0.12, 0.125, 0.14, 0.15, 0.17] as const;
 
 function parsePlnAmount(val: unknown, fieldLabel: string, min = 1, max = 1_000_000): number {
   if (typeof val !== 'number' || !Number.isFinite(val) || val < min || val > max) {
@@ -376,6 +376,12 @@ export function compareContracts(rawArgs: Record<string, unknown>): McpToolEnvel
     rawArgs.b2bForm, B2B_FORMS, B2B_DEFAULTS.form,
     'Enter "flat_rate", "flat_tax", or "progressive" in b2bForm.',
   );
+
+  if (rawArgs.b2bFlatRate !== undefined && privateForm !== 'ryczalt') {
+    throw new ToolInputError(
+      'b2bFlatRate applies only when b2bForm is "flat_rate". Omit b2bFlatRate when b2bForm is "flat_tax" or "progressive".',
+    );
+  }
 
   const b2bFlatRate = rawArgs.b2bFlatRate === undefined
     ? B2B_DEFAULTS.ryczaltRate
