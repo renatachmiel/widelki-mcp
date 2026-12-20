@@ -150,7 +150,7 @@ interface PhraseCandidate {
   addedEnglish?: true;
 }
 
-const PHRASE_CANDIDATES: PhraseCandidate[] = [];
+const RAW_PHRASE_CANDIDATES: PhraseCandidate[] = [];
 
 // Uniformed services.
 const UNIFORMED_PHRASES: Record<string, string[]> = {
@@ -159,7 +159,7 @@ const UNIFORMED_PHRASES: Record<string, string[]> = {
 };
 for (const u of UNIFORMED) {
   for (const p of [u.slug, norm(u.name), ...(UNIFORMED_PHRASES[u.slug] ?? [])]) {
-    PHRASE_CANDIDATES.push({ phrase: norm(p), kind: 'statutory_uniformed', code: null, roleSlug: u.slug, priority: 3 });
+    RAW_PHRASE_CANDIDATES.push({ phrase: norm(p), kind: 'statutory_uniformed', code: null, roleSlug: u.slug, priority: 3 });
   }
 }
 
@@ -179,7 +179,7 @@ const OFFICIAL_PHRASES: Record<string, string[]> = {
 };
 for (const o of OFFICIALS_LIVE) {
   for (const p of [o.slug, norm(o.name), ...(OFFICIAL_PHRASES[o.slug] ?? [])]) {
-    PHRASE_CANDIDATES.push({ phrase: norm(p), kind: 'statutory_official', code: null, roleSlug: o.slug, priority: 3 });
+    RAW_PHRASE_CANDIDATES.push({ phrase: norm(p), kind: 'statutory_official', code: null, roleSlug: o.slug, priority: 3 });
   }
 }
 
@@ -187,7 +187,7 @@ for (const o of OFFICIALS_LIVE) {
 for (const r of ROLES) {
   for (const p of [r.slug, norm(r.name), norm(r.q)]) {
     if (p) {
-      PHRASE_CANDIDATES.push({ phrase: p, kind: 'gus', code: r.code, roleSlug: r.slug, priority: 2 });
+      RAW_PHRASE_CANDIDATES.push({ phrase: p, kind: 'gus', code: r.code, roleSlug: r.slug, priority: 2 });
     }
   }
 }
@@ -197,7 +197,7 @@ for (const entry of ALIAS_LIST) {
   const synSlug = ROLE_SYNONYMS[entry.a] ?? null;
   const directRole = rolesByCode.get(entry.code)?.find((r) => norm(r.name) === entry.a || norm(r.q) === entry.a || r.slug === entry.a);
   const roleSlug = directRole?.slug ?? (synSlug && rolesBySlug.get(synSlug)?.code === entry.code ? synSlug : null);
-  PHRASE_CANDIDATES.push({ phrase: entry.a, kind: 'gus', code: entry.code, roleSlug, priority: 1 });
+  RAW_PHRASE_CANDIDATES.push({ phrase: entry.a, kind: 'gus', code: entry.code, roleSlug, priority: 1 });
 }
 
 // Supplement the website's existing English aliases with unambiguous role-page titles.
@@ -257,12 +257,109 @@ for (const [slug, phrases] of Object.entries(ENGLISH_ROLES)) {
   const role = rolesBySlug.get(slug);
   if (!role) continue;
   for (const phrase of phrases) {
-    PHRASE_CANDIDATES.push({ phrase, kind: 'gus', code: role.code, roleSlug: slug, priority: 1, addedEnglish: true });
+    RAW_PHRASE_CANDIDATES.push({ phrase, kind: 'gus', code: role.code, roleSlug: slug, priority: 1, addedEnglish: true });
   }
 }
 
 // Longest matching phrase wins, as in the website search.
-PHRASE_CANDIDATES.sort((a, b) => b.phrase.length - a.phrase.length || b.priority - a.priority);
+// Deduplicate by (phrase, targetKey) after sorting so higher-priority and non-addedEnglish entries win.
+RAW_PHRASE_CANDIDATES.sort((a, b) => b.phrase.length - a.phrase.length || b.priority - a.priority);
+const PHRASE_CANDIDATES: PhraseCandidate[] = [];
+const seenPhraseTarget = new Set<string>();
+for (const cand of RAW_PHRASE_CANDIDATES) {
+  const targetKey = cand.kind === 'gus' ? `gus:${cand.code}` : `${cand.kind}:${cand.roleSlug}`;
+  const dedupeKey = `${cand.phrase}\0${targetKey}`;
+  if (seenPhraseTarget.has(dedupeKey)) continue;
+  seenPhraseTarget.add(dedupeKey);
+  PHRASE_CANDIDATES.push(cand);
+}
+
+const PHRASE_SET = new Set<string>();
+const MULTI_WORD_PHRASES_BY_LAST_WORD = new Map<string, string[]>();
+const PHRASE_CANDIDATES_BY_FIRST_TOKEN = new Map<string, number[]>();
+const PHRASE_CANDIDATE_FALLBACK_INDICES: number[] = [];
+const FIRST_ALNUM_TOKEN = /[a-z0-9]+/;
+const ALNUM_TOKENS_G = /[a-z0-9]+/g;
+let MAX_PHRASE_WORDS = 1;
+
+for (let i = 0; i < PHRASE_CANDIDATES.length; i++) {
+  const { phrase } = PHRASE_CANDIDATES[i];
+  if (!PHRASE_SET.has(phrase)) {
+    PHRASE_SET.add(phrase);
+    const words = phrase.split(' ').length;
+    if (words > MAX_PHRASE_WORDS) MAX_PHRASE_WORDS = words;
+    const lastSpace = phrase.lastIndexOf(' ');
+    if (lastSpace >= 0) {
+      const lastWord = phrase.slice(lastSpace + 1);
+      const list = MULTI_WORD_PHRASES_BY_LAST_WORD.get(lastWord);
+      if (list) list.push(phrase);
+      else MULTI_WORD_PHRASES_BY_LAST_WORD.set(lastWord, [phrase]);
+    }
+  }
+  const firstToken = FIRST_ALNUM_TOKEN.exec(phrase)?.[0];
+  if (!firstToken) {
+    PHRASE_CANDIDATE_FALLBACK_INDICES.push(i);
+    continue;
+  }
+  const bucket = PHRASE_CANDIDATES_BY_FIRST_TOKEN.get(firstToken);
+  if (bucket) bucket.push(i);
+  else PHRASE_CANDIDATES_BY_FIRST_TOKEN.set(firstToken, [i]);
+}
+
+function startsWithPhrase(text: string): boolean {
+  if (!text) return false;
+  let end = -1;
+  for (let count = 0; count < MAX_PHRASE_WORDS; count++) {
+    end = text.indexOf(' ', end + 1);
+    if (end < 0) return PHRASE_SET.has(text);
+    if (PHRASE_SET.has(text.slice(0, end))) return true;
+  }
+  return false;
+}
+
+function endsWithPhrase(text: string): boolean {
+  if (!text) return false;
+  let start = text.length;
+  for (let count = 0; count < MAX_PHRASE_WORDS; count++) {
+    if (start <= 0) return false;
+    start = text.lastIndexOf(' ', start - 1);
+    if (start < 0) return PHRASE_SET.has(text);
+    if (PHRASE_SET.has(text.slice(start + 1))) return true;
+  }
+  return false;
+}
+
+function matchesMultiWordPhraseEndingWith(text: string, suffix: string): boolean {
+  if (!suffix) return false;
+  const lastSpace = suffix.lastIndexOf(' ');
+  const tailKey = lastSpace < 0 ? suffix : suffix.slice(lastSpace + 1);
+  const candidates = MULTI_WORD_PHRASES_BY_LAST_WORD.get(tailKey);
+  if (!candidates) return false;
+  const normalized = norm(text);
+  const tailWithSpace = ' ' + suffix;
+  return candidates.some((phrase) => phrase.endsWith(tailWithSpace) && hasWord(normalized, phrase));
+}
+
+function matchingPhraseCandidates(text: string): PhraseCandidate[] {
+  const candidateIndices: number[] = [...PHRASE_CANDIDATE_FALLBACK_INDICES];
+  const seenTokens = new Set<string>();
+  for (const match of text.matchAll(ALNUM_TOKENS_G)) {
+    const token = match[0];
+    if (seenTokens.has(token)) continue;
+    seenTokens.add(token);
+    const bucket = PHRASE_CANDIDATES_BY_FIRST_TOKEN.get(token);
+    if (bucket) {
+      for (let i = 0; i < bucket.length; i++) candidateIndices.push(bucket[i]);
+    }
+  }
+  if (candidateIndices.length > 1) candidateIndices.sort((a, b) => a - b);
+  const matched: PhraseCandidate[] = [];
+  for (let i = 0; i < candidateIndices.length; i++) {
+    const cand = PHRASE_CANDIDATES[candidateIndices[i]];
+    if (hasWord(text, cand.phrase)) matched.push(cand);
+  }
+  return matched;
+}
 
 export const LEVELS: Record<LevelKey, { n: string; lo: number; mid: number; hi: number }> = {
   typical: { n: 'Typical', lo: 25, mid: 50, hi: 75 },
@@ -327,7 +424,8 @@ const REGION_ALIASES = new Map([
   ['mazowieckie-reg', 'mazowieckie-reg'],
   ...['polska', 'polsce', 'polski', 'poland'].map((alias) => [alias, 'polska'] as const),
 ]);
-const REGION_PATTERN = new RegExp(`\\b(?:${[...REGION_ALIASES.keys()].sort((a, b) => b.length - a.length).join('|')})\\b`);
+const REGION_PATTERN_G = new RegExp(`\\b(?:${[...REGION_ALIASES.keys()].sort((a, b) => b.length - a.length).join('|')})\\b`, 'g');
+const MAX_REGION_WORDS = Math.max(...[...REGION_ALIASES.keys()].map((k) => k.split(' ').length));
 
 const LOCATION_NAMES = new Map(([
   ['Warszawa', ['warszawa', 'warszawie', 'warszawy', 'warsaw']],
@@ -400,7 +498,7 @@ function matchedLocations(query: string) {
   const scope = matchMazoviaScope(query);
   const scopeStart = scope?.match.index ?? -1;
   const scopeEnd = scopeStart + (scope?.match[0].length ?? 0);
-  const locations = [...query.matchAll(new RegExp(REGION_PATTERN.source, 'g'))]
+  const locations = [...query.matchAll(REGION_PATTERN_G)]
     .filter((match) => (match.index + match[0].length <= scopeStart || match.index >= scopeEnd)
       && !isEmployerPlace(query.slice(0, match.index)))
     .map((match) => ({
@@ -414,6 +512,58 @@ function matchedLocations(query: string) {
     locations.sort((a, b) => a.index - b.index);
   }
   return locations;
+}
+
+function startsWithLocation(key: string): boolean {
+  if (!key) return false;
+  if (REGION_ALIASES.has(key)) return true;
+  const scope = matchMazoviaScope(key);
+  if (scope) {
+    if (scope.region && scope.match.index === 0) return true;
+    return matchedLocations(key).some(({ index }) => index === 0);
+  }
+  let end = -1;
+  for (let count = 0; count < MAX_REGION_WORDS; count++) {
+    end = key.indexOf(' ', end + 1);
+    const head = end < 0 ? key : key.slice(0, end);
+    if (REGION_ALIASES.has(head)) return true;
+    if (count === 0 && /[+#.&/-]/.test(head)) {
+      return matchedLocations(key).some(({ index }) => index === 0);
+    }
+    if (end < 0) return false;
+  }
+  return false;
+}
+
+function endsWithLocation(prefix: string): boolean {
+  if (!prefix) return false;
+  const scope = matchMazoviaScope(prefix);
+  if (scope) {
+    if (scope.region && scope.match.index + scope.match[0].length === prefix.length) return true;
+    return matchedLocations(prefix).some(({ phrase }) => prefix.endsWith(phrase));
+  }
+  let start = prefix.length;
+  for (let count = 0; count < MAX_REGION_WORDS; count++) {
+    if (start <= 0) return false;
+    start = prefix.lastIndexOf(' ', start - 1);
+    const tail = start < 0 ? prefix : prefix.slice(start + 1);
+    if (REGION_ALIASES.has(tail)) {
+      if (!isEmployerPlace(start < 0 ? '' : prefix.slice(0, start + 1))) return true;
+      return matchedLocations(prefix).some(({ phrase }) => prefix.endsWith(phrase));
+    }
+    if (count === 0 && /[+#.&/-]/.test(tail)) {
+      return matchedLocations(prefix).some(({ phrase }) => prefix.endsWith(phrase));
+    }
+    if (start < 0) return false;
+  }
+  return false;
+}
+
+function employerTail(raw: string, end: number): string {
+  // isEmployerPlace only matches anchored phrases (< 45 chars) at the end of the prefix.
+  if (end <= 80) return norm(raw.slice(0, end));
+  const cut = raw.lastIndexOf(' ', end - 80);
+  return norm(raw.slice(cut < 0 ? 0 : cut + 1, end));
 }
 
 function comparisonLocations(query: string, matches: ReturnType<typeof matchedLocations>) {
@@ -534,37 +684,43 @@ function unresolvedWorkPlaces(query: string) {
   }
   const hints: { label: string; end: number }[] = [];
   const comparisons = [...query.matchAll(PLACE_COMPARISON)];
-  function inspect(cue: RegExpMatchArray, fromComparison = false) {
+  function inspect(
+    cue: RegExpMatchArray,
+    fromComparison = false,
+    precomputed?: { label: string; prefix: string; prefixEndsWithLoc: boolean },
+  ) {
     const start = cue.index + cue[0].length;
-    const prefix = norm(query.slice(0, cue.index));
-    const label = workPlacePhrase(query.slice(start));
+    const label = precomputed ? precomputed.label : workPlacePhrase(query.slice(start));
     const key = norm(label).replace(/^(?:calym|calej|calego|caly|the) /, '');
     if (!key || !/^\p{L}/u.test(label) || isNonPlaceContext(key)
       || LEVEL_RX.some(([, pattern]) => pattern.test(key))
-      || isEmployerPlace(norm(query.slice(0, start)))) return;
-    if (fromComparison && !matchedLocations(prefix).some(({ phrase }) => prefix.endsWith(phrase))
-      && !hints.some(({ end }) => !norm(query.slice(end, cue.index)))) return;
-    if (matchedLocations(key).some(({ index }) => index === 0)
-      || PHRASE_CANDIDATES.some(({ phrase }) => key === phrase || key.startsWith(phrase + ' '))) return;
+      || isEmployerPlace(employerTail(query, start))) return;
+    if (fromComparison) {
+      const prefixEndsWithLoc = precomputed ? precomputed.prefixEndsWithLoc : endsWithLocation(norm(query.slice(0, cue.index)));
+      if (!prefixEndsWithLoc && !hints.some(({ end }) => !norm(query.slice(end, cue.index)))) return;
+    }
+    if (startsWithLocation(key) || startsWithPhrase(key)) return;
     const labelIndex = query.indexOf(label, start);
     if (!hints.some((hint) => norm(hint.label) === key)) hints.push({ label, end: labelIndex + label.length });
   }
   for (const cue of query.matchAll(PLACE_CUE)) inspect(cue);
   for (const cue of comparisons) {
-    inspect(cue, true);
     const start = cue.index + cue[0].length;
-    const right = norm(workPlacePhrase(query.slice(start)));
+    const label = workPlacePhrase(query.slice(start));
     const left = query.slice(0, cue.index).trimEnd();
     const prefix = norm(left);
+    const prefixEndsWithLoc = endsWithLocation(prefix);
+    inspect(cue, true, { label, prefix, prefixEndsWithLoc });
     // A bare proper name on the left of a comparison can inherit the location cue.
     const barePlace = /(?:^|\s)(\p{L}[\p{L}\p{M}]+(?:-\p{L}[\p{L}\p{M}]+)?)$/u.exec(left)?.[1];
-    if (!barePlace || !matchedLocations(right).some(({ index }) => index === 0)
-      || matchedLocations(prefix).some(({ phrase }) => prefix.endsWith(phrase))
-      || isEmployerPlace(norm(left.slice(0, -barePlace.length)))) continue;
+    if (!barePlace || prefixEndsWithLoc) continue;
+    const right = norm(label);
+    if (!startsWithLocation(right)
+      || isEmployerPlace(employerTail(left, left.length - barePlace.length))) continue;
     const key = norm(barePlace);
-    const roleBefore = PHRASE_CANDIDATES.some(({ phrase }) => prefix === phrase + ' ' + key || prefix.endsWith(' ' + phrase + ' ' + key));
+    const roleBefore = prefix.endsWith(' ' + key) && endsWithPhrase(prefix.slice(0, -(key.length + 1)));
     if ((roleBefore || /^\p{Lu}/u.test(barePlace)) && !isNonPlaceContext(key) && !LEVEL_RX.some(([, pattern]) => pattern.test(key))
-      && !PHRASE_CANDIDATES.some(({ phrase }) => prefix === phrase || prefix.endsWith(' ' + phrase))
+      && !endsWithPhrase(prefix)
       && !hints.some(({ label }) => norm(label) === key)) {
       hints.push({ label: barePlace, end: left.length });
     }
@@ -576,10 +732,10 @@ function unresolvedWorkPlaces(query: string) {
     if (tail) {
       const prefix = norm(shortQuery.slice(0, -tail.length));
       const key = norm(tail);
-      const roleBefore = PHRASE_CANDIDATES.some(({ phrase }) => prefix === phrase || prefix.endsWith(' ' + phrase));
+      const roleBefore = endsWithPhrase(prefix);
       if (roleBefore && !isNonPlaceContext(key) && !matchedLocations(key).length
         && !LEVEL_RX.some(([, pattern]) => pattern.test(key))
-        && !PHRASE_CANDIDATES.some(({ phrase }) => hasWord(norm(shortQuery), phrase) && phrase.endsWith(' ' + key))) {
+        && !matchesMultiWordPhraseEndingWith(shortQuery, key)) {
         hints.push({ label: tail, end: shortQuery.length });
       }
     }
@@ -941,7 +1097,7 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
 
   // Keep the existing precedence and avoid adding a less specific English
   // result inside an established title (e.g. architect in software architect).
-  const phraseMatches = PHRASE_CANDIDATES.filter((cand) => hasWord(withoutPlace, cand.phrase));
+  const phraseMatches = matchingPhraseCandidates(withoutPlace);
   for (const cand of phraseMatches) {
     if (cand.addedEnglish && phraseMatches.some((known) =>
       !known.addedEnglish && known.phrase.length > cand.phrase.length && hasWord(known.phrase, cand.phrase))) continue;
