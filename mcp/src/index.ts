@@ -373,18 +373,19 @@ export default {
     }
 
     if (env.LIMITER) {
+      const limiter = env.LIMITER;
       const ip = request.headers.get('cf-connecting-ip') ?? 'unknown';
       // Each message of a batch counts as one request against the limit.
       const units = Array.isArray(parsed) ? parsed.length : 1;
-      let success = true;
+      let results: Array<{ success: boolean }>;
       try {
-        for (let i = 0; i < units && success; i++) {
-          ({ success } = await env.LIMITER.limit({ key: ip }));
-        }
+        results = await Promise.all(
+          Array.from({ length: units }, () => limiter.limit({ key: ip })),
+        );
       } catch {
         return jsonResponse(rpcError(null, -32603, 'Could not check the rate limit.'), 503);
       }
-      if (!success) {
+      if (!results.every((r) => r.success === true)) {
         return jsonResponse(
           rpcError(null, -32000, `Too many requests: the limit is ${RATE_LIMIT_PER_MINUTE} requests per minute per IP address, and each message of a batch counts. Try again in one minute.`),
           429,
