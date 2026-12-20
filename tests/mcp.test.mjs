@@ -46,7 +46,7 @@ const { S } = await import('../src/data/sources.ts');
 const { ROLES } = await import('../src/data/roles.ts');
 const { OFFICIALS_LIVE } = await import('../src/data/officials.ts');
 const { T, uop, grossFromNet, b2b, breakEven } = await import('../src/lib/b2b.ts');
-const { T2027, uop2027 } = await import('../src/lib/pay2027.ts');
+const { T2027, T2027_NEW, uop2027 } = await import('../src/lib/pay2027.ts');
 const { group, employerCost, UPDATED } = await import('../src/lib/pay.ts');
 const { zlecenie } = await import('../src/lib/zlecenie.ts');
 const { ALIASES } = await import('../mcp/src/occupations.ts');
@@ -581,6 +581,28 @@ test('Contract comparison enforces 12-month mandate annual caps (youth, 32% PIT,
   const { envelope: zusCap } = await callToolHttp('compare_contracts', { gross: 25_000 });
   assert.equal(zusCap.data.mandate.selected.zusCapMonth, 12);
   assert.match(zusCap.explanation, /30x ZUS/i);
+
+  // 2026 vs 2027 rates parity on zlecenie(): FP threshold (4,806 vs 4,950 PLN) and 30x ZUS cap (282,600 vs 300,990 PLN).
+  const zlMin26 = zlecenie(4_850, { sick: false, pit2: true }, T);
+  const zlMin27 = zlecenie(4_850, { sick: false, pit2: true }, T2027);
+  assert.equal(zlMin26.erCost, 5_843.29);
+  assert.equal(zlMin27.erCost, 5_724.46);
+  const { envelope: cmpMin26 } = await callToolHttp('compare_contracts', { gross: 4_850 });
+  assert.equal(cmpMin26.data.mandate.selected.erCost, 5_843.29);
+
+  const zlCap26 = zlecenie(25_000, { sick: false, pit2: true }, T);
+  const zlCap27Below = zlecenie(25_000, { sick: false, pit2: true }, T2027);
+  const zlCap27Above = zlecenie(26_000, { sick: false, pit2: true }, T2027);
+  assert.equal(zlCap26.zusCapMonth, 12);
+  assert.equal(zlCap27Below.zusCapMonth, null);
+  assert.equal(zlCap27Above.zusCapMonth, 12);
+
+  // Optional middle PIT bracket (pitMid / pitMidThreshold) in T2027_NEW.
+  const zlPitOld = zlecenie(15_000, { sick: false, pit2: false }, T2027);
+  const zlPitNew = zlecenie(15_000, { sick: false, pit2: false }, T2027_NEW);
+  assert.equal(zlPitOld.thresholdMonth, 12);
+  assert.equal(zlPitNew.thresholdMonth, null);
+  assert.ok(zlPitNew.pit < zlPitOld.pit);
 });
 
 test('Occupation search matches the website alias dictionary and prioritizes longer phrases', async () => {

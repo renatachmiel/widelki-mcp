@@ -447,14 +447,14 @@ export function compareContracts(rawArgs: Record<string, unknown>): McpToolEnvel
     pit2: mandatePit2,
     student: mandateStudent,
     under26: mandateUnder26,
-  });
+  }, rates);
 
   const mandateVariants = {
-    standardWithPit2: zlecenie(mandateGross, { sick: false, pit2: true }),
-    standardWithoutPit2: zlecenie(mandateGross, { sick: false, pit2: false }),
-    withSickAndPit2: zlecenie(mandateGross, { sick: true, pit2: true }),
-    under26NoSchool: zlecenie(mandateGross, { under26: true, sick: false, pit2: false }),
-    studentUnder26: zlecenie(mandateGross, { student: true }),
+    standardWithPit2: zlecenie(mandateGross, { sick: false, pit2: true }, rates),
+    standardWithoutPit2: zlecenie(mandateGross, { sick: false, pit2: false }, rates),
+    withSickAndPit2: zlecenie(mandateGross, { sick: true, pit2: true }, rates),
+    under26NoSchool: zlecenie(mandateGross, { under26: true, sick: false, pit2: false }, rates),
+    studentUnder26: zlecenie(mandateGross, { student: true }, rates),
   };
 
   const formLabel =
