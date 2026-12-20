@@ -2,7 +2,7 @@
 
 import gus from '../../public/data/gus-2024.json';
 import oferty from '../../public/data/oferty.json';
-import { group, employerCost, SOURCE, INDEX, UPDATED } from '../../src/lib/pay.ts';
+import { group, SOURCE, INDEX, UPDATED } from '../../src/lib/pay.ts';
 import { T, uop } from '../../src/lib/b2b.ts';
 import { T2027 } from '../../src/lib/pay2027.ts';
 import { ROLES, type Role } from '../../src/data/roles.ts';
@@ -1441,8 +1441,8 @@ export function getOccupationSalaries(rawArgs: Record<string, unknown>): McpTool
     },
     {
       tool: 'compare_contracts' as const,
-      description: `Compare an employment contract, B2B and a civil-law mandate contract using ${payrollBasis} under 2026 rates`,
-      arguments: { gross: payrollGross },
+      description: `Compare an employment contract, B2B and a civil-law mandate contract using ${payrollBasis} under ${currentYear} rates`,
+      arguments: { gross: payrollGross, year: currentYear },
     },
     ...(relatedGroups[0]
       ? [
@@ -1505,7 +1505,7 @@ export function getOccupationSalaries(rawArgs: Record<string, unknown>): McpTool
         medianNetUoPExact: uopMedian.net,
         d1NetUoPRounded10: net10(d[0]),
         d9NetUoPRounded10: net10(d[8]),
-        employerCostRounded10: employerCost(medianGross),
+        employerCostRounded10: Math.round(uopMedian.erCost / 10) * 10,
         employerCostExact: uopMedian.erCost,
       },
       bandEstimate: {

@@ -1,4 +1,5 @@
 // Generated snapshot for widelkiplacowe.pl MCP.
+import { Y2027, PIT2027 } from './y2027.ts';
 export const T = {
   "year": 2026,
   "minWage": 4806,
@@ -37,18 +38,31 @@ export const T = {
   "holidaysWeekday": 8,
   "workdaysUoP": 251
 };
+const base27 = {
+  ...T, year: 2027, minWage: Y2027.minWage, avgWageForecast: Y2027.avgWageForecast, capER: Y2027.zusCap,
+  healthMin: Y2027.healthMin, linearHealthDeductCap: Y2027.linearHealthDeductCap,
+  weekdays: 261, holidaysWeekday: 8, workdaysUoP: 251,
+};
+/* Skala z dzisiejszych przepisów (12% do 120 000 zł, potem 32%) i skala z ustawy z druku 3293 (po wejściu w życie). */
+export const T27_OLD: Rates = { ...base27 };
+export const T27_NEW: Rates = { ...base27, pitThreshold: PIT2027.t1, pitMid: PIT2027.mid, pitMidThreshold: PIT2027.t2 };
+export const T27: Rates = PIT2027.inForce ? T27_NEW : T27_OLD;
 const r2 = (v: number) => Math.round(v * 100) / 100;
 
-// Podstawa w groszach, stawka w punktach bazowych. Każdą składkę firmy zaokrąglamy osobno.
-const employerContribution = (base: number, rate: number) =>
+// Podstawa w groszach, stawka w punktach bazowych. Każdą składkę ZUS zaokrąglamy osobno (§ 20 ust. 1, Dz.U. 2022 poz. 1771).
+export const zusContrib = (base: number, rate: number) =>
   Math.round(Math.round(base * 100) * Math.round(rate * 10_000) / 10_000) / 100;
+
+/* Składki społeczne pracownika: emerytalna, rentowa i chorobowa zaokrąglane osobno w groszach. */
+export const employeeSocial = (gross: number, erBase = gross, t: Rates = T) =>
+  r2(zusContrib(erBase, t.eeEmer) + zusContrib(erBase, t.eeRent) + zusContrib(gross, t.eeChor));
 
 /* Miesięczny koszt firmy bez PPK: pensja + składki firmy, każda zaokrąglona osobno, jak w dokumentach ZUS.
    erBase = podstawa emerytalnej i rentowej po rocznym limicie 30-krotności. Fundusz Pracy dopiero od najniższej krajowej. */
 export const employerCost = (gross: number, t: Rates = T, erBase = gross) =>
-  gross + employerContribution(erBase, t.erEmer) + employerContribution(erBase, t.erRent)
-  + employerContribution(gross, t.erWyp) + employerContribution(gross, t.erFgsp)
-  + (gross >= t.minWage ? employerContribution(gross, t.erFp) : 0);
+  gross + zusContrib(erBase, t.erEmer) + zusContrib(erBase, t.erRent)
+  + zusContrib(gross, t.erWyp) + zusContrib(gross, t.erFgsp)
+  + (gross >= t.minWage ? zusContrib(gross, t.erFp) : 0);
 
 export type Zus = 'full' | 'pref' | 'start';
 export type Form = 'ryczalt' | 'liniowy' | 'skala';
@@ -71,9 +85,9 @@ export function uop(gross: number, o: UopOpts = {}) {
   for (let m = 1; m <= 12; m++) {
     const erBase = Math.max(0, Math.min(gross, t.capER - cumER));
     cumER += gross;
-    const social = r2(erBase * (t.eeEmer + t.eeRent)) + r2(gross * t.eeChor);
+    const social = employeeSocial(gross, erBase, t);
     const health = r2((gross - social) * t.health);
-    const ppkEr = o.ppk ? employerContribution(gross, t.ppkEr) : 0;
+    const ppkEr = o.ppk ? zusContrib(gross, t.ppkEr) : 0;
     const ppkEe = o.ppk ? r2(gross * t.ppkEe) : 0;
     // Ulga dla młodych: zwolniona część przychodu (pensja + wpłata firmy do PPK) do limitu w roku.
     // Od części zwolnionej nie odlicza się składek (proporcja), a koszty tylko do wysokości części opodatkowanej (art. 22 ust. 3b).
