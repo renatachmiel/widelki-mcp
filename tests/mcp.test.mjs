@@ -1301,3 +1301,28 @@ test('Worker and tool results reference only the public service and official sou
     checkLinks(JSON.stringify((await callToolHttp(name, args)).envelope));
   }
 });
+
+test('Employer cost parity (zlecenie, pay.ts) and exact 12-month annualTotals at 30,000 PLN in 2027', async () => {
+  const { employerCost: canonicalEmployerCost } = await import('../src/lib/b2b.ts');
+  assert.equal(zlecenie(5_015).erCost, 6_042.08);
+  assert.equal(zlecenie(5_015, { student: true }).erCost, 5_015);
+  assert.equal(employerCost(4_805.99), 5_670);
+  assert.equal(employerCost(30_000), 35_100);
+
+  for (const ppk of [false, true]) {
+    const { envelope } = await callToolHttp('calculate_net_pay', { amount: 30_000, mode: 'gross', year: 2027, ppk });
+    const expectedNetSum = Math.round(envelope.data.months.reduce((a, b) => a + b, 0) * 100) / 100;
+    let cumER = 0;
+    let erSum = 0;
+    const ppkEr = ppk ? Math.round(Math.round(30_000 * 100) * Math.round(T2027.ppkEr * 10_000) / 10_000) / 100 : 0;
+    for (let m = 1; m <= 12; m++) {
+      const erBase = Math.max(0, Math.min(30_000, T2027.capER - cumER));
+      cumER += 30_000;
+      erSum += canonicalEmployerCost(30_000, T2027, erBase) + ppkEr;
+    }
+    const expectedErSum = Math.round(erSum * 100) / 100;
+    assert.equal(envelope.data.annualTotals.netSumOfMonths, expectedNetSum);
+    assert.equal(envelope.data.annualTotals.netFromMonthlyAvg, expectedNetSum);
+    assert.equal(envelope.data.annualTotals.employerCostFromAvg, expectedErSum);
+  }
+});
