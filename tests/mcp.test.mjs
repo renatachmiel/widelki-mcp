@@ -541,6 +541,96 @@ test('Contract comparison preserves options and detects unreachable break-even',
   assert.equal(highUnpaid.data.b2b.breakEvenInvoiceNet, null);
 });
 
+test('Contract comparison normalizes statutory exemptions in assumptions and cites PPK when enabled', async () => {
+  const assertNextStepsValid = async (envelope, label) => {
+    for (const step of envelope.nextSteps) {
+      if (!step.arguments) continue;
+      const { rawResult } = await callToolHttp(step.tool, step.arguments);
+      assert.notEqual(rawResult.isError, true, `${label}: nextStep failed: ${JSON.stringify(step)}`);
+    }
+  };
+
+  // 1. B2B start-up relief disables voluntary sickness insurance in metadata, method, notes, and nextSteps
+  for (const args of [
+    { gross: 10_000, b2bSocialInsurance: 'start_relief' },
+    { gross: 10_000, b2bSocialInsurance: 'start_relief', b2bSick: true },
+  ]) {
+    const { envelope } = await callToolHttp('compare_contracts', args);
+    const expectedB2b = b2b(10_000, { form: 'ryczalt', ryczaltRate: 0.12, zus: 'start', sick: false, costs: 300, unpaidDays: 28 });
+    assert.equal(envelope.data.assumptions.b2b.zus, 'start_relief');
+    assert.equal(envelope.data.assumptions.b2b.zusMonthlyTotal, 0);
+    assert.equal(envelope.data.assumptions.b2b.sickInsurance, false);
+    assert.equal(envelope.data.b2b.atSameNominalAmount.sickPayMonthly80, 0);
+    assert.equal(envelope.data.b2b.atSameNominalAmount.netInPocketAvgMonthly, expectedB2b.net);
+    assert.match(envelope.method, /ZUS start-up relief without sickness insurance/);
+    assert.match(envelope.data.nonMonetaryDifferences.sickLeave80, /without voluntary sickness insurance/);
+    assert.equal(envelope.nextSteps[0].arguments.b2bSick, false);
+    await assertNextStepsValid(envelope, JSON.stringify(args));
+  }
+
+  // 2. Student under 26 on mandate normalizes under26, sickInsurance, pit2, note, and nextSteps
+  for (const args of [
+    { gross: 10_000, mandateStudent: true },
+    { gross: 10_000, mandateStudent: true, mandateSick: true },
+  ]) {
+    const { envelope } = await callToolHttp('compare_contracts', args);
+    const expectedMandate = zlecenie(10_000, { student: true });
+    assert.deepEqual(envelope.data.mandate.selected, expectedMandate);
+    assert.equal(envelope.data.mandate.selected.social, 0);
+    assert.equal(envelope.data.mandate.selected.health, 0);
+    assert.equal(envelope.data.mandate.selected.pit, 0);
+    assert.equal(envelope.data.assumptions.mandate.studentUnder26, true);
+    assert.equal(envelope.data.assumptions.mandate.under26, true);
+    assert.equal(envelope.data.assumptions.mandate.sickInsurance, false);
+    assert.equal(envelope.data.assumptions.mandate.pit2, false);
+    assert.match(envelope.data.assumptions.mandate.note, /Student under 26.*exempt from ZUS.*PIT/i);
+    assert.equal(envelope.nextSteps[0].arguments.mandateStudent, true);
+    assert.equal(envelope.nextSteps[0].arguments.mandateUnder26, true);
+    assert.equal(envelope.nextSteps[0].arguments.mandateSick, false);
+    assert.equal(envelope.nextSteps[0].arguments.mandatePit2, false);
+    assert.ok(envelope.source.sources.some((s) => s.url === S.youth.url));
+    await assertNextStepsValid(envelope, JSON.stringify(args));
+  }
+
+  // 3. Under-26 (non-student) mandate normalizes pit2 to false while keeping ZUS coverage
+  for (const args of [
+    { gross: 10_000, mandateUnder26: true },
+    { gross: 10_000, mandateUnder26: true, mandatePit2: true },
+  ]) {
+    const { envelope } = await callToolHttp('compare_contracts', args);
+    const expectedMandate = zlecenie(10_000, { under26: true, sick: false, pit2: false });
+    assert.deepEqual(envelope.data.mandate.selected, expectedMandate);
+    assert.equal(envelope.data.assumptions.mandate.studentUnder26, false);
+    assert.equal(envelope.data.assumptions.mandate.under26, true);
+    assert.equal(envelope.data.assumptions.mandate.pit2, false);
+    assert.match(envelope.data.assumptions.mandate.note, /sole basis for ZUS coverage/);
+    assert.equal(envelope.nextSteps[0].arguments.mandateUnder26, true);
+    assert.equal(envelope.nextSteps[0].arguments.mandatePit2, false);
+    assert.ok(envelope.source.sources.some((s) => s.url === S.youth.url));
+    await assertNextStepsValid(envelope, JSON.stringify(args));
+  }
+
+  // 4. PPK source citation included when ppk: true and omitted when ppk: false
+  const { envelope: withPpk } = await callToolHttp('compare_contracts', { gross: 10_000, ppk: true });
+  const expectedUopPpk = uop(10_000, { ppk: true, t: T });
+  assert.equal(withPpk.data.uop.ppkEmployeeAvgMonthly, expectedUopPpk.ppk);
+  assert.equal(withPpk.data.uop.netAvgMonthly, expectedUopPpk.net);
+  assert.ok(
+    withPpk.source.sources.some((s) => s.name === S.ppkWho.name && s.url === S.ppkWho.url),
+    'Expected mojePPK source when ppk is true',
+  );
+  await assertNextStepsValid(withPpk, 'ppk: true');
+
+  const { envelope: withoutPpk } = await callToolHttp('compare_contracts', { gross: 10_000, ppk: false });
+  assert.equal(withoutPpk.data.uop.ppkEmployeeAvgMonthly, 0);
+  assert.equal(
+    withoutPpk.source.sources.some((s) => s.url === S.ppkWho.url),
+    false,
+    'Did not expect mojePPK source when ppk is false',
+  );
+  await assertNextStepsValid(withoutPpk, 'ppk: false');
+});
+
 test('Occupation search matches the website alias dictionary and prioritizes longer phrases', async () => {
   assert.deepEqual(ALIASES, webAliases);
   for (const q of ['główna księgowa', 'księgowa', 'lekarz weterynarii', 'lekarz', 'rekruterka', 'programista', 'sale', 'sales', 'sprzedaż']) {
