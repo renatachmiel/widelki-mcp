@@ -2,7 +2,7 @@
 
 import gus from '../../public/data/gus-2024.json';
 import oferty from '../../public/data/oferty.json';
-import { group, employerCost, SOURCE, INDEX, UPDATED } from '../../src/lib/pay.ts';
+import { group, SOURCE, INDEX, UPDATED } from '../../src/lib/pay.ts';
 import { T, uop } from '../../src/lib/b2b.ts';
 import { T2027 } from '../../src/lib/pay2027.ts';
 import { ROLES, type Role } from '../../src/data/roles.ts';
@@ -151,6 +151,10 @@ const ROLE_SYNONYMS: Record<string, string> = {
   'asystent stomatologiczny': 'asystentka-stomatologiczna',
   'monter instalacji': 'monter-instalacji',
   'monter instalacji budowlanych': 'monter-instalacji',
+  'sales representative': 'przedstawiciel-handlowy',
+  'freight forwarder': 'spedytor',
+  'security guard': 'ochroniarz',
+  'tax advisor': 'doradca-podatkowy',
 };
 
 interface PhraseCandidate {
@@ -168,6 +172,8 @@ const PHRASE_CANDIDATES: PhraseCandidate[] = [];
 const UNIFORMED_PHRASES: Record<string, string[]> = {
   policjant: ['policjant', 'policjantka', 'policja', 'funkcjonariusz policji', 'police officer', 'policeman', 'policewoman'],
   strazak: ['strazak', 'straz pozarna', 'panstwowa straz pozarna', 'psp', 'firefighter', 'fire fighter'],
+  zolnierz: ['zolnierz', 'zolnierz zawodowy', 'wojsko', 'wojsko polskie', 'szeregowy', 'soldier', 'professional soldier', 'polish army'],
+  'straznik-graniczny': ['straznik graniczny', 'straz graniczna', 'funkcjonariusz strazy granicznej', 'border guard', 'border guard officer'],
 };
 for (const u of UNIFORMED) {
   for (const p of [u.slug, norm(u.name), ...(UNIFORMED_PHRASES[u.slug] ?? [])]) {
@@ -264,6 +270,19 @@ const ENGLISH_ROLES: Record<string, string[]> = {
   kelner: ['waiter', 'waitress'],
   fryzjer: ['hairdresser', 'hair stylist'],
   stolarz: ['furniture maker', 'furniture joiner', 'woodworker'],
+  'przedstawiciel-handlowy': ['sales rep', 'field sales representative'],
+  magazynier: ['warehouse worker', 'warehouse operative', 'warehouse clerk'],
+  kasjer: ['cashier', 'checkout operator'],
+  sprzedawca: ['shop assistant', 'retail sales assistant', 'sales assistant'],
+  lesniczy: ['forester', 'forest ranger'],
+  'trener-personalny': ['personal trainer', 'fitness trainer'],
+  spedytor: ['forwarding agent'],
+  fotograf: ['photographer'],
+  'technik-weterynarii': ['veterinary technician', 'vet tech'],
+  cukiernik: ['pastry chef', 'confectioner'],
+  grabarz: ['gravedigger', 'grave digger'],
+  ochroniarz: ['security officer'],
+  'doradca-podatkowy': ['tax adviser', 'tax consultant'],
 };
 for (const [slug, phrases] of Object.entries(ENGLISH_ROLES)) {
   const role = rolesBySlug.get(slug);
@@ -620,6 +639,26 @@ const STOP = new Set([
   'stanowisko', 'firma', 'zarobki', 'ile', 'zarabia', 'widelki', 'pensja',
 ]);
 
+const CITY_WORDS = new Set(Object.values(CITIES).flat().join(' ').split(' '));
+
+interface FuzzyCandidate {
+  code: string;
+  tokens: string[];
+  bonus: number;
+}
+
+const FUZZY_CANDIDATES: FuzzyCandidate[] = [];
+for (const x of ALIAS_LIST) {
+  if (byCode.has(x.code)) {
+    FUZZY_CANDIDATES.push({ code: x.code, tokens: x.a.split(' '), bonus: 0.5 });
+  }
+}
+for (const g of gusGroups) {
+  if (g.c.length === 3 && byCode.has(g.c)) {
+    FUZZY_CANDIDATES.push({ code: g.c, tokens: norm(g.n).split(' '), bonus: 0 });
+  }
+}
+
 function hasWord(text: string, phrase: string): boolean {
   const i = text.indexOf(phrase);
   if (i < 0) return false;
@@ -628,14 +667,34 @@ function hasWord(text: string, phrase: string): boolean {
   return !/[a-z0-9]/.test(before) && !/[a-z0-9]/.test(after);
 }
 
+function eqSuffix(a: string, ai: number, b: string, bi: number): boolean {
+  const rem = a.length - ai;
+  if (rem !== b.length - bi) return false;
+  for (let j = 0; j < rem; j++) {
+    if (a.charCodeAt(ai + j) !== b.charCodeAt(bi + j)) return false;
+  }
+  return true;
+}
+
 function near(a: string, b: string): number {
   if (a === b) return 2;
-  const k = Math.max(4, Math.min(a.length, b.length) - 2);
-  if (a.length >= 4 && b.length >= 4 && a.slice(0, k) === b.slice(0, k)) return 1;
-  if (a.length >= 5 && Math.abs(a.length - b.length) <= 1) {
-    let i = 0;
-    while (i < a.length && a[i] === b[i]) i++;
-    if (a.slice(i + 1) === b.slice(i + 1) || a.slice(i) === b.slice(i + 1) || a.slice(i + 1) === b.slice(i)) return 1;
+  const lenA = a.length;
+  const lenB = b.length;
+  const minLen = lenA < lenB ? lenA : lenB;
+  if (minLen < 4) return 0;
+  let i = 0;
+  while (i < minLen && a.charCodeAt(i) === b.charCodeAt(i)) i++;
+  const k = minLen - 2 > 4 ? minLen - 2 : 4;
+  if (i >= k) return 1;
+  if (lenA >= 5) {
+    const diff = lenA - lenB;
+    if (diff === 0) {
+      if (eqSuffix(a, i + 1, b, i + 1)) return 1;
+    } else if (diff === -1) {
+      if (eqSuffix(a, i, b, i + 1)) return 1;
+    } else if (diff === 1) {
+      if (eqSuffix(a, i + 1, b, i)) return 1;
+    }
   }
   return 0;
 }
@@ -718,20 +777,34 @@ function suggestSlug(normalizedSlug: string): string | null {
 }
 
 function suggestCodes(raw: string, maxCount = 5): string[] {
-  const cityWords = new Set(Object.values(CITIES).flat().join(' ').split(' '));
   const words = norm(raw)
     .split(' ')
-    .filter((w) => w.length > 2 && !STOP.has(w) && !cityWords.has(w) && !LEVEL_RX.some(([, rx]) => rx.test(w)));
+    .filter((w) => w.length > 2 && !STOP.has(w) && !CITY_WORDS.has(w) && !LEVEL_RX.some(([, rx]) => rx.test(w)));
   if (!words.length) return [];
   const best: Record<string, number> = {};
-  const add = (code: string, text: string, bonus: number) => {
-    const tw = text.split(' ');
-    const sc = words.reduce((s, w) => s + Math.max(0, ...tw.map((t) => near(w, t))), 0);
-    const v = sc + bonus - 0.05 * tw.length;
-    if (sc && byCode.has(code) && (!best[code] || v > best[code])) best[code] = v;
-  };
-  for (const x of ALIAS_LIST) add(x.code, x.a, 0.5);
-  for (const g of gusGroups) if (g.c.length === 3) add(g.c, norm(g.n), 0);
+  const wordCount = words.length;
+  for (let c = 0; c < FUZZY_CANDIDATES.length; c++) {
+    const candidate = FUZZY_CANDIDATES[c];
+    const tokens = candidate.tokens;
+    const tokenCount = tokens.length;
+    let sc = 0;
+    for (let wi = 0; wi < wordCount; wi++) {
+      const w = words[wi];
+      let bestWordScore = 0;
+      for (let ti = 0; ti < tokenCount; ti++) {
+        const s = near(w, tokens[ti]);
+        if (s > bestWordScore) {
+          bestWordScore = s;
+          if (s === 2) break;
+        }
+      }
+      sc += bestWordScore;
+    }
+    if (!sc) continue;
+    const v = sc + candidate.bonus - 0.05 * tokenCount;
+    const prev = best[candidate.code];
+    if (!prev || v > prev) best[candidate.code] = v;
+  }
   return Object.entries(best)
     .sort((a, b) => b[1] - a[1])
     .slice(0, maxCount)
@@ -1003,13 +1076,13 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
     });
   }
 
-  const matches: OccupationMatch[] = [];
+  const allMatches: OccupationMatch[] = [];
   const seenKey = new Set<string>();
   const pushMatch = (m: OccupationMatch) => {
     const key = m.kind === 'gus' ? `gus:${m.code}` : `${m.kind}:${m.roleSlug}`;
-    if (seenKey.has(key) || matches.length >= limit) return;
+    if (seenKey.has(key)) return;
     seenKey.add(key);
-    matches.push(m);
+    allMatches.push(m);
   };
 
   // Handle group codes directly.
@@ -1083,13 +1156,13 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
   }
 
   // Add related groups after the primary result.
-  const firstMatch = matches[0];
+  const firstMatch = allMatches[0];
   const hintOnly = new Set<OccupationMatch>();
-  if (firstMatch && firstMatch.relatedCodes.length > 0 && matches.length < limit) {
+  if (firstMatch && firstMatch.relatedCodes.length > 0) {
     for (const relCode of firstMatch.relatedCodes) {
       const rg = byCode.get(relCode);
       if (!rg) continue;
-      const before = matches.length;
+      const before = allMatches.length;
       pushMatch({
         kind: 'gus',
         code: rg.c,
@@ -1100,12 +1173,12 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
         matchQuality: 'alias',
         url: withUtm(`/widelki-dla-stanowiska/?q=${encodeURIComponent(rg.n)}`),
       });
-      if (firstMatch.kind === 'statutory_official' && matches.length > before) hintOnly.add(matches[matches.length - 1]);
+      if (firstMatch.kind === 'statutory_official' && allMatches.length > before) hintOnly.add(allMatches[allMatches.length - 1]);
     }
   }
 
   // Fall back to fuzzy matching for typos or inflected words.
-  if (matches.length === 0) {
+  if (allMatches.length === 0) {
     for (const code of suggestCodes(place ? occupationQuery : query, limit)) {
       const g = byCode.get(code);
       if (!g) continue;
@@ -1125,9 +1198,10 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
   // A GUS hint does not make an office ambiguous; suppress duplicate group hits.
   const officialHints = firstMatch?.kind === 'statutory_official' ? new Set(firstMatch.relatedCodes) : new Set<string>();
   const distinctTargets = new Set(
-    matches.filter((m) => !hintOnly.has(m) && !(m.kind === 'gus' && m.code && officialHints.has(m.code))).map((m) => m.code ?? m.roleSlug),
+    allMatches.filter((m) => !hintOnly.has(m) && !(m.kind === 'gus' && m.code && officialHints.has(m.code))).map((m) => m.code ?? m.roleSlug),
   );
-  const ambiguous = distinctTargets.size > 1 || (matches.length > 0 && matches[0].matchQuality === 'fuzzy');
+  const ambiguous = distinctTargets.size > 1 || (allMatches.length > 0 && allMatches[0].matchQuality === 'fuzzy');
+  const matches = allMatches.slice(0, limit);
   const top = matches[0];
   const topArgKey = top
     ? top.roleSlug
@@ -1165,7 +1239,7 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
 
   const comparisonRegions = [...new Set(compared.map(({ region }) => region))];
   const comparisonScopes = compared.map(({ name, region }) => name + ' → ' + dataRegionName(region)).join(', ');
-  const primaryTargets = new Set(matches.filter((match) =>
+  const primaryTargets = new Set(allMatches.filter((match) =>
     match === top || !(match.code && top?.relatedCodes.includes(match.code)))
     .map((match) => match.code ?? match.roleSlug));
   const canCompareOccupation = top?.kind === 'gus' && top.matchQuality !== 'fuzzy' && primaryTargets.size === 1;
@@ -1245,9 +1319,16 @@ function buildStatutoryResponse(
     : 'GUS does not report pay deciles for this office. The figures come from the legislation and any official wage notices cited in source.';
 
   const hintGroup = gusHintCode ? byCode.get(gusHintCode) : null;
+  const unappliedFilters = [
+    ...(salaryContext.region ? [`region "${dataRegionName(salaryContext.region)}"`] : []),
+    ...(salaryContext.level ? [`level "${salaryContext.level}"`] : []),
+  ];
+  const scopeNote = unappliedFilters.length
+    ? ` Statutory pay tables are nationwide and do not adjust for the requested ${unappliedFilters.join(' or ')}.`
+    : '';
   const explanation =
     `${entry.name}: ${summary.label} is ${summary.value} (${summary.unit}). ` +
-    `${heroNote ?? method} Sources checked ${entry.checked}.`;
+    `${heroNote ?? method} Sources checked ${entry.checked}.${scopeNote}`;
 
   const nextSteps = [
     ...(gusHintCode && hintGroup
@@ -1336,7 +1417,7 @@ export function getOccupationSalaries(rawArgs: Record<string, unknown>): McpTool
 
   const slug = rawSlug ? normalizeSlug(rawSlug) : '';
 
-  const levelKey = (rawArgs.level ? rawArgs.level.trim().toLowerCase() : 'typical') as LevelKey;
+  const levelKey = (rawArgs.level === undefined ? 'typical' : rawArgs.level.trim().toLowerCase()) as LevelKey;
   if (!Object.hasOwn(LEVELS, levelKey)) {
     throw new ToolInputError('The level parameter must be one of: typical, junior, mid, senior, lead.');
   }
@@ -1417,11 +1498,11 @@ export function getOccupationSalaries(rawArgs: Record<string, unknown>): McpTool
   const regionName = dataRegionName(regionSlug);
   const regionFactor = regionSlug === 'polska' ? 1 : regionsMap[regionSlug].i / 100;
   const scaleFactor = INDEX.factor * regionFactor;
-  const r100 = (v: number) => Math.round(v / 100) * 100;
+  const r10 = (v: number) => Math.round(v / 10) * 10;
   const scaledRaw = g0.raw.map((v) => v * scaleFactor);
-  const rawBandLow = r100(pct(scaledRaw, levelInfo.lo));
-  const rawBandMid = r100(pct(scaledRaw, levelInfo.mid));
-  const rawBandHigh = r100(pct(scaledRaw, levelInfo.hi));
+  const rawBandLow = r10(pct(scaledRaw, levelInfo.lo));
+  const rawBandMid = r10(pct(scaledRaw, levelInfo.mid));
+  const rawBandHigh = r10(pct(scaledRaw, levelInfo.hi));
   const bandFloored = rawBandLow < floor || rawBandMid < floor || rawBandHigh < floor;
   const bandLow = Math.max(rawBandLow, floor);
   const bandMid = Math.max(rawBandMid, floor);
@@ -1516,8 +1597,8 @@ export function getOccupationSalaries(rawArgs: Record<string, unknown>): McpTool
     },
     {
       tool: 'compare_contracts' as const,
-      description: `Compare an employment contract, B2B and a civil-law mandate contract using ${payrollBasis} under 2026 rates`,
-      arguments: { gross: payrollGross },
+      description: `Compare an employment contract, B2B and a civil-law mandate contract using ${payrollBasis} under ${currentYear} rates`,
+      arguments: { gross: payrollGross, year: currentYear },
     },
     ...(relatedGroups[0]
       ? [
@@ -1580,7 +1661,7 @@ export function getOccupationSalaries(rawArgs: Record<string, unknown>): McpTool
         medianNetUoPExact: uopMedian.net,
         d1NetUoPRounded10: net10(d[0]),
         d9NetUoPRounded10: net10(d[8]),
-        employerCostRounded10: employerCost(medianGross),
+        employerCostRounded10: Math.round(uopMedian.erCost / 10) * 10,
         employerCostExact: uopMedian.erCost,
       },
       bandEstimate: {
@@ -1599,7 +1680,7 @@ export function getOccupationSalaries(rawArgs: Record<string, unknown>): McpTool
         unflooredLowGross: rawBandLow,
         unflooredMidGross: rawBandMid,
         unflooredHighGross: rawBandHigh,
-        note: 'The range uses GUS deciles and regional wage ratios from GUS Table 2, rounded to the nearest PLN 100 and floored at the full-time minimum wage. It covers the occupation group and the named data region. There are no separate city, specialisation or remote-work estimates. GUS does not report experience levels.',
+        note: 'The range uses GUS deciles and regional wage ratios from GUS Table 2, rounded to the nearest PLN 10 and floored at the full-time minimum wage. It covers the occupation group and the named data region. There are no separate city, specialisation or remote-work estimates. GUS does not report experience levels.',
       },
       statutoryMinimum: roleCopy?.minimum ?? null,
       cbopOffers: cbop,
