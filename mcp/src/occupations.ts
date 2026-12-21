@@ -546,7 +546,7 @@ function startsWithLocation(key: string): boolean {
     end = key.indexOf(' ', end + 1);
     const head = end < 0 ? key : key.slice(0, end);
     if (REGION_ALIASES.has(head)) return true;
-    if (count === 0 && /[+#.&/-]/.test(head)) {
+    if (/[+#.&/-]/.test(head)) {
       return matchedLocations(key).some(({ index }) => index === 0);
     }
     if (end < 0) return false;
@@ -562,27 +562,29 @@ function endsWithLocation(prefix: string): boolean {
     return matchedLocations(prefix).some(({ phrase }) => prefix.endsWith(phrase));
   }
   let start = prefix.length;
+  let matchedStart: number | null = null;
   for (let count = 0; count < MAX_REGION_WORDS; count++) {
-    if (start <= 0) return false;
+    if (start <= 0) break;
     start = prefix.lastIndexOf(' ', start - 1);
     const tail = start < 0 ? prefix : prefix.slice(start + 1);
     if (REGION_ALIASES.has(tail)) {
-      if (!isEmployerPlace(start < 0 ? '' : prefix.slice(0, start + 1))) return true;
+      matchedStart = start;
+    } else if (/[+#.&/-]/.test(tail)) {
       return matchedLocations(prefix).some(({ phrase }) => prefix.endsWith(phrase));
     }
-    if (count === 0 && /[+#.&/-]/.test(tail)) {
-      return matchedLocations(prefix).some(({ phrase }) => prefix.endsWith(phrase));
-    }
-    if (start < 0) return false;
+    if (start < 0) break;
   }
-  return false;
+  if (matchedStart === null) return false;
+  if (!isEmployerPlace(matchedStart < 0 ? '' : prefix.slice(0, matchedStart + 1))) return true;
+  return matchedLocations(prefix).some(({ phrase }) => prefix.endsWith(phrase));
 }
 
 function employerTail(raw: string, end: number): string {
   // isEmployerPlace only matches anchored phrases (< 45 chars) at the end of the prefix.
-  if (end <= 80) return norm(raw.slice(0, end));
-  const cut = raw.lastIndexOf(' ', end - 80);
-  return norm(raw.slice(cut < 0 ? 0 : cut + 1, end));
+  const collapsed = raw.slice(0, end).replace(/\s+/g, ' ');
+  if (collapsed.length <= 80) return norm(collapsed);
+  const cut = collapsed.lastIndexOf(' ', collapsed.length - 80);
+  return norm(collapsed.slice(cut < 0 ? 0 : cut + 1));
 }
 
 function comparisonLocations(query: string, matches: ReturnType<typeof matchedLocations>) {

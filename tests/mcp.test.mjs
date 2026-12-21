@@ -1353,6 +1353,37 @@ test('Indexed phrase and region lookups preserve multi-cue comparisons, punctuat
   const { envelope: whMgr } = await callToolHttp('find_occupation', { query: 'kierownik magazynu' });
   assert.equal(whMgr.data.intent, undefined);
   assert.equal(whMgr.data.matches[0]?.code, '132');
+
+  // Multiword place aliases with punctuation preserve regex boundary semantics in both lookup directions.
+  const { envelope: zgWest } = await callToolHttp('find_occupation', {
+    query: 'pielęgniarka, miejsce pracy: Zielona Góra-Zachód',
+  });
+  assert.equal(zgWest.data.intent, undefined);
+  assert.equal(zgWest.data.detectedContext.region, 'lubuskie');
+  assert.equal(zgWest.data.matches[0]?.roleSlug, 'pielegniarka');
+
+  const { envelope: krZgAugsburg } = await callToolHttp('find_occupation', {
+    query: 'nurse Kraków/Zielona Góra vs Augsburg',
+  });
+  assert.equal(krZgAugsburg.data.intent, 'clarify_region');
+  assert.equal(krZgAugsburg.data.detectedContext.region, null);
+  assert.match(krZgAugsburg.explanation, /Augsburg/);
+  assert.deepEqual(krZgAugsburg.data.matches, []);
+
+  // Employer origin detection normalizes whitespace before bounding the prefix and respects longest multiword aliases.
+  const { envelope: spacedEmployer } = await callToolHttp('find_occupation', {
+    query: `nurse, company${' '.repeat(85)}based in Augsburg`,
+  });
+  assert.equal(spacedEmployer.data.intent, undefined);
+  assert.equal(spacedEmployer.data.detectedContext.region, 'polska');
+  assert.equal(spacedEmployer.data.matches[0]?.roleSlug, 'pielegniarka');
+
+  const { envelope: lowerSilesiaEmployer } = await callToolHttp('find_occupation', {
+    query: 'nurse, company from Lower Silesia vs Augsburg',
+  });
+  assert.equal(lowerSilesiaEmployer.data.intent, undefined);
+  assert.equal(lowerSilesiaEmployer.data.detectedContext.region, 'polska');
+  assert.equal(lowerSilesiaEmployer.data.matches[0]?.roleSlug, 'pielegniarka');
 });
 
 test('Every role, uniformed service, and official has reviewed English copy and translated statutory labels', () => {
