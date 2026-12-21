@@ -3,7 +3,7 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, sync/website-inputs]
   workflow_dispatch:
 
 permissions:
