@@ -170,13 +170,14 @@ export function netPaySources(year: RatesYear, ppk = false, under26 = false): So
   return keys.map(englishSource);
 }
 
-function comparisonSources(year: RatesYear, youth = false): SourceItem[] {
+function comparisonSources(year: RatesYear, youth = false, ppk = false): SourceItem[] {
   const keys: (keyof typeof S)[] = [
     'zusRates',
     ...(year === 2026 ? (['zus2026'] as const) : []),
     'zusHealth', 'bizHealth', 'pitScale', 'pitAct', 'zusCivil',
     ...(year === 2026 ? (['min2026', 'cap2026'] as const) : (['min2027', 'cap2027', 'healthDeduct2027', 'pit2027'] as const)),
   ];
+  if (ppk) keys.push('ppkWho');
   if (youth) keys.push('youth');
   return keys.map(englishSource);
 }
@@ -422,6 +423,7 @@ export function compareContracts(rawArgs: Record<string, unknown>): McpToolEnvel
   );
 
   const b2bSick = parseOptionalBool(rawArgs.b2bSick, B2B_DEFAULTS.sick, 'b2bSick');
+  const effectiveB2bSick = privateZus !== 'start' && b2bSick;
   const b2bCosts = rawArgs.b2bCosts === undefined ? B2B_DEFAULTS.costs : parsePlnAmount(rawArgs.b2bCosts, 'b2bCosts', 0, 500_000);
 
   let b2bUnpaidDays = B2B_DEFAULTS.unpaidDays;
@@ -441,7 +443,7 @@ export function compareContracts(rawArgs: Record<string, unknown>): McpToolEnvel
     form: privateForm,
     ryczaltRate: b2bFlatRate,
     zus: privateZus,
-    sick: b2bSick,
+    sick: effectiveB2bSick,
     costs: b2bCosts,
     unpaidDays: b2bUnpaidDays,
   };
@@ -455,6 +457,10 @@ export function compareContracts(rawArgs: Record<string, unknown>): McpToolEnvel
   const mandatePit2 = parseOptionalBool(rawArgs.mandatePit2, true, 'mandatePit2');
   const mandateStudent = parseOptionalBool(rawArgs.mandateStudent, false, 'mandateStudent');
   const mandateUnder26 = parseOptionalBool(rawArgs.mandateUnder26, under26, 'mandateUnder26');
+
+  const effectiveMandateUnder26 = mandateStudent || mandateUnder26;
+  const effectiveMandateSick = !mandateStudent && mandateSick;
+  const effectiveMandatePit2 = (!effectiveMandateUnder26 || mandateGross * 12 > rates.youthLimit) && mandatePit2;
 
   // Compare all contracts using the selected year's rates.
   const uopRes = uop(gross, uopOpts);
@@ -473,13 +479,13 @@ export function compareContracts(rawArgs: Record<string, unknown>): McpToolEnvel
   const b2bSameNominal = b2b(gross, b2bOpts, rates);
   const b2bAtEmployerBudget = b2b(uopRes.erCost, b2bOpts, rates);
   const b2bOffered = b2bOfferedRate !== null ? b2b(b2bOfferedRate, b2bOpts, rates) : null;
-  const zusDetails = zusSocial(privateZus, b2bSick, rates);
+  const zusDetails = zusSocial(privateZus, effectiveB2bSick, rates);
 
   const mandateSelected = zlecenie(mandateGross, {
-    sick: mandateSick,
-    pit2: mandatePit2,
+    sick: effectiveMandateSick,
+    pit2: effectiveMandatePit2,
     student: mandateStudent,
-    under26: mandateUnder26,
+    under26: effectiveMandateUnder26,
   }, rates);
 
   const mandateVariants = {
@@ -503,11 +509,18 @@ export function compareContracts(rawArgs: Record<string, unknown>): McpToolEnvel
     ? `2027 flat-rate B2B health contribution is an estimate based on the Q4 2025 average wage (${fmtZl2(rates.avgWageQ4)}) until GUS publishes Q4 2026 in late January 2027.`
     : null;
 
+  const mandateMethodLabel = mandateStudent
+    ? `student under 26: ZUS and health exempt, PIT exempt up to ${fmtZl0(rates.youthLimit)}/yr` +
+      (mandateSelected.youthMonth ? `, 20% KUP${effectiveMandatePit2 ? ' and PIT-2' : ''} above limit` : '')
+    : `sole ZUS${effectiveMandateSick ? ' with sickness' : ''}, 20% KUP` +
+      (effectiveMandateUnder26 ? `, under-26 relief up to ${fmtZl0(rates.youthLimit)}/yr` : '') +
+      (effectiveMandatePit2 ? ', PIT-2' : '');
+
   const method =
     `12-month monthly averages (${year} rates): ` +
     `employment (${fmtZlAuto(gross)} gross, ${fmtZl0(higherDeductibleExpenses ? rates.kupFar : rates.kup)} KUP, ${fmtZl0(rates.pitReduce)} PIT-2, ${ppk ? 'with PPK' : 'no PPK'}${under26 ? ', under-26 relief' : ''}), ` +
-    `B2B (${formLabel}, ${zusLabel} ${b2bSick ? 'with sickness' : 'no sickness'}, ${fmtZlAuto(b2bCosts)}/mo costs, ${b2bUnpaidDays}/${rates.weekdays} unpaid days/yr), ` +
-    `mandate (${fmtZlAuto(mandateGross)} gross, sole ZUS, 20% KUP).` +
+    `B2B (${formLabel}, ${zusLabel} ${effectiveB2bSick ? 'with sickness' : 'no sickness'}, ${fmtZlAuto(b2bCosts)}/mo costs, ${b2bUnpaidDays}/${rates.weekdays} unpaid days/yr), ` +
+    `mandate (${fmtZlAuto(mandateGross)} gross, ${mandateMethodLabel}).` +
     (flatRateHealth2027Note ? ` ${flatRateHealth2027Note}` : '');
 
   const beSentence = beInvoiceNet !== null
@@ -549,13 +562,13 @@ export function compareContracts(rawArgs: Record<string, unknown>): McpToolEnvel
     ...(under26 ? { under26 } : {}),
     ...(higherDeductibleExpenses ? { higherDeductibleExpenses } : {}),
     ...(privateZus !== B2B_DEFAULTS.zus ? { b2bSocialInsurance } : {}),
-    ...(b2bSick !== B2B_DEFAULTS.sick ? { b2bSick } : {}),
+    ...(effectiveB2bSick !== B2B_DEFAULTS.sick ? { b2bSick: effectiveB2bSick } : {}),
     ...(b2bCosts !== B2B_DEFAULTS.costs ? { b2bCosts } : {}),
     ...(b2bUnpaidDays !== B2B_DEFAULTS.unpaidDays ? { b2bUnpaidDays } : {}),
-    ...(mandateSick ? { mandateSick } : {}),
-    ...(!mandatePit2 ? { mandatePit2 } : {}),
+    ...(effectiveMandateSick ? { mandateSick: effectiveMandateSick } : {}),
+    ...(!effectiveMandatePit2 ? { mandatePit2: effectiveMandatePit2 } : {}),
     ...(mandateStudent ? { mandateStudent } : {}),
-    ...(mandateUnder26 !== under26 ? { mandateUnder26 } : {}),
+    ...(effectiveMandateUnder26 !== under26 ? { mandateUnder26: effectiveMandateUnder26 } : {}),
   };
 
   const nextSteps = [
@@ -621,7 +634,7 @@ export function compareContracts(rawArgs: Record<string, unknown>): McpToolEnvel
           zus: b2bSocialInsurance,
           zusMonthlyTotal: zusDetails.total,
           zusBase: zusDetails.base,
-          sickInsurance: b2bSick,
+          sickInsurance: effectiveB2bSick,
           monthlyCosts: b2bCosts,
           unpaidDaysPerYear: b2bUnpaidDays,
           weekdaysInYear: rates.weekdays,
@@ -629,11 +642,13 @@ export function compareContracts(rawArgs: Record<string, unknown>): McpToolEnvel
         },
         mandate: {
           gross: mandateGross,
-          sickInsurance: mandateSick,
-          pit2: mandatePit2,
+          sickInsurance: effectiveMandateSick,
+          pit2: effectiveMandatePit2,
           studentUnder26: mandateStudent,
-          under26: mandateUnder26,
-          note: `Sole ZUS mandate (20% KUP), 12-month average with annual caps (${fmtZl0(rates.youthLimit)} youth, ${fmtZl0(rates.pitThreshold)} PIT, ${fmtZl0(rates.capER)} ZUS).`,
+          under26: effectiveMandateUnder26,
+          note: mandateStudent
+            ? `Student under 26 on a mandate contract: exempt from ZUS social and health insurance and from PIT up to the ${fmtZl0(rates.youthLimit)} annual under-26 relief limit.`
+            : `Sole ZUS mandate (20% KUP), 12-month average with annual caps (${fmtZl0(rates.youthLimit)} youth, ${fmtZl0(rates.pitThreshold)} PIT, ${fmtZl0(rates.capER)} ZUS).`,
           ...(mandateCapNotes.length ? { capNotes: mandateCapNotes } : {}),
         },
       },
@@ -705,7 +720,7 @@ export function compareContracts(rawArgs: Record<string, unknown>): McpToolEnvel
       },
       nonMonetaryDifferences: {
         paidLeave: 'An employment contract provides 20 or 26 days of paid annual leave. Under B2B and mandate contracts, paid leave is available only if the contract provides for it.',
-        sickLeave80: `Estimated monthly sick pay at the 80% rate is about ${fmtZl2(uopRes.sickPay)} under an employment contract and ${fmtZl2(b2bSameNominal.sickPay)} under B2B (${zusLabel}${b2bSick ? '' : ', without voluntary sickness insurance'}).`,
+        sickLeave80: `Estimated monthly sick pay at the 80% rate is about ${fmtZl2(uopRes.sickPay)} under an employment contract and ${fmtZl2(b2bSameNominal.sickPay)} under B2B (${zusLabel}${effectiveB2bSick ? '' : ', without voluntary sickness insurance'}).`,
         pensionContributionMonthly: `The ZUS pension account receives an average of ${fmtZl2(uopRes.pension)} per month under an employment contract (employee and employer shares), compared with ${fmtZl2(b2bSameNominal.pension)} per month under B2B (${zusLabel}).`,
         employmentProtection: 'Employment contracts are governed by the Labour Code, including rules on notice periods, overtime and employment protection. B2B contracts are agreements between businesses governed by the Civil Code.',
       },
@@ -718,7 +733,7 @@ export function compareContracts(rawArgs: Record<string, unknown>): McpToolEnvel
     explanation,
     nextSteps,
     primarySource: S.pitAct.name,
-    sources: comparisonSources(year, under26 || mandateUnder26 || mandateStudent),
+    sources: comparisonSources(year, under26 || effectiveMandateUnder26, ppk),
     asOfDate: year === 2027 ? PIT2027.checked : undefined,
     pathOrUrl: '/kalkulator-b2b-uop/',
     disclaimer: CALC_DISCLAIMER,
