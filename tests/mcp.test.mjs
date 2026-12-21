@@ -1252,6 +1252,120 @@ test('MCP accepts clarified scope, avoids a repeated question and distinguishes 
   }
 });
 
+test('MCP resolves pay words, tech stacks, specialisations and workplaces without false clarify_region and detects ASCII Polish prompts', async () => {
+  for (const [query, code] of [
+    // English pay suffixes
+    ['software engineer salary', '251'],
+    ['nurse pay', '222'],
+    ['accountant earnings', '331'],
+    ['software developer compensation', '251'],
+    ['software engineer rate', '251'],
+    ['software engineer range', '251'],
+    ['software engineer band', '251'],
+    // Polish pay suffixes
+    ['programista zarobki', '251'],
+    ['ksiegowa pensja', '331'],
+    ['pielegniarka wynagrodzenie', '222'],
+    ['programista widelki', '251'],
+    ['programista stawka', '251'],
+    // Tech stacks
+    ['programista Rust', '251'],
+    ['programista PHP', '251'],
+    ['programista Flutter', '251'],
+    ['software engineer Rust', '251'],
+    ['programista w Ruscie', '251'],
+    ['programista we Flutterze', '251'],
+    // ASCII Polish specialisations and technical acronyms
+    ['lekarz kardiolog', '221'],
+    ['nauczyciel matematyki', '234'],
+    ['spawacz TIG', '721'],
+    ['elektryk przemyslowy', '741'],
+    ['operator CNC', '722'],
+    ['inzynier CAD', '214'],
+    // Prepositional workplace nouns
+    ['nauczyciel w przedszkolu', '234'],
+    ['kucharz w hotelu', '512'],
+    ['kelner w hotelu', '513'],
+    ['programista w startupie', '251'],
+    ['teacher in kindergarten', '234'],
+    ['farmaceuta w aptece', '228'],
+    ['lekarz w gabinecie', '221'],
+    ['mechanik w warsztacie', '723'],
+    ['prawnik w kancelarii', '261'],
+    ['kelner w restauracji', '513'],
+    ['opiekunka w zlobku', '531'],
+  ]) {
+    const { rawResult, envelope } = await callRegionalTool('find_occupation', { query });
+    assert.notEqual(rawResult.isError, true, query);
+    assert.equal(envelope.data.intent, undefined, query);
+    assert.equal(envelope.data.detectedContext.region, 'polska', query);
+    assert.equal(envelope.data.matches[0]?.code, code, query);
+    assert.ok(envelope.nextSteps.length > 0, query);
+  }
+
+  for (const query of ['lekarz USA', 'nurse UK']) {
+    const { envelope } = await callRegionalTool('find_occupation', { query });
+    assert.equal(envelope.data.intent, 'unsupported_geography', query);
+    assert.deepEqual(envelope.data.matches, [], query);
+  }
+
+  for (const [query, label] of [
+    ['lekarz w Augsburgu', 'Augsburgu'],
+    ['nauczyciel Augsburg', 'Augsburg'],
+    ['spawacz Augsburg', 'Augsburg'],
+    ['kardiolog Augsburg', 'Augsburg'],
+    ['Ile zarabia kelner w Salonikach?', 'Salonikach'],
+  ]) {
+    const { envelope } = await callRegionalTool('find_occupation', { query });
+    assert.equal(envelope.data.intent, 'clarify_region', query);
+    assert.equal(envelope.data.detectedContext.region, null, query);
+    assert.deepEqual(envelope.data.matches, [], query);
+    assert.deepEqual(envelope.nextSteps, [], query);
+    assert.match(envelope.explanation, /miasto i kraj/, query);
+    assert.ok(envelope.explanation.includes(label), query);
+  }
+
+  for (const [query, label] of [
+    ['Accountant Augsburg', 'Augsburg'],
+    ['Software engineer Augsburg', 'Augsburg'],
+    ['Teacher Augsburg', 'Augsburg'],
+    ['nurse NYC', 'NYC'],
+    ['teacher in city of Rust', 'Rust'],
+    ['R&D manager Augsburg', 'Augsburg'],
+    ['nurse in Rust, employer in Warsaw', 'Rust'],
+    ['nurse in Spring, TX', 'Spring'],
+    ['nurse in College Station', 'College Station'],
+    ['nurse in Rustenburg', 'Rustenburg'],
+    ['nurse CAM', 'CAM'],
+    ['nurse Cam', 'Cam'],
+    ['nurse cam', 'cam'],
+    ['nurse CIMA', 'CIMA'],
+    ['nurse SAAS', 'SAAS'],
+    ['nurse PHP', 'PHP'],
+  ]) {
+    const { envelope } = await callRegionalTool('find_occupation', { query });
+    assert.equal(envelope.data.intent, 'clarify_region', query);
+    assert.equal(envelope.data.detectedContext.region, null, query);
+    assert.deepEqual(envelope.data.matches, [], query);
+    assert.deepEqual(envelope.nextSteps, [], query);
+    assert.match(envelope.explanation, /city and country/, query);
+    assert.ok(envelope.explanation.includes(label), query);
+    if (query === 'nurse in Rust, employer in Warsaw') {
+      assert.equal(envelope.data.locations, undefined, query);
+      assert.doesNotMatch(envelope.explanation, /Warsaw|Warszawa/i, query);
+    }
+  }
+
+  const { envelope: explicitBudowa } = await callRegionalTool('find_occupation', {
+    query: 'programista, miasto: Budowa, Polska',
+  });
+  assert.equal(explicitBudowa.data.intent, 'unsupported_geography');
+  assert.equal(explicitBudowa.data.detectedContext.region, null);
+  assert.deepEqual(explicitBudowa.data.matches, []);
+  assert.deepEqual(explicitBudowa.nextSteps, []);
+  assert.match(explicitBudowa.explanation, /w Polsce.*Budowa.*niedostępny/);
+});
+
 test('MCP geography keeps foreign scopes, domestic names and explicit comparison arguments distinct', async () => {
   for (const query of [
     'Pielęgniarka Berlin',
@@ -1655,6 +1769,88 @@ test('Tool schemas reject unknown arguments, invalid types, and illegal flat-tax
   assert.equal(conflict2026Result.isError, true);
   assert.match(conflict2026Envelope.error, /gross.*employmentNet.*not both/i);
   assert.equal(conflict2026Envelope.ratesYear, 2026);
+});
+
+test('get_occupation_salary normalizes Polish slugs and suggests close matches on typos', async () => {
+  for (const [inputSlug, expectedSlug, slugField] of [
+    ['księgowa', 'ksiegowa', 'roleSlug'],
+    ['Pielęgniarka', 'pielegniarka', 'roleSlug'],
+    ['sędzia', 'sedzia', 'slug'],
+    ['strażak', 'strazak', 'slug'],
+    ['kurator sądowy', 'kurator-sadowy', 'slug'],
+    ['kurator_sądowy', 'kurator-sadowy', 'slug'],
+    ['  Ratownik--Medyczny  ', 'ratownik-medyczny', 'roleSlug'],
+    ['opiekunka_w_żłobku', 'opiekunka-w-zlobku', 'roleSlug'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', { slug: inputSlug });
+    assert.notEqual(rawResult.isError, true, `Expected "${inputSlug}" to resolve to "${expectedSlug}"`);
+    assertUnifiedEnvelope(envelope);
+    assert.equal(envelope.data[slugField], expectedSlug);
+    assert.match(envelope.data.canonicalUrl, new RegExp(`/zarobki/${expectedSlug}/`));
+  }
+
+  for (const [typoSlug, expectedSuggestion] of [
+    ['programsta', 'programista'],
+    ['progarmista', 'programista'],
+    ['pielegnarka', 'pielegniarka'],
+    ['księgow', 'ksiegowa'],
+    ['kurator-sadwy', 'kurator-sadowy'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', { slug: typoSlug });
+    assert.equal(rawResult.isError, true, `Expected typo "${typoSlug}" to fail`);
+    assert.match(
+      envelope.error,
+      new RegExp(`Did you mean "${expectedSuggestion}"\\?.*find_occupation`),
+      `Expected suggestion "${expectedSuggestion}" before find_occupation for "${typoSlug}", got: ${envelope.error}`,
+    );
+  }
+
+  for (const invalidSlug of [
+    'prezydent-usa',
+    'programista-java',
+    'lekarz-rodzinny',
+    'zgadywany-slug-xyz',
+    '---',
+    '!!!',
+    '///',
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', { slug: invalidSlug });
+    assert.equal(rawResult.isError, true, `Expected "${invalidSlug}" to fail`);
+    assert.match(envelope.error, /Unknown occupation slug/);
+    assert.match(envelope.error, /find_occupation/);
+    assert.doesNotMatch(envelope.error, /Did you mean/);
+  }
+
+  for (const [aliasSlug, gusCode] of [
+    ['piekarz', '751'],
+    ['dekarz', '712'],
+    ['tokarz', '722'],
+    ['rolnik', '611'],
+    ['welder', '721'],
+    ['kupiec', '332'],
+    ['straznik', '541'],
+    ['strażnik', '541'],
+    ['lakiernik', '713'],
+    ['frezer', '722'],
+  ]) {
+    for (const args of [{ slug: aliasSlug }, { slug: aliasSlug, code: gusCode }]) {
+      const { rawResult, envelope } = await callToolHttp('get_occupation_salary', args);
+      assert.equal(rawResult.isError, true, `Expected known alias ${JSON.stringify(args)} to fail slug lookup`);
+      assert.match(envelope.error, /Unknown occupation slug/);
+      assert.match(envelope.error, /find_occupation/);
+      assert.doesNotMatch(
+        envelope.error,
+        /Did you mean/,
+        `Known alias ${JSON.stringify(args)} must not suggest an unrelated occupation, got: ${envelope.error}`,
+      );
+    }
+  }
+
+  const { rawResult: blankResult, envelope: blankEnvelope } = await callToolHttp('get_occupation_salary', {
+    slug: '   ',
+  });
+  assert.equal(blankResult.isError, true);
+  assert.match(blankEnvelope.error, /Provide a slug/);
 });
 
 test('get_occupation_salary enforces length bounds on region, slug, and code without super-linear parsing', async () => {
@@ -2362,7 +2558,7 @@ test('Contract matrix covers resources/prompts lists, level/slug boundaries, com
   }
 
   // 2. get_occupation_salary rejects empty/whitespace level strings, defaults omitted level to typical,
-  //    and rejects diacritic or spaced slugs.
+  //    normalizes Polish diacritic slugs to canonical slugs, and rejects unknown multi-word slugs.
   const { rawResult: omittedLevelRes, envelope: omittedLevelEnv } = await callToolHttp('get_occupation_salary', {
     slug: 'programista',
   });
@@ -2378,7 +2574,16 @@ test('Contract matrix covers resources/prompts lists, level/slug boundaries, com
     assert.match(envelope.error, /typical, junior, mid, senior, lead/);
   }
 
-  for (const badSlug of ['księgowa', 'pielęgniarka', 'programista java', 'inżynier danych']) {
+  for (const [diacriticSlug, canonicalSlug] of [
+    ['księgowa', 'ksiegowa'],
+    ['pielęgniarka', 'pielegniarka'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', { slug: diacriticSlug });
+    assert.notEqual(rawResult.isError, true, `Expected normalized lookup for slug=${JSON.stringify(diacriticSlug)}`);
+    assert.equal(envelope.data.roleSlug, canonicalSlug);
+  }
+
+  for (const badSlug of ['programista java', 'inżynier danych']) {
     const { rawResult, envelope } = await callToolHttp('get_occupation_salary', { slug: badSlug });
     assert.equal(rawResult.isError, true, `Expected validation error for slug=${JSON.stringify(badSlug)}`);
     assert.match(envelope.error, /Unknown occupation slug/);
