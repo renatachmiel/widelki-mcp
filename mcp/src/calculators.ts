@@ -440,6 +440,12 @@ export function compareContracts(rawArgs: Record<string, unknown>): McpToolEnvel
     'Enter "flat_rate", "flat_tax", or "progressive" in b2bForm.',
   );
 
+  if (rawArgs.b2bFlatRate !== undefined && privateForm !== 'ryczalt') {
+    throw new ToolInputError(
+      'b2bFlatRate applies only when b2bForm is "flat_rate". Omit b2bFlatRate when b2bForm is "flat_tax" or "progressive".',
+    );
+  }
+
   const b2bFlatRate = rawArgs.b2bFlatRate === undefined
     ? B2B_DEFAULTS.ryczaltRate
     : parseFlatRate(rawArgs.b2bFlatRate);

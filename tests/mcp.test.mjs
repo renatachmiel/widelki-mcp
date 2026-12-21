@@ -1608,6 +1608,9 @@ test('Tool schemas reject unknown arguments, invalid types, and illegal flat-tax
     ['calculate_net_pay', { amount: 10_000, unknownOpt: true }],
     ['compare_contracts', { gross: 10_000, b2bFlatRate: 0.5 }],
     ['compare_contracts', { gross: 10_000, b2bFlatRate: 1 }],
+    ['compare_contracts', { gross: 15_000, b2bForm: 'flat_tax', b2bFlatRate: 0.19 }],
+    ['compare_contracts', { gross: 15_000, b2bForm: 'flat_tax', b2bFlatRate: 0.12 }],
+    ['compare_contracts', { gross: 15_000, b2bForm: 'progressive', b2bFlatRate: 0.12 }],
     ['compare_contracts', { gross: 10_000, b2bUnpaidDays: 12.5 }],
     ['compare_contracts', { gross: 10_000, foo: 'bar' }],
     ['compare_contracts', { gross: 10_000, employmentNet: 20_000 }],
@@ -1617,6 +1620,24 @@ test('Tool schemas reject unknown arguments, invalid types, and illegal flat-tax
   ]) {
     const { rawResult } = await callToolHttp(tool, badArgs);
     assert.equal(rawResult.isError, true, `Expected a validation error for ${tool} with ${JSON.stringify(badArgs)}`);
+  }
+
+  for (const args of [
+    { gross: 15_000, b2bForm: 'flat_tax', b2bFlatRate: 0.19 },
+    { gross: 15_000, b2bForm: 'flat_tax', b2bFlatRate: 0.12 },
+    { gross: 15_000, b2bForm: 'progressive', b2bFlatRate: 0.12 },
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('compare_contracts', args);
+    assert.equal(rawResult.isError, true);
+    assert.match(envelope.error, /b2bFlatRate applies only when b2bForm is "flat_rate"/);
+    assert.match(envelope.error, /"flat_tax" or "progressive"/);
+  }
+
+  for (const b2bForm of ['flat_tax', 'progressive']) {
+    const { rawResult, envelope } = await callToolHttp('compare_contracts', { gross: 15_000, b2bForm });
+    assert.equal(rawResult.isError, undefined);
+    assert.equal(envelope.data.assumptions.b2b.form, b2bForm);
+    assert.equal(envelope.data.assumptions.b2b.flatRate, null);
   }
 
   const { rawResult: conflictResult, envelope: conflictEnvelope } = await callToolHttp(
@@ -1683,6 +1704,10 @@ test('English 0.2 tool contract rejects old names and validates follow-up calls'
   assert.deepEqual(schemas.calculate_net_pay.properties.mode.enum, ['gross', 'net']);
   assert.ok(schemas.calculate_net_pay.properties.higherDeductibleExpenses);
   assert.deepEqual(schemas.compare_contracts.properties.b2bForm.enum, ['flat_rate', 'flat_tax', 'progressive']);
+  assert.equal(schemas.compare_contracts.properties.b2bFlatRate.type, 'number');
+  assert.equal(Object.hasOwn(schemas.compare_contracts.properties.b2bFlatRate, 'enum'), false);
+  assert.equal(Object.hasOwn(schemas.compare_contracts.properties.b2bFlatRate, 'default'), false);
+  assert.match(schemas.compare_contracts.properties.b2bFlatRate.description, /flat_rate/);
   assert.deepEqual(schemas.compare_contracts.properties.b2bSocialInsurance.enum, ['full', 'reduced', 'start_relief']);
   assert.equal(tools.some(({ inputSchema }) => Object.hasOwn(inputSchema, 'anyOf')), false);
   for (const tool of tools) {
@@ -1790,6 +1815,131 @@ test('Worker and tool results reference only the public service and official sou
   ]) {
     checkLinks(JSON.stringify((await callToolHttp(name, args)).envelope));
   }
+});
+
+test('compare_contracts b2bFlatRate schema stays compatible with percent-form inputs and avoids client default injection', async () => {
+  const listRes = await mcpPost({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
+  const { result: { tools } } = await listRes.json();
+  const compareSchema = tools.find(({ name }) => name === 'compare_contracts').inputSchema;
+  const flatRateProp = compareSchema.properties.b2bFlatRate;
+
+  // Schema must remain compatible with both decimal (0.12, 0.085) and percent-form (12, 8.5) numbers.
+  assert.equal(flatRateProp.type, 'number');
+  assert.equal(Object.hasOwn(flatRateProp, 'enum'), false);
+  assert.equal(Object.hasOwn(flatRateProp, 'default'), false);
+  assert.equal(Object.hasOwn(flatRateProp, 'minimum'), false);
+  assert.equal(Object.hasOwn(flatRateProp, 'maximum'), false);
+  assert.match(flatRateProp.description, /flat_rate/);
+
+  for (const [inputRate, expectedRate] of [[12, 0.12], [8.5, 0.085]]) {
+    const { rawResult, envelope } = await callToolHttp('compare_contracts', {
+      gross: 15_000,
+      b2bForm: 'flat_rate',
+      b2bFlatRate: inputRate,
+    });
+    assert.equal(rawResult.isError, undefined, `Expected percent-form b2bFlatRate ${inputRate} to succeed`);
+    assert.equal(envelope.data.assumptions.b2b.flatRate, expectedRate);
+  }
+
+  // Simulate an MCP client that auto-populates all schema `default` values onto non-flat_rate calls.
+  const schemaDefaults = Object.fromEntries(
+    Object.entries(compareSchema.properties)
+      .filter(([, prop]) => Object.hasOwn(prop, 'default'))
+      .map(([key, prop]) => [key, prop.default]),
+  );
+  assert.equal(Object.hasOwn(schemaDefaults, 'b2bFlatRate'), false);
+
+  for (const b2bForm of ['flat_tax', 'progressive']) {
+    const { rawResult, envelope } = await callToolHttp('compare_contracts', {
+      ...schemaDefaults,
+      gross: 15_000,
+      b2bForm,
+    });
+    assert.equal(rawResult.isError, undefined, `Expected ${b2bForm} with schema defaults to succeed`);
+    assert.equal(envelope.data.assumptions.b2b.form, b2bForm);
+    assert.equal(envelope.data.assumptions.b2b.flatRate, null);
+  }
+});
+
+test('Indexed phrase and region lookups preserve multi-cue comparisons, punctuation, English suppression, and multi-target aliases', async () => {
+  // Multi-cue comparison across many cities; repeated calls confirm hoisted global regex never leaks lastIndex.
+  const multiCue = 'Porównaj zarobki: pielęgniarka w Warszawie czy w Krakowie albo w Gdańsku i w Gdyni lub we Wrocławiu vs w Poznaniu oraz w Szczecinie, czy w Lublinie i w Łodzi';
+  const { envelope: firstRun } = await callToolHttp('find_occupation', { query: multiCue });
+  const { envelope: secondRun } = await callToolHttp('find_occupation', { query: multiCue });
+  assert.deepEqual(secondRun, firstRun);
+  assert.equal(firstRun.data.intent, 'compare_locations');
+  assert.equal(firstRun.data.locations.length, 9);
+  assert.equal(firstRun.data.matches[0]?.roleSlug, 'pielegniarka');
+  assert.equal(firstRun.nextSteps.length, 8); // Gdańsk and Gdynia share pomorskie.
+
+  // Punctuation, symbols, and hyphenated slugs resolve through the first-token index with word boundaries intact.
+  for (const [query, expectedCode, expectedSlug] of [
+    ['kierowca C+E', '833', 'kierowca-tira'],
+    ['.NET', '251', null],
+    ['programista .NET', '251', 'programista'],
+    ['C#', '251', null],
+    ['C++', '251', null],
+    ['R&D manager', '122', null],
+    ['UX/UI designer', '216', null],
+    ['ratownik-medyczny', '224', 'ratownik-medyczny'],
+    ['kurator-sadowy', null, 'kurator-sadowy'],
+  ]) {
+    const { envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(envelope.data.matches[0]?.code, expectedCode, query);
+    assert.equal(envelope.data.matches[0]?.roleSlug, expectedSlug, query);
+  }
+
+  // addedEnglish suppression: "architect" (216) must not leak into "software architect" (251),
+  // while standalone "architect" still resolves to architekt (216).
+  const { envelope: swArch } = await callToolHttp('find_occupation', { query: 'software architect' });
+  assert.equal(swArch.data.matches[0]?.code, '251');
+  assert.equal(swArch.data.matches.some((m) => m.code === '216' || m.roleSlug === 'architekt'), false);
+  const { envelope: arch } = await callToolHttp('find_occupation', { query: 'architect' });
+  assert.equal(arch.data.matches[0]?.code, '216');
+  assert.equal(arch.data.matches[0]?.roleSlug, 'architekt');
+
+  // Multi-target alias preserves every distinct target group after PHRASE_CANDIDATES deduplication.
+  const { envelope: sales } = await callToolHttp('find_occupation', { query: 'sales' });
+  assert.equal(sales.data.ambiguous, true);
+  const salesCodes = sales.data.matches.map((m) => m.code);
+  assert.ok(salesCodes.includes('332'), `Expected GUS 332 in ${JSON.stringify(salesCodes)}`);
+  assert.ok(salesCodes.includes('522'), `Expected GUS 522 in ${JSON.stringify(salesCodes)}`);
+
+  // Multi-word tail phrase protection keeps multi-word roles from triggering unknown-place clarification.
+  const { envelope: whMgr } = await callToolHttp('find_occupation', { query: 'kierownik magazynu' });
+  assert.equal(whMgr.data.intent, undefined);
+  assert.equal(whMgr.data.matches[0]?.code, '132');
+
+  // Multiword place aliases with punctuation preserve regex boundary semantics in both lookup directions.
+  const { envelope: zgWest } = await callToolHttp('find_occupation', {
+    query: 'pielęgniarka, miejsce pracy: Zielona Góra-Zachód',
+  });
+  assert.equal(zgWest.data.intent, undefined);
+  assert.equal(zgWest.data.detectedContext.region, 'lubuskie');
+  assert.equal(zgWest.data.matches[0]?.roleSlug, 'pielegniarka');
+
+  const { envelope: krZgAugsburg } = await callToolHttp('find_occupation', {
+    query: 'nurse Kraków/Zielona Góra vs Augsburg',
+  });
+  assert.equal(krZgAugsburg.data.intent, 'clarify_region');
+  assert.equal(krZgAugsburg.data.detectedContext.region, null);
+  assert.match(krZgAugsburg.explanation, /Augsburg/);
+  assert.deepEqual(krZgAugsburg.data.matches, []);
+
+  // Employer origin detection normalizes whitespace before bounding the prefix and respects longest multiword aliases.
+  const { envelope: spacedEmployer } = await callToolHttp('find_occupation', {
+    query: `nurse, company${' '.repeat(85)}based in Augsburg`,
+  });
+  assert.equal(spacedEmployer.data.intent, undefined);
+  assert.equal(spacedEmployer.data.detectedContext.region, 'polska');
+  assert.equal(spacedEmployer.data.matches[0]?.roleSlug, 'pielegniarka');
+
+  const { envelope: lowerSilesiaEmployer } = await callToolHttp('find_occupation', {
+    query: 'nurse, company from Lower Silesia vs Augsburg',
+  });
+  assert.equal(lowerSilesiaEmployer.data.intent, undefined);
+  assert.equal(lowerSilesiaEmployer.data.detectedContext.region, 'polska');
+  assert.equal(lowerSilesiaEmployer.data.matches[0]?.roleSlug, 'pielegniarka');
 });
 
 test('Net inputs enforce the 1,000,000 PLN monthly gross ceiling and emit valid nextSteps at every boundary', async () => {
@@ -2250,33 +2400,30 @@ test('Contract matrix covers resources/prompts lists, level/slug boundaries, com
   assert.equal(bothInputsEnv.ratesYear, 2027);
 
   // 4. compare_contracts with b2bFlatRate paired with non-flat_rate b2bForm:
-  //    valid statutory rate is accepted and ignored in assumptions/results; illegal rate is still rejected.
+  //    omitting b2bFlatRate succeeds with flatRate=null; supplying b2bFlatRate (valid or invalid) is rejected by the regime guard.
   for (const b2bForm of ['flat_tax', 'progressive']) {
     const { rawResult: baseRes, envelope: baseEnv } = await callToolHttp('compare_contracts', {
       gross: 10_000,
       b2bForm,
     });
     assert.notEqual(baseRes.isError, true);
+    assert.equal(baseEnv.data.assumptions.b2b.form, b2bForm);
+    assert.equal(baseEnv.data.assumptions.b2b.flatRate, null);
 
-    const { rawResult: pairedRes, envelope: pairedEnv } = await callToolHttp('compare_contracts', {
-      gross: 10_000,
-      b2bForm,
-      b2bFlatRate: 0.085,
-    });
-    assert.notEqual(pairedRes.isError, true, `Expected valid b2bFlatRate to be accepted with b2bForm=${b2bForm}`);
-    assert.equal(pairedEnv.data.assumptions.b2b.form, b2bForm);
-    assert.equal(pairedEnv.data.assumptions.b2b.flatRate, null);
-    assert.equal(
-      pairedEnv.data.b2b.atSameNominalAmount.netInPocketAvgMonthly,
-      baseEnv.data.b2b.atSameNominalAmount.netInPocketAvgMonthly,
-    );
-
-    const { rawResult: illegalRateRes } = await callToolHttp('compare_contracts', {
-      gross: 10_000,
-      b2bForm,
-      b2bFlatRate: 0.5,
-    });
-    assert.equal(illegalRateRes.isError, true, `Expected illegal b2bFlatRate to fail even with b2bForm=${b2bForm}`);
+    for (const b2bFlatRate of [0.085, 0.5]) {
+      const { rawResult: pairedRes, envelope: pairedEnv } = await callToolHttp('compare_contracts', {
+        gross: 10_000,
+        b2bForm,
+        b2bFlatRate,
+      });
+      assert.equal(
+        pairedRes.isError,
+        true,
+        `Expected b2bFlatRate=${b2bFlatRate} to be rejected with b2bForm=${b2bForm}`,
+      );
+      assert.match(pairedEnv.error, /b2bFlatRate applies only when b2bForm is "flat_rate"/);
+      assert.match(pairedEnv.error, /Omit b2bFlatRate when b2bForm is "flat_tax" or "progressive"/);
+    }
   }
 
   // 5. High-net calculate_net_pay (mode: 'net') and high employmentNet compare_contracts nextSteps round-trips:
