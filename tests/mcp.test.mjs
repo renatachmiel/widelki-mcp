@@ -1944,18 +1944,19 @@ test('Contract matrix covers resources/prompts lists, level/slug boundaries, com
     assert.match(envelope.error, /find_occupation/);
   }
 
-  // 3. compare_contracts with both gross and employmentNet supplied uses gross precedence.
+  // 3. compare_contracts accepts gross alone, but rejects supplying both gross and employmentNet together.
   const { rawResult: grossOnlyRes, envelope: grossOnlyEnv } = await callToolHttp('compare_contracts', {
     gross: 10_000,
   });
   assert.notEqual(grossOnlyRes.isError, true);
+  assert.equal(grossOnlyEnv.data.uop.gross, 10_000);
   const { rawResult: bothInputsRes, envelope: bothInputsEnv } = await callToolHttp('compare_contracts', {
     gross: 10_000,
     employmentNet: 20_000,
   });
-  assert.notEqual(bothInputsRes.isError, true);
-  assert.equal(bothInputsEnv.data.uop.gross, 10_000);
-  assert.equal(bothInputsEnv.data.uop.netAvgMonthly, grossOnlyEnv.data.uop.netAvgMonthly);
+  assert.equal(bothInputsRes.isError, true);
+  assert.match(bothInputsEnv.error, /gross.*employmentNet.*not both/i);
+  assert.equal(bothInputsEnv.ratesYear, 2027);
 
   // 4. compare_contracts with b2bFlatRate paired with non-flat_rate b2bForm:
   //    valid statutory rate is accepted and ignored in assumptions/results; illegal rate is still rejected.
