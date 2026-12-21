@@ -114,7 +114,7 @@ export const TOOLS: McpToolDefinition[] = [
       properties: {
         amount: {
           type: 'number',
-          description: 'Monthly amount in PLN (1 to 1,000,000).',
+          description: 'Monthly amount in PLN (1 to 1,000,000 gross; in net mode, bounded by the 1,000,000 PLN monthly gross equivalent).',
           minimum: 1,
           maximum: 1000000,
         },
@@ -127,7 +127,7 @@ export const TOOLS: McpToolDefinition[] = [
         year: {
           type: 'integer',
           enum: [2026, 2027],
-          description: 'Tax and contribution rate year (2026 or 2027). If omitted, the server switches from 2026 to 2027 at midnight in Poland on 1 January 2027.',
+          description: 'Tax and contribution rate year (2026 or 2027). Defaults to 2027.',
         },
         ppk: {
           type: 'boolean',
@@ -157,21 +157,26 @@ export const TOOLS: McpToolDefinition[] = [
     name: 'compare_contracts',
     title: 'Compare employment, B2B and mandate contracts in Poland',
     description:
-      'Compares employment, B2B and a contract of mandate using 2026 rates only, with a separate employment-only 2027 reference.\nPL: umowa o pracę, B2B, zlecenie, UoP, na rękę, faktura',
+      'Compares employment, B2B and a contract of mandate using 2026 or 2027 rates.\nPL: umowa o pracę, B2B, zlecenie, UoP, na rękę, faktura',
     inputSchema: {
       type: 'object',
       properties: {
+        year: {
+          type: 'integer',
+          enum: [2026, 2027],
+          description: 'Tax and contribution rate year (2026 or 2027). Defaults to 2027.',
+        },
         gross: {
           type: 'number',
-          description: 'Monthly gross pay on an employment contract in PLN. Required if employmentNet is omitted.',
+          description: 'Monthly gross pay on an employment contract in PLN. Pass either gross or employmentNet, not both.',
           minimum: 1,
           maximum: 1000000,
         },
         employmentNet: {
           type: 'number',
-          description: 'January take-home pay on an employment contract in PLN, as an alternative to gross.',
+          description: 'January take-home pay on an employment contract in PLN (bounded by the 1,000,000 PLN monthly gross equivalent). Pass either gross or employmentNet, not both.',
           minimum: 1,
-          maximum: 700000,
+          maximum: 610000,
         },
         b2bRate: {
           type: 'number',
@@ -202,8 +207,7 @@ export const TOOLS: McpToolDefinition[] = [
         },
         b2bFlatRate: {
           type: 'number',
-          description: 'Statutory B2B flat-rate tax on revenue, as a fraction (e.g. 0.085 for 8.5% or 0.12 for 12%). Defaults to 0.12.',
-          default: 0.12,
+          description: 'Statutory B2B flat-rate tax on revenue (0.02, 0.03, 0.055, 0.085, 0.10, 0.12, 0.125, 0.14, 0.15, 0.17; percent form like 12 or 8.5 also accepted). Applies only when b2bForm is "flat_rate" (defaults to 0.12 when omitted).',
         },
         b2bSocialInsurance: {
           type: 'string',
@@ -225,7 +229,7 @@ export const TOOLS: McpToolDefinition[] = [
         },
         b2bUnpaidDays: {
           type: 'integer',
-          description: 'Working days per year not billed under B2B. Defaults to 28 (20 days of leave and eight weekday public holidays in 2026). Use 0 if all working days are paid.',
+          description: 'Working days per year not billed under B2B. Defaults to 28 (20 days of leave and eight weekday public holidays). Use 0 if all working days are paid.',
           minimum: 0,
           maximum: 261,
           default: 28,
@@ -283,7 +287,7 @@ function isToolName(name: string): name is ToolName {
 }
 
 function toolResult(payload: Record<string, unknown>): CallToolOutcome {
-  return { content: [{ type: 'text', text: JSON.stringify(payload, null, 2) }], structuredContent: payload };
+  return { content: [{ type: 'text', text: JSON.stringify(payload) }], structuredContent: payload };
 }
 
 export function toolInputFailure(name: string, args: unknown, error: string): CallToolOutcome {

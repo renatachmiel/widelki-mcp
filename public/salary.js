@@ -44,15 +44,17 @@
     311: ['technik', 'technik mechanik', 'technik budownictwa', 'kreslarz', 'technik elektryk', 'technik automatyk', 'automatyk', 'automatyk utrzymania ruchu', 'technik mechatronik', 'kontroler jakosci', 'technik jakosci', 'laborant', 'technik technolog', 'technolog', 'inspektor nadzoru', 'diagnosta samochodowy'],
     312: ['mistrz produkcji', 'brygadzista', 'kierownik zmiany', 'lider produkcji', 'lider zmiany', 'majster', 'shift leader', 'team leader produkcji', 'supervisor produkcji'],
     313: ['operator procesu', 'operator sterowni', 'dyspozytor energii'],
+    314: ['lesniczy', 'podlesniczy', 'technik lesnik', 'technik rolnik', 'technik technologii zywnosci'],
     315: ['pilot', 'pilot samolotu', 'pilot liniowy', 'kapitan statku', 'oficer na statku', 'kontroler ruchu lotniczego', 'oficer pokladowy', 'nawigator'],
     321: ['technik farmaceutyczny', 'technik radiologii', 'technik elektroradiologii', 'technik elektroradiolog', 'elektroradiolog', 'technik dentystyczny'],
     322: ['dietetyk'],
+    324: ['technik weterynarii', 'laborant weterynaryjny'],
     325: ['terapeuta zajeciowy', 'terapeuta', 'terapeuta uzaleznien', 'asystentka stomatologiczna', 'asystent stomatologiczny', 'higienistka stomatologiczna'],
     331: ['ksiegowa', 'ksiegowy', 'specjalista ds ksiegowosci', 'accountant', 'samodzielny ksiegowy', 'samodzielna ksiegowa', 'specjalista ds rozliczen', 'accounts payable', 'accounts receivable', 'ap specialist', 'ar specialist', 'gl accountant', 'specjalista ds finansowo-ksiegowych', 'kasjer walutowy'],
     /* „sale” i „sales” bez własnego aliasu dostają ten sam wynik co „sales engineer”.
        Krótki alias stawia handlowca (332) przed inżynierem. Dłuższe frazy dalej wygrywają. */
     332: ['przedstawiciel handlowy', 'handlowiec', 'sale', 'sales', 'sales representative', 'account executive', 'inside sales', 'specjalista ds zakupow', 'kupiec', 'zakupowiec', 'buyer', 'purchaser', 'agent ubezpieczeniowy', 'doradca handlowy', 'doradca klienta', 'telemarketer', 'sprzedawca b2b', 'medical representative', 'przedstawiciel medyczny', 'opiekun klienta'],
-    333: ['spedytor', 'freight forwarder', 'forwarder', 'specjalista ds spedycji', 'agent celny', 'organizator imprez', 'agent turystyczny', 'broker'],
+    333: ['spedytor', 'freight forwarder', 'forwarder', 'specjalista ds spedycji', 'agent celny', 'organizator imprez', 'broker'],
     334: ['asystentka zarzadu', 'asystent zarzadu', 'office manager', 'specjalista ds administracyjnych', 'asystentka', 'asystent', 'personal assistant', 'executive assistant', 'koordynator biura', 'administrator biura', 'sekretarz medyczny', 'rejestratorka medyczna'],
     335: ['inspektor', 'urzednik', 'kontroler skarbowy', 'inspektor pracy', 'celnik'],
     341: ['asystent prawny', 'paralegal', 'kurator', 'specjalista ds socjalnych', 'opiekun osoby starszej', 'opiekunka osob starszych', 'opiekun osob starszych', 'opiekunka osoby starszej', 'opiekun w dps', 'opiekun w domu pomocy spolecznej', 'opiekunka srodowiskowa', 'asystent rodziny'],
@@ -64,7 +66,7 @@
     412: ['sekretarka', 'sekretarz'],
     413: ['operator wprowadzania danych', 'data entry'],
     421: ['krupier', 'krupierka', 'bukmacher', 'kasjer bankowy', 'doradca bankowy', 'windykator', 'specjalista ds windykacji', 'kasjer w banku'],
-    422: ['obsluga klienta', 'customer service', 'konsultant call center', 'konsultant infolinii', 'specjalista ds obslugi klienta', 'customer support', 'recepcjonista', 'recepcjonistka', 'konsultant telefoniczny', 'customer service specialist', 'pracownik recepcji'],
+    422: ['agent turystyczny', 'pracownik biura podrozy', 'obsluga klienta', 'customer service', 'konsultant call center', 'konsultant infolinii', 'specjalista ds obslugi klienta', 'customer support', 'recepcjonista', 'recepcjonistka', 'konsultant telefoniczny', 'customer service specialist', 'pracownik recepcji'],
     431: ['specjalista ds plac', 'payroll', 'payroll specialist', 'kadry i place', 'specjalista ds kadr i plac', 'fakturzysta', 'fakturzystka', 'pracownik ksiegowosci'],
     432: ['magazynier', 'logistyk', 'specjalista ds logistyki', 'planista', 'planista produkcji', 'dyspozytor', 'dyspozytor transportu', 'koordynator logistyki', 'specjalista ds planowania', 'kontroler magazynu', 'logistics specialist', 'supply chain specialist', 'demand planner', 'dyspozytor magazynu'],
     441: ['archiwista', 'kurier wewnetrzny', 'pracownik poczty', 'listonosz'],
@@ -80,8 +82,9 @@
     524: ['promotor', 'hostessa', 'konsultant sprzedazy', 'sprzedawca na stacji'],
     531: ['opiekunka dziecieca', 'niania', 'asystent nauczyciela', 'opiekunka w zlobku'],
     532: ['opiekun medyczny', 'sanitariusz'],
-    541: ['ochroniarz', 'pracownik ochrony', 'straznik', 'agent ochrony', 'security guard', 'pracownik security'],
+    541: ['ochroniarz', 'pracownik ochrony', 'straznik', 'agent ochrony', 'security guard', 'pracownik security', 'portier'],
     611: ['ogrodnik', 'rolnik'],
+    621: ['drwal', 'pilarz drzew', 'robotnik lesny', 'wozak zrywkarz'],
     711: ['murarz', 'ciesla', 'zbrojarz', 'betoniarz', 'robotnik budowlany', 'stolarz budowlany'],
     712: ['hydraulik', 'monter instalacji', 'glazurnik', 'dekarz', 'instalator', 'monter instalacji sanitarnych', 'tynkarz', 'monter klimatyzacji'],
     713: ['malarz', 'lakiernik', 'kominiarz', 'mistrz kominiarski'],
@@ -104,13 +107,17 @@
     834: ['operator wozka widlowego', 'operator wozka', 'operator koparki', 'operator dzwigu', 'wozkowy'],
     835: ['marynarz', 'starszy marynarz', 'bosman', 'matros'],
     911: ['sprzataczka', 'sprzatacz', 'pracownik porzadkowy', 'pokojowa'],
+    931: ['grabarz', 'kopacz', 'robotnik drogowy'],
     932: ['pracownik produkcji', 'pakowacz', 'pracownik fizyczny', 'pomocnik', 'operator pakowania', 'sortowacz'],
     933: ['pracownik magazynu', 'kompletujacy', 'picker', 'pracownik magazynowy'],
     941: ['pomoc kuchenna', 'pomocnik kucharza'],
     961: ['smieciarz', 'ladowacz nieczystosci', 'pracownik oczyszczania miasta', 'zamiatacz ulic', 'sortowacz odpadow']
   };
   const ALIAS_LIST = [];
-  Object.entries(ALIASES).forEach(([code, list]) => list.forEach(a => ALIAS_LIST.push({ a: norm(a), code })));
+  Object.entries(ALIASES).forEach(([code, list]) => list.forEach(a => {
+    const n = norm(a);
+    ALIAS_LIST.push({ a: n, code, tw: n.split(' ') });
+  }));
   ALIAS_LIST.sort((x, y) => y.a.length - x.a.length);
   const LEVEL_RX = [
     ['lead', /\b(lead|leader|principal|staff|ekspert|expert|glowny|naczelny)\b/],
@@ -119,8 +126,9 @@
     ['mid', /\b(mid|regular|samodzielny|samodzielna)\b/]
   ];
   const CITIES = {
-    warszawa: ['warszawa', 'warszawie', 'warsaw', 'piaseczno', 'pruszkow', 'legionowo', 'otwock', 'grodzisk mazowiecki', 'mazowieckie'],
+    warszawa: ['warszawa', 'warszawie', 'warsaw', 'piaseczno', 'pruszkow', 'legionowo', 'otwock', 'grodzisk mazowiecki'],
     'mazowieckie-reg': ['radom', 'radomiu', 'plock', 'plocku', 'siedlce', 'ostroleka', 'ciechanow'],
+    mazowieckie: ['mazowieckie'],
     'małopolskie': ['krakow', 'krakowie', 'cracow', 'tarnow', 'nowy sacz', 'malopolska', 'malopolskie'],
     'dolnośląskie': ['wroclaw', 'wroclawiu', 'legnica', 'walbrzych', 'jelenia gora', 'dolnoslaskie', 'dolny slask'],
     'wielkopolskie': ['poznan', 'poznaniu', 'kalisz', 'konin', 'pila', 'leszno', 'wielkopolska', 'wielkopolskie'],
@@ -137,6 +145,7 @@
     'opolskie': ['opole', 'opolu', 'opolskie'],
     'lubuskie': ['zielona gora', 'gorzow', 'gorzow wielkopolski', 'lubuskie']
   };
+  const CITY_WORDS = new Set(Object.values(CITIES).flat().join(' ').split(' '));
 
   let DATA = null;
   const byCode = {};
@@ -148,7 +157,9 @@
   };
 
   /* Rozpoznanie roli z krótkiego zapytania albo z całego ogłoszenia. */
-  function parse(raw, fromAdField = false) {
+  function parse(raw, options = false) {
+    const fromAdField = typeof options === 'object' && options !== null ? Boolean(options.fromAdField) : Boolean(options);
+    const useSuggest = typeof options === 'object' && options !== null ? options.suggest !== false : true;
     const full = norm(raw);
     const lines = String(raw || '').split(/\n+/).map(norm).filter(Boolean);
     const head = lines.slice(0, 3).join(' ');
@@ -156,7 +167,7 @@
     const pick = (text) => ALIAS_LIST.find(x => hasWord(text, x.a));
     let hit = pick(isAd ? head : full) || (isAd ? pick(full) : null);
     let code = hit ? hit.code : null, quality = hit ? 'alias' : 'none';
-    if (!code && DATA) {
+    if (!code && DATA && useSuggest) {
       // Zapasowo: najbliższy zawód mimo literówki lub innej odmiany.
       const s1 = suggest(isAd ? head : full)[0];
       if (s1) { code = s1; quality = 'words'; }
@@ -179,27 +190,73 @@
   const STOP = new Set(['praca', 'pracownik', 'specjalista', 'specjalistka', 'osoba', 'oferta', 'stanowisko', 'firma', 'zarobki', 'ile', 'zarabia', 'widelki', 'pensja']);
   const near = (a, b) => {
     if (a === b) return 2;
-    const k = Math.max(4, Math.min(a.length, b.length) - 2);
-    if (a.length >= 4 && b.length >= 4 && a.slice(0, k) === b.slice(0, k)) return 1;
-    if (a.length >= 5 && Math.abs(a.length - b.length) <= 1) {
-      let i = 0; while (i < a.length && a[i] === b[i]) i++;
-      if (a.slice(i + 1) === b.slice(i + 1) || a.slice(i) === b.slice(i + 1) || a.slice(i + 1) === b.slice(i)) return 1;
+    const al = a.length, bl = b.length;
+    if (al < 4 || bl < 4) return 0;
+    const min = al < bl ? al : bl;
+    let i = 0;
+    while (i < min && a.charCodeAt(i) === b.charCodeAt(i)) i++;
+    const k = min - 2 > 4 ? min - 2 : 4;
+    if (i >= k) return 1;
+    if (al >= 5) {
+      const diff = al - bl;
+      if (diff === 0) {
+        for (let j = i + 1; j < al; j++) if (a.charCodeAt(j) !== b.charCodeAt(j)) return 0;
+        return 1;
+      }
+      if (diff === -1) {
+        for (let j = i; j < al; j++) if (a.charCodeAt(j) !== b.charCodeAt(j + 1)) return 0;
+        return 1;
+      }
+      if (diff === 1) {
+        for (let j = i; j < bl; j++) if (a.charCodeAt(j + 1) !== b.charCodeAt(j)) return 0;
+        return 1;
+      }
     }
     return 0;
   };
+  let suggestGroupsData = null, suggestGroups = [];
+  function getSuggestGroups() {
+    if (!DATA) return [];
+    if (DATA !== suggestGroupsData) {
+      suggestGroupsData = DATA;
+      suggestGroups = DATA.groups.filter(g => g.c.length === 3).map(g => ({ code: g.c, tw: norm(g.n).split(' ') }));
+    }
+    return suggestGroups;
+  }
   function suggest(raw, skip) {
-    const cityWords = new Set(Object.values(CITIES).flat().join(' ').split(' '));
-    const words = norm(raw).split(' ').filter(w => w.length > 2 && !STOP.has(w) && !cityWords.has(w) && !LEVEL_RX.some(([, rx]) => rx.test(w)));
+    const words = norm(raw).split(' ').filter(w => w.length > 2 && !STOP.has(w) && !CITY_WORDS.has(w) && !LEVEL_RX.some(([, rx]) => rx.test(w)));
     if (!words.length) return [];
     const best = {};
-    const add = (code, text, bonus) => {
-      const tw = text.split(' ');
-      const sc = words.reduce((s, w) => s + Math.max(0, ...tw.map(t => near(w, t))), 0);
-      const v = sc + bonus - 0.05 * tw.length;
-      if (sc && byCode[code] && (!best[code] || v > best[code])) best[code] = v;
+    const wlen = words.length;
+    const add = (code, tw, bonus) => {
+      if (!byCode[code]) return;
+      let sc = 0;
+      const tlen = tw.length;
+      for (let i = 0; i < wlen; i++) {
+        const w = words[i];
+        let m = 0;
+        for (let j = 0; j < tlen; j++) {
+          const n = near(w, tw[j]);
+          if (n > m) {
+            m = n;
+            if (m === 2) break;
+          }
+        }
+        sc += m;
+      }
+      if (!sc) return;
+      const v = sc + bonus - 0.05 * tlen;
+      if (!best[code] || v > best[code]) best[code] = v;
     };
-    ALIAS_LIST.forEach(x => add(x.code, x.a, 0.5));
-    if (DATA) DATA.groups.filter(g => g.c.length === 3).forEach(g => add(g.c, norm(g.n), 0));
+    for (let i = 0; i < ALIAS_LIST.length; i++) {
+      const x = ALIAS_LIST[i];
+      add(x.code, x.tw, 0.5);
+    }
+    const groups = getSuggestGroups();
+    for (let i = 0; i < groups.length; i++) {
+      const g = groups[i];
+      add(g.code, g.tw, 0);
+    }
     return Object.entries(best).filter(([c]) => c !== skip).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([c]) => c);
   }
 
