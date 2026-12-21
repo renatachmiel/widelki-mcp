@@ -488,6 +488,8 @@ const PLACE_CUE = /(?<![\p{L}\p{N}])(?:(?:miejsce pracy|miasto|work location|cit
 const PLACE_COMPARISON = /(?<![\p{L}\p{N}])(?:czy|albo|lub|vs\.?|versus|kontra|or|and|i|oraz)\s+|\/\s*/giu;
 const PLACE_CLAUSE_END = /[?,;:!()]|\s+(?:czy|albo|lub|vs\.?|versus|kontra|or|and|i|oraz|we?|in|na|dla|for|z|ze|from|przy|wedlug|według|at|per|za|woj\.?|województw\p{L}*|voivodeship|brutto|netto|obecnie|aktualnie|dzisiaj|currently|today)(?=\s|$)/iu;
 const PLACE_PREFIX = /^(?:(?:w|we|in|na)\s+)?(?:(?:mieście|miescie|miasto|miejscowości|miejscowosci|wsi|gminie|powiecie|woj\.?|województwie|wojewodztwie|okolicach|city of|the city of|the region of)\s+)/iu;
+const EXPLICIT_LOCATION_CUE = /^(?:miejsce pracy|miasto|work location|city)\s*:/iu;
+const EXPLICIT_LOCATION_PREFIX = /^(?:(?:w|we|in|na)\s+)?(?:(?:mieście|miescie|miasto|miejscowości|miejscowosci|wsi|gminie|powiecie|woj\.?|województwie|wojewodztwie|city of|the city of|the region of)\s+)/iu;
 // Common uses of the same prepositions that express work context rather than geography.
 const NON_PLACE_CONTEXT = new RegExp('^(?:' + [
   'b2b|uop|ppk|pit|zus|bez|z|ze|etaci\\w*|kontrak\\w*|umow\\w*|zlecen\\w*',
@@ -553,9 +555,24 @@ const BARE_SPECIALISATION = new RegExp('^(?:' + [
 
 const POLISH_MASCULINE_ADJ = /(?:owy|iczny|yczny|yjny|alny|arny|szkolny|budowlany|mianowany|dyplomowany|wspomagajacy)$/;
 
+// Recognized technical/domain acronyms that may trail an occupation without a preposition
+// (excluding geographic/state/country abbreviations such as NYC, LA, SF, TX, UAE).
+const BARE_TECHNICAL_ACRONYMS = new Set([
+  'tig', 'mig', 'mag', 'mma',
+  'cnc', 'cad', 'cam', 'cae', 'bim', 'plc', 'hmi', 'scada', 'hvac', 'bms',
+  'sep', 'udt', 'bhp', 'adr', 'hds', 'haccp', 'gmp', 'iso', 'tpm', 'smt', 'pcb',
+  'iot', 'fpga', 'vhdl', 'asic', 'dsp',
+  'php', 'sql', 'nosql', 'aws', 'gcp', 'k8s', 'api', 'rest', 'grpc', 'css', 'html', 'xml', 'json',
+  'jvm', 'sdk', 'etl', 'elt', 'dbt', 'llm', 'nlp', 'ocr', 'mlops', 'devops', 'siem', 'iam',
+  'erp', 'crm', 'sap', 'abap', 'rpa', 'vba', 'qa', 'uat', 'tdd', 'bdd', 'sre', 'ios',
+  'mvc', 'orm', 'pwa', 'ssr', 'owasp', 'gdpr', 'rodo',
+  'oiom', 'nfz', 'rtg', 'usg', 'ekg', 'ecg', 'mri',
+  'vat', 'cit', 'pit', 'zus', 'ppk', 'kpir', 'jpk', 'ifrs', 'mssf', 'gaap', 'acca', 'cima', 'cfa', 'cpa',
+  'b2b', 'b2c', 'saas', 'fmcg', 'wms', 'tms', 'mrp', 'mes', 'hseq', 'ehs', 'esg', 'aml', 'kyc', 'ats', 'dpo', 'ciso',
+]);
+
 function isBareNonPlaceToken(tail: string, key: string): boolean {
-  // Technical acronyms (TIG, PHP, CNC, CAD, etc.) after findForeignPlaces() already handled USA/UK.
-  if (/^[A-Z]{2,5}$/.test(tail)) return true;
+  if (BARE_TECHNICAL_ACRONYMS.has(key) && !/^\p{Lu}\p{Ll}/u.test(tail)) return true;
   if (BARE_SPECIALISATION.test(key)) return true;
   if (!/^\p{Lu}/u.test(tail) && POLISH_MASCULINE_ADJ.test(key)) return true;
   return false;
@@ -591,10 +608,12 @@ function unresolvedWorkPlaces(query: string) {
   function inspect(cue: RegExpMatchArray, fromComparison = false) {
     const start = cue.index + cue[0].length;
     const prefix = norm(query.slice(0, cue.index));
-    const label = workPlacePhrase(query.slice(start));
+    const rawTail = query.slice(start);
+    const explicitLocation = EXPLICIT_LOCATION_CUE.test(cue[0]) || EXPLICIT_LOCATION_PREFIX.test(rawTail);
+    const label = workPlacePhrase(rawTail);
     const key = norm(label).replace(/^(?:calym|calej|calego|caly|the) /, '');
-    if (!key || !/^\p{L}/u.test(label) || isNonPlaceContext(key) || isPayOrQueryWord(key)
-      || LEVEL_RX.some(([, pattern]) => pattern.test(key))
+    if (!key || !/^\p{L}/u.test(label)
+      || (!explicitLocation && (isNonPlaceContext(key) || isPayOrQueryWord(key) || LEVEL_RX.some(([, pattern]) => pattern.test(key))))
       || isEmployerPlace(norm(query.slice(0, start)))) return;
     if (fromComparison && !matchedLocations(prefix).some(({ phrase }) => prefix.endsWith(phrase))
       && !hints.some(({ end }) => !norm(query.slice(end, cue.index)))) return;
@@ -676,12 +695,13 @@ const ENGLISH_ALIAS_WORDS = new Set([
   'firefighter', 'fire', 'fighter', 'policeman', 'policewoman', 'police', 'probation', 'court', 'member',
   'parliament', 'sejm', 'mp', 'merchandiser', 'hostess', 'telemarketer', 'google', 'ads', 'pay', 'payable',
   'receivable', 'accounts', 'research', 'linux', 'windows',
+  'finance', 'lean', 'programmer', 'end', 'tech', 'lead',
 ]);
 
 const POLISH_OCCUPATION_PHRASES = [...new Set(
   PHRASE_CANDIDATES
     .filter((cand) => !cand.addedEnglish
-      && !cand.phrase.split(/[\s/-]+/).every((w) => ENGLISH_ALIAS_WORDS.has(w)))
+      && !cand.phrase.split(/[\s/&-]+/).filter(Boolean).every((w) => ENGLISH_ALIAS_WORDS.has(w)))
     .map(({ phrase }) => phrase),
 )];
 

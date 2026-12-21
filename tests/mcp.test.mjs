@@ -980,6 +980,9 @@ test('MCP resolves pay words, tech stacks, specialisations and workplaces withou
     ['Accountant Augsburg', 'Augsburg'],
     ['Software engineer Augsburg', 'Augsburg'],
     ['Teacher Augsburg', 'Augsburg'],
+    ['nurse NYC', 'NYC'],
+    ['teacher in city of Rust', 'Rust'],
+    ['R&D manager Augsburg', 'Augsburg'],
   ]) {
     const { envelope } = await callRegionalTool('find_occupation', { query });
     assert.equal(envelope.data.intent, 'clarify_region', query);
@@ -988,6 +991,15 @@ test('MCP resolves pay words, tech stacks, specialisations and workplaces withou
     assert.match(envelope.explanation, /city and country/, query);
     assert.ok(envelope.explanation.includes(label), query);
   }
+
+  const { envelope: explicitBudowa } = await callRegionalTool('find_occupation', {
+    query: 'programista, miasto: Budowa, Polska',
+  });
+  assert.equal(explicitBudowa.data.intent, 'unsupported_geography');
+  assert.equal(explicitBudowa.data.detectedContext.region, null);
+  assert.deepEqual(explicitBudowa.data.matches, []);
+  assert.deepEqual(explicitBudowa.nextSteps, []);
+  assert.match(explicitBudowa.explanation, /w Polsce.*Budowa.*niedostępny/);
 });
 
 test('MCP geography keeps foreign scopes, domestic names and explicit comparison arguments distinct', async () => {
