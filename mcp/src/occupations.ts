@@ -647,24 +647,69 @@ function commonPrefixLength(a: string, b: string): number {
   return i;
 }
 
+function boundedEditDistance(a: string, b: string, maxDist: number): number {
+  const m = a.length;
+  const n = b.length;
+  if (Math.abs(m - n) > maxDist) return maxDist + 1;
+  if (m === 0) return n;
+  if (n === 0) return m;
+
+  let prev2 = new Array<number>(n + 1);
+  let prev = new Array<number>(n + 1);
+  let curr = new Array<number>(n + 1);
+  for (let j = 0; j <= n; j++) prev[j] = j;
+
+  for (let i = 1; i <= m; i++) {
+    curr[0] = i;
+    let rowMin = i;
+    const ai = a.charCodeAt(i - 1);
+    for (let j = 1; j <= n; j++) {
+      const cost = ai === b.charCodeAt(j - 1) ? 0 : 1;
+      let val = Math.min(
+        prev[j] + 1,
+        curr[j - 1] + 1,
+        prev[j - 1] + cost,
+      );
+      if (
+        i > 1 &&
+        j > 1 &&
+        ai === b.charCodeAt(j - 2) &&
+        a.charCodeAt(i - 2) === b.charCodeAt(j - 1)
+      ) {
+        val = Math.min(val, prev2[j - 2] + 1);
+      }
+      curr[j] = val;
+      if (val < rowMin) rowMin = val;
+    }
+    if (rowMin > maxDist) return maxDist + 1;
+    const tmp = prev2;
+    prev2 = prev;
+    prev = curr;
+    curr = tmp;
+  }
+  return prev[n];
+}
+
 function suggestSlug(normalizedSlug: string): string | null {
   if (!normalizedSlug) return null;
   let bestSlug: string | null = null;
-  let bestScore = 0;
+  let bestDist = Infinity;
   let bestLenDiff = Infinity;
   let bestPrefix = -1;
   for (const candidate of CANONICAL_SLUGS) {
-    const score = near(normalizedSlug, candidate);
-    if (score <= 0) continue;
+    const maxDist = Math.min(2, Math.floor(Math.min(normalizedSlug.length, candidate.length) / 3));
+    if (maxDist <= 0) continue;
+    const dist = boundedEditDistance(normalizedSlug, candidate, maxDist);
+    if (dist > maxDist) continue;
     const lenDiff = Math.abs(candidate.length - normalizedSlug.length);
     const prefix = commonPrefixLength(normalizedSlug, candidate);
     if (
-      score > bestScore ||
-      (score === bestScore && lenDiff < bestLenDiff) ||
-      (score === bestScore && lenDiff === bestLenDiff && prefix > bestPrefix)
+      dist < bestDist ||
+      (dist === bestDist && lenDiff < bestLenDiff) ||
+      (dist === bestDist && lenDiff === bestLenDiff && prefix > bestPrefix)
     ) {
       bestSlug = candidate;
-      bestScore = score;
+      bestDist = dist;
       bestLenDiff = lenDiff;
       bestPrefix = prefix;
     }

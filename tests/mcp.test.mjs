@@ -1167,8 +1167,10 @@ test('get_occupation_salary normalizes Polish slugs and suggests close matches o
 
   for (const [typoSlug, expectedSuggestion] of [
     ['programsta', 'programista'],
+    ['progarmista', 'programista'],
     ['pielegnarka', 'pielegniarka'],
     ['księgow', 'ksiegowa'],
+    ['kurator-sadwy', 'kurator-sadowy'],
   ]) {
     const { rawResult, envelope } = await callToolHttp('get_occupation_salary', { slug: typoSlug });
     assert.equal(rawResult.isError, true, `Expected typo "${typoSlug}" to fail`);
@@ -1179,10 +1181,19 @@ test('get_occupation_salary normalizes Polish slugs and suggests close matches o
     );
   }
 
-  for (const invalidSlug of ['zgadywany-slug-xyz', '---', '!!!', '///']) {
+  for (const invalidSlug of [
+    'prezydent-usa',
+    'programista-java',
+    'lekarz-rodzinny',
+    'zgadywany-slug-xyz',
+    '---',
+    '!!!',
+    '///',
+  ]) {
     const { rawResult, envelope } = await callToolHttp('get_occupation_salary', { slug: invalidSlug });
     assert.equal(rawResult.isError, true, `Expected "${invalidSlug}" to fail`);
     assert.match(envelope.error, /Unknown occupation slug/);
+    assert.match(envelope.error, /find_occupation/);
     assert.doesNotMatch(envelope.error, /Did you mean/);
   }
 
