@@ -759,6 +759,41 @@ test('Occupation search matches the website alias dictionary and prioritizes lon
   assert.ok(searchAcc.data.matches.some((m) => m.code === '241'));
 });
 
+test('Occupation search computes ambiguity and comparison eligibility before slicing to limit', async () => {
+  for (const query of ['księgowa', 'accountant', 'programista']) {
+    const { envelope } = await callToolHttp('find_occupation', { query, limit: 1 });
+    assert.equal(envelope.data.matches.length, 1, `${query}: limit 1 must return one match`);
+    assert.equal(envelope.data.ambiguous, true, `${query}: multi-group query must remain ambiguous at limit 1`);
+    assert.match(
+      envelope.explanation,
+      /^Several occupations match /,
+      `${query}: disambiguation explanation must be preserved at limit 1`,
+    );
+  }
+
+  for (const query of ['dentysta', 'policjant', 'sędzia']) {
+    const { envelope } = await callToolHttp('find_occupation', { query, limit: 1 });
+    assert.equal(envelope.data.matches.length, 1, `${query}: limit 1 must return one match`);
+    assert.equal(envelope.data.ambiguous, false, `${query}: single-target or statutory office must stay unambiguous at limit 1`);
+    assert.match(envelope.explanation, /^Matched /, `${query}: single-match explanation expected at limit 1`);
+  }
+
+  const { envelope: fuzzy } = await callToolHttp('find_occupation', { query: 'kosmetyczkaa', limit: 1 });
+  assert.equal(fuzzy.data.matches.length, 1);
+  assert.equal(fuzzy.data.matches[0].matchQuality, 'fuzzy');
+  assert.equal(fuzzy.data.ambiguous, true);
+
+  const { envelope: multiCompare } = await callToolHttp('find_occupation', {
+    query: 'lekarz lub pielęgniarka Warszawa i Kraków',
+    limit: 1,
+  });
+  assert.equal(multiCompare.data.intent, 'compare_locations');
+  assert.equal(multiCompare.data.matches.length, 1);
+  assert.equal(multiCompare.data.ambiguous, true);
+  assert.deepEqual(multiCompare.nextSteps, []);
+  assert.match(multiCompare.explanation, /Clarify the occupation before comparing the locations\./);
+});
+
 // Set MCP_REGRESSION_URL to the local Wrangler endpoint to run these same
 // protocol assertions over HTTP in the Workers runtime.
 function callRegionalTool(name, args) {
