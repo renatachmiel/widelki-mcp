@@ -498,11 +498,18 @@ export function compareContracts(rawArgs: Record<string, unknown>): McpToolEnvel
     ? `2027 flat-rate B2B health contribution is an estimate based on the Q4 2025 average wage (${fmtZl2(rates.avgWageQ4)}) until GUS publishes Q4 2026 in late January 2027.`
     : null;
 
+  const mandateMethodLabel = mandateStudent
+    ? `student under 26: ZUS and health exempt, PIT exempt up to ${fmtZl0(rates.youthLimit)}/yr` +
+      (mandateSelected.youthMonth ? `, 20% KUP${effectiveMandatePit2 ? ' and PIT-2' : ''} above limit` : '')
+    : `sole ZUS${effectiveMandateSick ? ' with sickness' : ''}, 20% KUP` +
+      (effectiveMandateUnder26 ? `, under-26 relief up to ${fmtZl0(rates.youthLimit)}/yr` : '') +
+      (effectiveMandatePit2 ? ', PIT-2' : '');
+
   const method =
     `12-month monthly averages (${year} rates): ` +
     `employment (${fmtZlAuto(gross)} gross, ${fmtZl0(higherDeductibleExpenses ? rates.kupFar : rates.kup)} KUP, ${fmtZl0(rates.pitReduce)} PIT-2, ${ppk ? 'with PPK' : 'no PPK'}${under26 ? ', under-26 relief' : ''}), ` +
     `B2B (${formLabel}, ${zusLabel} ${effectiveB2bSick ? 'with sickness' : 'no sickness'}, ${fmtZlAuto(b2bCosts)}/mo costs, ${b2bUnpaidDays}/${rates.weekdays} unpaid days/yr), ` +
-    `mandate (${fmtZlAuto(mandateGross)} gross, sole ZUS, 20% KUP).` +
+    `mandate (${fmtZlAuto(mandateGross)} gross, ${mandateMethodLabel}).` +
     (flatRateHealth2027Note ? ` ${flatRateHealth2027Note}` : '');
 
   const beSentence = beInvoiceNet !== null
