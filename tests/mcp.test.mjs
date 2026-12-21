@@ -1242,6 +1242,101 @@ test('Regional MCP preserves geography in occupation searches and salary follow-
   const { envelope: statutory } = await callRegionalTool('get_occupation_salary', { slug: 'sedzia', region: 'mazowieckie-reg' });
   const broadGroup = statutory.nextSteps.find(({ tool }) => tool === 'get_occupation_salary');
   assert.equal(broadGroup.arguments.region, 'mazowieckie-reg');
+  assert.match(
+    statutory.explanation,
+    /Statutory pay tables are nationwide and do not adjust for the requested region "Mazowieckie poza regionem stołecznym"\.$/,
+  );
+  assert.doesNotMatch(statutory.explanation, /requested .*level/);
+});
+
+test('Statutory salary responses add nationwide scope note only for non-default region or level', async () => {
+  // Default arguments (omitted and explicit defaults) must not trigger the scope note.
+  for (const slug of ['policjant', 'sedzia']) {
+    const { envelope: omitted } = await callRegionalTool('get_occupation_salary', { slug });
+    const { envelope: explicitDefaults } = await callRegionalTool('get_occupation_salary', {
+      slug,
+      region: 'polska',
+      level: 'typical',
+    });
+    assert.doesNotMatch(omitted.explanation, /Statutory pay tables are nationwide/, `${slug} omitted`);
+    assert.equal(explicitDefaults.explanation, omitted.explanation, `${slug} explicit defaults`);
+  }
+
+  // Uniformed service: region only, level only, and both filters.
+  const { envelope: policeRegion } = await callRegionalTool('get_occupation_salary', {
+    slug: 'policjant',
+    region: 'małopolskie',
+  });
+  assert.match(
+    policeRegion.explanation,
+    /Statutory pay tables are nationwide and do not adjust for the requested region "Małopolskie"\.$/,
+  );
+  assert.doesNotMatch(policeRegion.explanation, /level "/);
+
+  const { envelope: policeLevel } = await callRegionalTool('get_occupation_salary', {
+    slug: 'policjant',
+    level: 'senior',
+  });
+  assert.match(
+    policeLevel.explanation,
+    /Statutory pay tables are nationwide and do not adjust for the requested level "senior"\.$/,
+  );
+  assert.doesNotMatch(policeLevel.explanation, /region "/);
+
+  const { envelope: policeBoth } = await callRegionalTool('get_occupation_salary', {
+    slug: 'policjant',
+    region: 'małopolskie',
+    level: 'senior',
+  });
+  assert.match(
+    policeBoth.explanation,
+    /Statutory pay tables are nationwide and do not adjust for the requested region "Małopolskie" or level "senior"\.$/,
+  );
+
+  // Statutory official with gusHintCode: level only and both filters, while still forwarding salaryContext.
+  const { envelope: judgeLevel } = await callRegionalTool('get_occupation_salary', {
+    slug: 'sedzia',
+    level: 'junior',
+  });
+  assert.match(
+    judgeLevel.explanation,
+    /Statutory pay tables are nationwide and do not adjust for the requested level "junior"\.$/,
+  );
+  const judgeLevelBroad = judgeLevel.nextSteps.find(({ tool }) => tool === 'get_occupation_salary');
+  assert.equal(judgeLevelBroad.arguments.code, '261');
+  assert.equal(judgeLevelBroad.arguments.level, 'junior');
+  assert.equal(judgeLevelBroad.arguments.region, undefined);
+
+  const { envelope: judgeBoth } = await callRegionalTool('get_occupation_salary', {
+    slug: 'sedzia',
+    region: 'warszawa',
+    level: 'junior',
+  });
+  assert.match(
+    judgeBoth.explanation,
+    /Statutory pay tables are nationwide and do not adjust for the requested region "Warszawa i okolice \(region stołeczny\)" or level "junior"\.$/,
+  );
+  const judgeBothBroad = judgeBoth.nextSteps.find(({ tool }) => tool === 'get_occupation_salary');
+  assert.equal(judgeBothBroad.arguments.code, '261');
+  assert.equal(judgeBothBroad.arguments.region, 'warszawa');
+  assert.equal(judgeBothBroad.arguments.level, 'junior');
+
+  // Two-step probes: find_occupation forwards detected filters into get_occupation_salary.
+  for (const [query, expectedRegionName, expectedLevel] of [
+    ['senior policjant w Krakowie', 'Małopolskie', 'senior'],
+    ['junior sędzia w Warszawie', 'Warszawa i okolice (region stołeczny)', 'junior'],
+  ]) {
+    const { envelope: found } = await callRegionalTool('find_occupation', { query });
+    const step = found.nextSteps.find(({ tool }) => tool === 'get_occupation_salary');
+    assert.ok(step, query);
+    const { envelope: pay } = await callRegionalTool('get_occupation_salary', step.arguments);
+    assert.ok(
+      pay.explanation.endsWith(
+        `Statutory pay tables are nationwide and do not adjust for the requested region "${expectedRegionName}" or level "${expectedLevel}".`,
+      ),
+      `${query}: ${pay.explanation}`,
+    );
+  }
 });
 
 test('Regional MCP asks what to exclude for Mazovia outside Warsaw', async () => {
@@ -1549,6 +1644,88 @@ test('Tool content[0].text is compact JSON matching structuredContent on success
     assert.equal(text, JSON.stringify(envelope), `${name} content[0].text must equal compact JSON.stringify(structuredContent)`);
     assert.equal(text.includes('\n'), false, `${name} content[0].text must not contain pretty-print newlines`);
     assert.doesNotMatch(text, /\n\s+/);
+  }
+});
+
+test('Fuzzy occupation search handles typos, inflections, stop/city/level filtering, limit slicing, and zero matches', async () => {
+  // Single-character insertion and deletion typos
+  const { envelope: extraChar } = await callToolHttp('find_occupation', { query: 'kosmetyczkaa' });
+  assert.deepEqual(extraChar.data.matches.map((m) => m.code), ['514']);
+  assert.equal(extraChar.data.matches[0].matchQuality, 'fuzzy');
+  assert.equal(extraChar.data.ambiguous, true);
+
+  const { envelope: missingChar } = await callToolHttp('find_occupation', { query: 'progrmista' });
+  assert.equal(missingChar.data.matches[0].code, '251');
+  assert.equal(missingChar.data.matches[0].matchQuality, 'fuzzy');
+
+  // Inflected Polish titles via prefix matching
+  for (const [query, expectedCode] of [
+    ['elektrykowi', '741'],
+    ['pielegniarek', '222'],
+    ['magazynierow', '432'],
+  ]) {
+    const { envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(envelope.data.matches[0].code, expectedCode, query);
+    assert.equal(envelope.data.matches[0].matchQuality, 'fuzzy', query);
+  }
+
+  // Multi-word typo with region and limit slicing
+  const { envelope: fullFuzzy } = await callToolHttp('find_occupation', {
+    query: 'programistka fullstak w lubuskim',
+  });
+  const fullCodes = fullFuzzy.data.matches.map((m) => m.code);
+  assert.deepEqual(fullCodes, ['251', '215', '242', '722', '133']);
+  assert.ok(fullFuzzy.data.matches.every((m) => m.matchQuality === 'fuzzy'));
+
+  const { envelope: limited2 } = await callToolHttp('find_occupation', {
+    query: 'programistka fullstak w lubuskim',
+    limit: 2,
+  });
+  assert.deepEqual(limited2.data.matches.map((m) => m.code), fullCodes.slice(0, 2));
+
+  const { envelope: limited1 } = await callToolHttp('find_occupation', {
+    query: 'programistka fullstak w lubuskim',
+    limit: 1,
+  });
+  assert.deepEqual(limited1.data.matches.map((m) => m.code), fullCodes.slice(0, 1));
+
+  // Query where every token is filtered out by STOP, CITY_WORDS, or LEVEL_RX
+  const { envelope: filteredOut } = await callToolHttp('find_occupation', {
+    query: 'praca specjalista zarobki warszawa senior',
+  });
+  assert.deepEqual(filteredOut.data.matches, []);
+  assert.equal(filteredOut.data.ambiguous, false);
+
+  // Unknown query with zero fuzzy matches
+  const { envelope: unknown } = await callToolHttp('find_occupation', {
+    query: 'nieistniejacyzawodxyz qwertzuiop',
+  });
+  assert.deepEqual(unknown.data.matches, []);
+  assert.equal(unknown.data.ambiguous, false);
+});
+
+test('Fuzzy occupation search uses precomputed GUS group tokens instead of re-normalizing per request', async () => {
+  const originalNormalize = String.prototype.normalize;
+  let normalizeCalls = 0;
+  String.prototype.normalize = function (...args) {
+    normalizeCalls += 1;
+    return originalNormalize.apply(this, args);
+  };
+  try {
+    const { envelope: typo } = await callToolHttp('find_occupation', {
+      query: 'programistka fullstak w lubuskim',
+    });
+    assert.equal(typo.data.matches[0].code, '251');
+    // Previously norm(g.n) ran on all 125 3-digit GUS groups on every fuzzy call.
+    assert.ok(normalizeCalls < 20, `Expected precomputed GUS groups, got ${normalizeCalls} normalize() calls`);
+
+    normalizeCalls = 0;
+    const unknownQuery = 'nieistniejacyzawodxyz '.repeat(8).slice(0, 158).trim();
+    const { envelope: unknown } = await callToolHttp('find_occupation', { query: unknownQuery });
+    assert.deepEqual(unknown.data.matches, []);
+    assert.ok(normalizeCalls < 20, `Expected precomputed GUS groups on unknown query, got ${normalizeCalls} normalize() calls`);
+  } finally {
+    String.prototype.normalize = originalNormalize;
   }
 });
 

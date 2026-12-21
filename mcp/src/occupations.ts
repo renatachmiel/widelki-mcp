@@ -627,6 +627,26 @@ const STOP = new Set([
   'stanowisko', 'firma', 'zarobki', 'ile', 'zarabia', 'widelki', 'pensja',
 ]);
 
+const CITY_WORDS = new Set(Object.values(CITIES).flat().join(' ').split(' '));
+
+interface FuzzyCandidate {
+  code: string;
+  tokens: string[];
+  bonus: number;
+}
+
+const FUZZY_CANDIDATES: FuzzyCandidate[] = [];
+for (const x of ALIAS_LIST) {
+  if (byCode.has(x.code)) {
+    FUZZY_CANDIDATES.push({ code: x.code, tokens: x.a.split(' '), bonus: 0.5 });
+  }
+}
+for (const g of gusGroups) {
+  if (g.c.length === 3 && byCode.has(g.c)) {
+    FUZZY_CANDIDATES.push({ code: g.c, tokens: norm(g.n).split(' '), bonus: 0 });
+  }
+}
+
 function hasWord(text: string, phrase: string): boolean {
   const i = text.indexOf(phrase);
   if (i < 0) return false;
@@ -635,33 +655,67 @@ function hasWord(text: string, phrase: string): boolean {
   return !/[a-z0-9]/.test(before) && !/[a-z0-9]/.test(after);
 }
 
+function eqSuffix(a: string, ai: number, b: string, bi: number): boolean {
+  const rem = a.length - ai;
+  if (rem !== b.length - bi) return false;
+  for (let j = 0; j < rem; j++) {
+    if (a.charCodeAt(ai + j) !== b.charCodeAt(bi + j)) return false;
+  }
+  return true;
+}
+
 function near(a: string, b: string): number {
   if (a === b) return 2;
-  const k = Math.max(4, Math.min(a.length, b.length) - 2);
-  if (a.length >= 4 && b.length >= 4 && a.slice(0, k) === b.slice(0, k)) return 1;
-  if (a.length >= 5 && Math.abs(a.length - b.length) <= 1) {
-    let i = 0;
-    while (i < a.length && a[i] === b[i]) i++;
-    if (a.slice(i + 1) === b.slice(i + 1) || a.slice(i) === b.slice(i + 1) || a.slice(i + 1) === b.slice(i)) return 1;
+  const lenA = a.length;
+  const lenB = b.length;
+  const minLen = lenA < lenB ? lenA : lenB;
+  if (minLen < 4) return 0;
+  let i = 0;
+  while (i < minLen && a.charCodeAt(i) === b.charCodeAt(i)) i++;
+  const k = minLen - 2 > 4 ? minLen - 2 : 4;
+  if (i >= k) return 1;
+  if (lenA >= 5) {
+    const diff = lenA - lenB;
+    if (diff === 0) {
+      if (eqSuffix(a, i + 1, b, i + 1)) return 1;
+    } else if (diff === -1) {
+      if (eqSuffix(a, i, b, i + 1)) return 1;
+    } else if (diff === 1) {
+      if (eqSuffix(a, i + 1, b, i)) return 1;
+    }
   }
   return 0;
 }
 
 function suggestCodes(raw: string, maxCount = 5): string[] {
-  const cityWords = new Set(Object.values(CITIES).flat().join(' ').split(' '));
   const words = norm(raw)
     .split(' ')
-    .filter((w) => w.length > 2 && !STOP.has(w) && !cityWords.has(w) && !LEVEL_RX.some(([, rx]) => rx.test(w)));
+    .filter((w) => w.length > 2 && !STOP.has(w) && !CITY_WORDS.has(w) && !LEVEL_RX.some(([, rx]) => rx.test(w)));
   if (!words.length) return [];
   const best: Record<string, number> = {};
-  const add = (code: string, text: string, bonus: number) => {
-    const tw = text.split(' ');
-    const sc = words.reduce((s, w) => s + Math.max(0, ...tw.map((t) => near(w, t))), 0);
-    const v = sc + bonus - 0.05 * tw.length;
-    if (sc && byCode.has(code) && (!best[code] || v > best[code])) best[code] = v;
-  };
-  for (const x of ALIAS_LIST) add(x.code, x.a, 0.5);
-  for (const g of gusGroups) if (g.c.length === 3) add(g.c, norm(g.n), 0);
+  const wordCount = words.length;
+  for (let c = 0; c < FUZZY_CANDIDATES.length; c++) {
+    const candidate = FUZZY_CANDIDATES[c];
+    const tokens = candidate.tokens;
+    const tokenCount = tokens.length;
+    let sc = 0;
+    for (let wi = 0; wi < wordCount; wi++) {
+      const w = words[wi];
+      let bestWordScore = 0;
+      for (let ti = 0; ti < tokenCount; ti++) {
+        const s = near(w, tokens[ti]);
+        if (s > bestWordScore) {
+          bestWordScore = s;
+          if (s === 2) break;
+        }
+      }
+      sc += bestWordScore;
+    }
+    if (!sc) continue;
+    const v = sc + candidate.bonus - 0.05 * tokenCount;
+    const prev = best[candidate.code];
+    if (!prev || v > prev) best[candidate.code] = v;
+  }
   return Object.entries(best)
     .sort((a, b) => b[1] - a[1])
     .slice(0, maxCount)
@@ -1176,9 +1230,16 @@ function buildStatutoryResponse(
     : 'GUS does not report pay deciles for this office. The figures come from the legislation and any official wage notices cited in source.';
 
   const hintGroup = gusHintCode ? byCode.get(gusHintCode) : null;
+  const unappliedFilters = [
+    ...(salaryContext.region ? [`region "${dataRegionName(salaryContext.region)}"`] : []),
+    ...(salaryContext.level ? [`level "${salaryContext.level}"`] : []),
+  ];
+  const scopeNote = unappliedFilters.length
+    ? ` Statutory pay tables are nationwide and do not adjust for the requested ${unappliedFilters.join(' or ')}.`
+    : '';
   const explanation =
     `${entry.name}: ${summary.label} is ${summary.value} (${summary.unit}). ` +
-    `${heroNote ?? method} Sources checked ${entry.checked}.`;
+    `${heroNote ?? method} Sources checked ${entry.checked}.${scopeNote}`;
 
   const nextSteps = [
     ...(gusHintCode && hintGroup
