@@ -168,13 +168,13 @@ export const TOOLS: McpToolDefinition[] = [
         },
         gross: {
           type: 'number',
-          description: 'Monthly gross pay on an employment contract in PLN. Required if employmentNet is omitted.',
+          description: 'Monthly gross pay on an employment contract in PLN. Pass either gross or employmentNet, not both.',
           minimum: 1,
           maximum: 1000000,
         },
         employmentNet: {
           type: 'number',
-          description: 'January take-home pay on an employment contract in PLN, as an alternative to gross.',
+          description: 'January take-home pay on an employment contract in PLN. Pass either gross or employmentNet, not both.',
           minimum: 1,
           maximum: 700000,
         },
@@ -207,8 +207,7 @@ export const TOOLS: McpToolDefinition[] = [
         },
         b2bFlatRate: {
           type: 'number',
-          description: 'Statutory B2B flat-rate tax on revenue, as a fraction (e.g. 0.085 for 8.5% or 0.12 for 12%). Defaults to 0.12.',
-          default: 0.12,
+          description: 'Statutory B2B flat-rate tax on revenue (0.02, 0.03, 0.055, 0.085, 0.10, 0.12, 0.125, 0.14, 0.15, 0.17; percent form like 12 or 8.5 also accepted). Applies only when b2bForm is "flat_rate" (defaults to 0.12 when omitted).',
         },
         b2bSocialInsurance: {
           type: 'string',
