@@ -1242,6 +1242,101 @@ test('Regional MCP preserves geography in occupation searches and salary follow-
   const { envelope: statutory } = await callRegionalTool('get_occupation_salary', { slug: 'sedzia', region: 'mazowieckie-reg' });
   const broadGroup = statutory.nextSteps.find(({ tool }) => tool === 'get_occupation_salary');
   assert.equal(broadGroup.arguments.region, 'mazowieckie-reg');
+  assert.match(
+    statutory.explanation,
+    /Statutory pay tables are nationwide and do not adjust for the requested region "Mazowieckie poza regionem stołecznym"\.$/,
+  );
+  assert.doesNotMatch(statutory.explanation, /requested .*level/);
+});
+
+test('Statutory salary responses add nationwide scope note only for non-default region or level', async () => {
+  // Default arguments (omitted and explicit defaults) must not trigger the scope note.
+  for (const slug of ['policjant', 'sedzia']) {
+    const { envelope: omitted } = await callRegionalTool('get_occupation_salary', { slug });
+    const { envelope: explicitDefaults } = await callRegionalTool('get_occupation_salary', {
+      slug,
+      region: 'polska',
+      level: 'typical',
+    });
+    assert.doesNotMatch(omitted.explanation, /Statutory pay tables are nationwide/, `${slug} omitted`);
+    assert.equal(explicitDefaults.explanation, omitted.explanation, `${slug} explicit defaults`);
+  }
+
+  // Uniformed service: region only, level only, and both filters.
+  const { envelope: policeRegion } = await callRegionalTool('get_occupation_salary', {
+    slug: 'policjant',
+    region: 'małopolskie',
+  });
+  assert.match(
+    policeRegion.explanation,
+    /Statutory pay tables are nationwide and do not adjust for the requested region "Małopolskie"\.$/,
+  );
+  assert.doesNotMatch(policeRegion.explanation, /level "/);
+
+  const { envelope: policeLevel } = await callRegionalTool('get_occupation_salary', {
+    slug: 'policjant',
+    level: 'senior',
+  });
+  assert.match(
+    policeLevel.explanation,
+    /Statutory pay tables are nationwide and do not adjust for the requested level "senior"\.$/,
+  );
+  assert.doesNotMatch(policeLevel.explanation, /region "/);
+
+  const { envelope: policeBoth } = await callRegionalTool('get_occupation_salary', {
+    slug: 'policjant',
+    region: 'małopolskie',
+    level: 'senior',
+  });
+  assert.match(
+    policeBoth.explanation,
+    /Statutory pay tables are nationwide and do not adjust for the requested region "Małopolskie" or level "senior"\.$/,
+  );
+
+  // Statutory official with gusHintCode: level only and both filters, while still forwarding salaryContext.
+  const { envelope: judgeLevel } = await callRegionalTool('get_occupation_salary', {
+    slug: 'sedzia',
+    level: 'junior',
+  });
+  assert.match(
+    judgeLevel.explanation,
+    /Statutory pay tables are nationwide and do not adjust for the requested level "junior"\.$/,
+  );
+  const judgeLevelBroad = judgeLevel.nextSteps.find(({ tool }) => tool === 'get_occupation_salary');
+  assert.equal(judgeLevelBroad.arguments.code, '261');
+  assert.equal(judgeLevelBroad.arguments.level, 'junior');
+  assert.equal(judgeLevelBroad.arguments.region, undefined);
+
+  const { envelope: judgeBoth } = await callRegionalTool('get_occupation_salary', {
+    slug: 'sedzia',
+    region: 'warszawa',
+    level: 'junior',
+  });
+  assert.match(
+    judgeBoth.explanation,
+    /Statutory pay tables are nationwide and do not adjust for the requested region "Warszawa i okolice \(region stołeczny\)" or level "junior"\.$/,
+  );
+  const judgeBothBroad = judgeBoth.nextSteps.find(({ tool }) => tool === 'get_occupation_salary');
+  assert.equal(judgeBothBroad.arguments.code, '261');
+  assert.equal(judgeBothBroad.arguments.region, 'warszawa');
+  assert.equal(judgeBothBroad.arguments.level, 'junior');
+
+  // Two-step probes: find_occupation forwards detected filters into get_occupation_salary.
+  for (const [query, expectedRegionName, expectedLevel] of [
+    ['senior policjant w Krakowie', 'Małopolskie', 'senior'],
+    ['junior sędzia w Warszawie', 'Warszawa i okolice (region stołeczny)', 'junior'],
+  ]) {
+    const { envelope: found } = await callRegionalTool('find_occupation', { query });
+    const step = found.nextSteps.find(({ tool }) => tool === 'get_occupation_salary');
+    assert.ok(step, query);
+    const { envelope: pay } = await callRegionalTool('get_occupation_salary', step.arguments);
+    assert.ok(
+      pay.explanation.endsWith(
+        `Statutory pay tables are nationwide and do not adjust for the requested region "${expectedRegionName}" or level "${expectedLevel}".`,
+      ),
+      `${query}: ${pay.explanation}`,
+    );
+  }
 });
 
 test('Regional MCP asks what to exclude for Mazovia outside Warsaw', async () => {

@@ -1176,9 +1176,16 @@ function buildStatutoryResponse(
     : 'GUS does not report pay deciles for this office. The figures come from the legislation and any official wage notices cited in source.';
 
   const hintGroup = gusHintCode ? byCode.get(gusHintCode) : null;
+  const unappliedFilters = [
+    ...(salaryContext.region ? [`region "${dataRegionName(salaryContext.region)}"`] : []),
+    ...(salaryContext.level ? [`level "${salaryContext.level}"`] : []),
+  ];
+  const scopeNote = unappliedFilters.length
+    ? ` Statutory pay tables are nationwide and do not adjust for the requested ${unappliedFilters.join(' or ')}.`
+    : '';
   const explanation =
     `${entry.name}: ${summary.label} is ${summary.value} (${summary.unit}). ` +
-    `${heroNote ?? method} Sources checked ${entry.checked}.`;
+    `${heroNote ?? method} Sources checked ${entry.checked}.${scopeNote}`;
 
   const nextSteps = [
     ...(gusHintCode && hintGroup
