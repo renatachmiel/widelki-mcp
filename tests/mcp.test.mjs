@@ -1722,6 +1722,9 @@ test('Tool schemas reject unknown arguments, invalid types, and illegal flat-tax
     ['calculate_net_pay', { amount: 10_000, unknownOpt: true }],
     ['compare_contracts', { gross: 10_000, b2bFlatRate: 0.5 }],
     ['compare_contracts', { gross: 10_000, b2bFlatRate: 1 }],
+    ['compare_contracts', { gross: 15_000, b2bForm: 'flat_tax', b2bFlatRate: 0.19 }],
+    ['compare_contracts', { gross: 15_000, b2bForm: 'flat_tax', b2bFlatRate: 0.12 }],
+    ['compare_contracts', { gross: 15_000, b2bForm: 'progressive', b2bFlatRate: 0.12 }],
     ['compare_contracts', { gross: 10_000, b2bUnpaidDays: 12.5 }],
     ['compare_contracts', { gross: 10_000, foo: 'bar' }],
     ['compare_contracts', { gross: 10_000, employmentNet: 20_000 }],
@@ -1731,6 +1734,24 @@ test('Tool schemas reject unknown arguments, invalid types, and illegal flat-tax
   ]) {
     const { rawResult } = await callToolHttp(tool, badArgs);
     assert.equal(rawResult.isError, true, `Expected a validation error for ${tool} with ${JSON.stringify(badArgs)}`);
+  }
+
+  for (const args of [
+    { gross: 15_000, b2bForm: 'flat_tax', b2bFlatRate: 0.19 },
+    { gross: 15_000, b2bForm: 'flat_tax', b2bFlatRate: 0.12 },
+    { gross: 15_000, b2bForm: 'progressive', b2bFlatRate: 0.12 },
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('compare_contracts', args);
+    assert.equal(rawResult.isError, true);
+    assert.match(envelope.error, /b2bFlatRate applies only when b2bForm is "flat_rate"/);
+    assert.match(envelope.error, /"flat_tax" or "progressive"/);
+  }
+
+  for (const b2bForm of ['flat_tax', 'progressive']) {
+    const { rawResult, envelope } = await callToolHttp('compare_contracts', { gross: 15_000, b2bForm });
+    assert.equal(rawResult.isError, undefined);
+    assert.equal(envelope.data.assumptions.b2b.form, b2bForm);
+    assert.equal(envelope.data.assumptions.b2b.flatRate, null);
   }
 
   const { rawResult: conflictResult, envelope: conflictEnvelope } = await callToolHttp(
@@ -1748,6 +1769,88 @@ test('Tool schemas reject unknown arguments, invalid types, and illegal flat-tax
   assert.equal(conflict2026Result.isError, true);
   assert.match(conflict2026Envelope.error, /gross.*employmentNet.*not both/i);
   assert.equal(conflict2026Envelope.ratesYear, 2026);
+});
+
+test('get_occupation_salary normalizes Polish slugs and suggests close matches on typos', async () => {
+  for (const [inputSlug, expectedSlug, slugField] of [
+    ['księgowa', 'ksiegowa', 'roleSlug'],
+    ['Pielęgniarka', 'pielegniarka', 'roleSlug'],
+    ['sędzia', 'sedzia', 'slug'],
+    ['strażak', 'strazak', 'slug'],
+    ['kurator sądowy', 'kurator-sadowy', 'slug'],
+    ['kurator_sądowy', 'kurator-sadowy', 'slug'],
+    ['  Ratownik--Medyczny  ', 'ratownik-medyczny', 'roleSlug'],
+    ['opiekunka_w_żłobku', 'opiekunka-w-zlobku', 'roleSlug'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', { slug: inputSlug });
+    assert.notEqual(rawResult.isError, true, `Expected "${inputSlug}" to resolve to "${expectedSlug}"`);
+    assertUnifiedEnvelope(envelope);
+    assert.equal(envelope.data[slugField], expectedSlug);
+    assert.match(envelope.data.canonicalUrl, new RegExp(`/zarobki/${expectedSlug}/`));
+  }
+
+  for (const [typoSlug, expectedSuggestion] of [
+    ['programsta', 'programista'],
+    ['progarmista', 'programista'],
+    ['pielegnarka', 'pielegniarka'],
+    ['księgow', 'ksiegowa'],
+    ['kurator-sadwy', 'kurator-sadowy'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', { slug: typoSlug });
+    assert.equal(rawResult.isError, true, `Expected typo "${typoSlug}" to fail`);
+    assert.match(
+      envelope.error,
+      new RegExp(`Did you mean "${expectedSuggestion}"\\?.*find_occupation`),
+      `Expected suggestion "${expectedSuggestion}" before find_occupation for "${typoSlug}", got: ${envelope.error}`,
+    );
+  }
+
+  for (const invalidSlug of [
+    'prezydent-usa',
+    'programista-java',
+    'lekarz-rodzinny',
+    'zgadywany-slug-xyz',
+    '---',
+    '!!!',
+    '///',
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', { slug: invalidSlug });
+    assert.equal(rawResult.isError, true, `Expected "${invalidSlug}" to fail`);
+    assert.match(envelope.error, /Unknown occupation slug/);
+    assert.match(envelope.error, /find_occupation/);
+    assert.doesNotMatch(envelope.error, /Did you mean/);
+  }
+
+  for (const [aliasSlug, gusCode] of [
+    ['piekarz', '751'],
+    ['dekarz', '712'],
+    ['tokarz', '722'],
+    ['rolnik', '611'],
+    ['welder', '721'],
+    ['kupiec', '332'],
+    ['straznik', '541'],
+    ['strażnik', '541'],
+    ['lakiernik', '713'],
+    ['frezer', '722'],
+  ]) {
+    for (const args of [{ slug: aliasSlug }, { slug: aliasSlug, code: gusCode }]) {
+      const { rawResult, envelope } = await callToolHttp('get_occupation_salary', args);
+      assert.equal(rawResult.isError, true, `Expected known alias ${JSON.stringify(args)} to fail slug lookup`);
+      assert.match(envelope.error, /Unknown occupation slug/);
+      assert.match(envelope.error, /find_occupation/);
+      assert.doesNotMatch(
+        envelope.error,
+        /Did you mean/,
+        `Known alias ${JSON.stringify(args)} must not suggest an unrelated occupation, got: ${envelope.error}`,
+      );
+    }
+  }
+
+  const { rawResult: blankResult, envelope: blankEnvelope } = await callToolHttp('get_occupation_salary', {
+    slug: '   ',
+  });
+  assert.equal(blankResult.isError, true);
+  assert.match(blankEnvelope.error, /Provide a slug/);
 });
 
 test('get_occupation_salary enforces length bounds on region, slug, and code without super-linear parsing', async () => {
@@ -1797,6 +1900,10 @@ test('English 0.2 tool contract rejects old names and validates follow-up calls'
   assert.deepEqual(schemas.calculate_net_pay.properties.mode.enum, ['gross', 'net']);
   assert.ok(schemas.calculate_net_pay.properties.higherDeductibleExpenses);
   assert.deepEqual(schemas.compare_contracts.properties.b2bForm.enum, ['flat_rate', 'flat_tax', 'progressive']);
+  assert.equal(schemas.compare_contracts.properties.b2bFlatRate.type, 'number');
+  assert.equal(Object.hasOwn(schemas.compare_contracts.properties.b2bFlatRate, 'enum'), false);
+  assert.equal(Object.hasOwn(schemas.compare_contracts.properties.b2bFlatRate, 'default'), false);
+  assert.match(schemas.compare_contracts.properties.b2bFlatRate.description, /flat_rate/);
   assert.deepEqual(schemas.compare_contracts.properties.b2bSocialInsurance.enum, ['full', 'reduced', 'start_relief']);
   assert.equal(tools.some(({ inputSchema }) => Object.hasOwn(inputSchema, 'anyOf')), false);
   for (const tool of tools) {
@@ -1903,6 +2010,50 @@ test('Worker and tool results reference only the public service and official sou
     ['compare_contracts', { gross: 10_000 }],
   ]) {
     checkLinks(JSON.stringify((await callToolHttp(name, args)).envelope));
+  }
+});
+
+test('compare_contracts b2bFlatRate schema stays compatible with percent-form inputs and avoids client default injection', async () => {
+  const listRes = await mcpPost({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
+  const { result: { tools } } = await listRes.json();
+  const compareSchema = tools.find(({ name }) => name === 'compare_contracts').inputSchema;
+  const flatRateProp = compareSchema.properties.b2bFlatRate;
+
+  // Schema must remain compatible with both decimal (0.12, 0.085) and percent-form (12, 8.5) numbers.
+  assert.equal(flatRateProp.type, 'number');
+  assert.equal(Object.hasOwn(flatRateProp, 'enum'), false);
+  assert.equal(Object.hasOwn(flatRateProp, 'default'), false);
+  assert.equal(Object.hasOwn(flatRateProp, 'minimum'), false);
+  assert.equal(Object.hasOwn(flatRateProp, 'maximum'), false);
+  assert.match(flatRateProp.description, /flat_rate/);
+
+  for (const [inputRate, expectedRate] of [[12, 0.12], [8.5, 0.085]]) {
+    const { rawResult, envelope } = await callToolHttp('compare_contracts', {
+      gross: 15_000,
+      b2bForm: 'flat_rate',
+      b2bFlatRate: inputRate,
+    });
+    assert.equal(rawResult.isError, undefined, `Expected percent-form b2bFlatRate ${inputRate} to succeed`);
+    assert.equal(envelope.data.assumptions.b2b.flatRate, expectedRate);
+  }
+
+  // Simulate an MCP client that auto-populates all schema `default` values onto non-flat_rate calls.
+  const schemaDefaults = Object.fromEntries(
+    Object.entries(compareSchema.properties)
+      .filter(([, prop]) => Object.hasOwn(prop, 'default'))
+      .map(([key, prop]) => [key, prop.default]),
+  );
+  assert.equal(Object.hasOwn(schemaDefaults, 'b2bFlatRate'), false);
+
+  for (const b2bForm of ['flat_tax', 'progressive']) {
+    const { rawResult, envelope } = await callToolHttp('compare_contracts', {
+      ...schemaDefaults,
+      gross: 15_000,
+      b2bForm,
+    });
+    assert.equal(rawResult.isError, undefined, `Expected ${b2bForm} with schema defaults to succeed`);
+    assert.equal(envelope.data.assumptions.b2b.form, b2bForm);
+    assert.equal(envelope.data.assumptions.b2b.flatRate, null);
   }
 });
 
@@ -2262,7 +2413,7 @@ test('Contract matrix covers resources/prompts lists, level/slug boundaries, com
   }
 
   // 2. get_occupation_salary rejects empty/whitespace level strings, defaults omitted level to typical,
-  //    and rejects diacritic or spaced slugs.
+  //    normalizes Polish diacritic slugs to canonical slugs, and rejects unknown multi-word slugs.
   const { rawResult: omittedLevelRes, envelope: omittedLevelEnv } = await callToolHttp('get_occupation_salary', {
     slug: 'programista',
   });
@@ -2278,7 +2429,16 @@ test('Contract matrix covers resources/prompts lists, level/slug boundaries, com
     assert.match(envelope.error, /typical, junior, mid, senior, lead/);
   }
 
-  for (const badSlug of ['księgowa', 'pielęgniarka', 'programista java', 'inżynier danych']) {
+  for (const [diacriticSlug, canonicalSlug] of [
+    ['księgowa', 'ksiegowa'],
+    ['pielęgniarka', 'pielegniarka'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', { slug: diacriticSlug });
+    assert.notEqual(rawResult.isError, true, `Expected normalized lookup for slug=${JSON.stringify(diacriticSlug)}`);
+    assert.equal(envelope.data.roleSlug, canonicalSlug);
+  }
+
+  for (const badSlug of ['programista java', 'inżynier danych']) {
     const { rawResult, envelope } = await callToolHttp('get_occupation_salary', { slug: badSlug });
     assert.equal(rawResult.isError, true, `Expected validation error for slug=${JSON.stringify(badSlug)}`);
     assert.match(envelope.error, /Unknown occupation slug/);
@@ -2300,33 +2460,30 @@ test('Contract matrix covers resources/prompts lists, level/slug boundaries, com
   assert.equal(bothInputsEnv.ratesYear, 2027);
 
   // 4. compare_contracts with b2bFlatRate paired with non-flat_rate b2bForm:
-  //    valid statutory rate is accepted and ignored in assumptions/results; illegal rate is still rejected.
+  //    omitting b2bFlatRate succeeds with flatRate=null; supplying b2bFlatRate (valid or invalid) is rejected by the regime guard.
   for (const b2bForm of ['flat_tax', 'progressive']) {
     const { rawResult: baseRes, envelope: baseEnv } = await callToolHttp('compare_contracts', {
       gross: 10_000,
       b2bForm,
     });
     assert.notEqual(baseRes.isError, true);
+    assert.equal(baseEnv.data.assumptions.b2b.form, b2bForm);
+    assert.equal(baseEnv.data.assumptions.b2b.flatRate, null);
 
-    const { rawResult: pairedRes, envelope: pairedEnv } = await callToolHttp('compare_contracts', {
-      gross: 10_000,
-      b2bForm,
-      b2bFlatRate: 0.085,
-    });
-    assert.notEqual(pairedRes.isError, true, `Expected valid b2bFlatRate to be accepted with b2bForm=${b2bForm}`);
-    assert.equal(pairedEnv.data.assumptions.b2b.form, b2bForm);
-    assert.equal(pairedEnv.data.assumptions.b2b.flatRate, null);
-    assert.equal(
-      pairedEnv.data.b2b.atSameNominalAmount.netInPocketAvgMonthly,
-      baseEnv.data.b2b.atSameNominalAmount.netInPocketAvgMonthly,
-    );
-
-    const { rawResult: illegalRateRes } = await callToolHttp('compare_contracts', {
-      gross: 10_000,
-      b2bForm,
-      b2bFlatRate: 0.5,
-    });
-    assert.equal(illegalRateRes.isError, true, `Expected illegal b2bFlatRate to fail even with b2bForm=${b2bForm}`);
+    for (const b2bFlatRate of [0.085, 0.5]) {
+      const { rawResult: pairedRes, envelope: pairedEnv } = await callToolHttp('compare_contracts', {
+        gross: 10_000,
+        b2bForm,
+        b2bFlatRate,
+      });
+      assert.equal(
+        pairedRes.isError,
+        true,
+        `Expected b2bFlatRate=${b2bFlatRate} to be rejected with b2bForm=${b2bForm}`,
+      );
+      assert.match(pairedEnv.error, /b2bFlatRate applies only when b2bForm is "flat_rate"/);
+      assert.match(pairedEnv.error, /Omit b2bFlatRate when b2bForm is "flat_tax" or "progressive"/);
+    }
   }
 
   // 5. High-net calculate_net_pay (mode: 'net') and high employmentNet compare_contracts nextSteps round-trips:
