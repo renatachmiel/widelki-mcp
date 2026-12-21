@@ -35,17 +35,17 @@ const BUDGETS = {
     {
       name: 'find_occupation',
       args: { query: 'programista' },
-      maxBytes: 10_000, // baseline ~7,393 B
+      maxBytes: 8_200, // compact baseline ~6,503 B
     },
     {
       name: 'get_occupation_salary',
       args: { code: '251', level: 'typical' },
-      maxBytes: 20_000, // baseline ~16,226 B
+      maxBytes: 18_000, // compact baseline ~14,573 B
     },
     {
       name: 'calculate_net_pay',
       args: { amount: 10_000, mode: 'gross', year: 2026 },
-      maxBytes: 15_000, // baseline ~12,050 B
+      maxBytes: 13_000, // compact baseline ~10,253 B
     },
     {
       name: 'compare_contracts',
@@ -56,7 +56,7 @@ const BUDGETS = {
         b2bFlatRate: 0.12,
         b2bSocialInsurance: 'full',
       },
-      maxBytes: 25_000, // baseline ~20,973 B (content + structuredContent)
+      maxBytes: 22_500, // compact baseline ~18,263 B (content + structuredContent)
     },
   ],
 };
@@ -120,6 +120,13 @@ for (const tc of BUDGETS.toolCalls) {
       params: { name: tc.name, arguments: tc.args },
     });
     assert.ok(json.result && !json.result.isError, `${tc.name} returned error`);
+    const text = json.result.content?.[0]?.text;
+    assert.equal(
+      text,
+      JSON.stringify(json.result.structuredContent),
+      `${tc.name} content[0].text must be serialized as compact JSON`,
+    );
+    assert.equal(text.includes('\n'), false, `${tc.name} content[0].text must not contain pretty-print newlines`);
     assert.ok(
       bytes <= tc.maxBytes,
       `${tc.name} response ${bytes} B exceeds budget ${tc.maxBytes} B`,
