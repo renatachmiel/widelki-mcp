@@ -1303,6 +1303,7 @@ export interface SearchOccupationResult {
 const SEARCH_ALLOWED_KEYS = ['query', 'limit'] as const;
 const SALARY_ALLOWED_KEYS = ['slug', 'code', 'level', 'region'] as const;
 const GUS_TABLES = 'Table 13 (deciles by occupation group); Table 2 (regional wages in the private sector)';
+const SEARCH_FALLBACK_URL = withUtm('/widelki-dla-stanowiska/');
 
 export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnvelope<SearchOccupationResult> {
   assertAllowedKeys(rawArgs, SEARCH_ALLOWED_KEYS, 'find_occupation');
@@ -1485,7 +1486,7 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
       roleName: null,
       relatedCodes: [],
       matchQuality: 'exact',
-      url: withUtm(`/widelki-dla-stanowiska/?q=${encodeURIComponent(g.n)}`),
+      url: `/widelki-dla-stanowiska/?q=${encodeURIComponent(g.n)}`,
     });
   }
 
@@ -1506,7 +1507,7 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
         roleName: u.name,
         relatedCodes: [],
         matchQuality: 'statutory',
-        url: withUtm(`/zarobki/${u.slug}/`),
+        url: `/zarobki/${u.slug}/`,
       });
       continue;
     }
@@ -1522,7 +1523,7 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
         roleName: o.name,
         relatedCodes: hint ? [hint] : [],
         matchQuality: 'statutory',
-        url: withUtm(`/zarobki/${o.slug}/`),
+        url: `/zarobki/${o.slug}/`,
       });
       continue;
     }
@@ -1539,7 +1540,7 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
       roleName: role?.name ?? null,
       relatedCodes: role?.extra ?? [],
       matchQuality: isExact ? 'exact' : 'alias',
-      url: withUtm(role ? `/zarobki/${role.slug}/` : `/widelki-dla-stanowiska/?q=${encodeURIComponent(g.n)}`),
+      url: role ? `/zarobki/${role.slug}/` : `/widelki-dla-stanowiska/?q=${encodeURIComponent(g.n)}`,
     });
   }
 
@@ -1559,7 +1560,7 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
         roleName: null,
         relatedCodes: [],
         matchQuality: 'alias',
-        url: withUtm(`/widelki-dla-stanowiska/?q=${encodeURIComponent(rg.n)}`),
+        url: `/widelki-dla-stanowiska/?q=${encodeURIComponent(rg.n)}`,
       });
       if (firstMatch.kind === 'statutory_official' && allMatches.length > before) hintOnly.add(allMatches[allMatches.length - 1]);
     }
@@ -1578,7 +1579,7 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
         roleName: null,
         relatedCodes: [],
         matchQuality: 'fuzzy',
-        url: withUtm(`/widelki-dla-stanowiska/?q=${encodeURIComponent(g.n)}`),
+        url: `/widelki-dla-stanowiska/?q=${encodeURIComponent(g.n)}`,
       });
     }
   }
@@ -1590,6 +1591,9 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
   );
   const ambiguous = distinctTargets.size > 1 || (allMatches.length > 0 && allMatches[0].matchQuality === 'fuzzy');
   const matches = allMatches.slice(0, limit);
+  for (const match of matches) {
+    match.url = withUtm(match.url);
+  }
   const top = matches[0];
   const topArgKey = top
     ? top.roleSlug
@@ -1683,7 +1687,8 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
     primarySource: SOURCE.name,
     sources,
     asOfDate: UPDATED,
-    pathOrUrl: top ? top.url : '/widelki-dla-stanowiska/',
+    pathOrUrl: top ? top.url : SEARCH_FALLBACK_URL,
+    isTagged: true,
     disclaimer: withContact('An occupation match is not a pay calculation.'),
     method: 'Matches job titles to Statistics Poland (GUS) occupation groups in Poland’s Classification of Occupations and Specialisations (KZiS) and occupation pages on widelkiplacowe.pl. Longer matching phrases take precedence.',
   });
@@ -1734,6 +1739,8 @@ function buildStatutoryResponse(
     },
   ];
 
+  const canonicalUrl = withUtm(`/zarobki/${entry.slug}/`);
+
   return createEnvelope({
     ratesYear: 2026, // The statutory tables use 2026 rates regardless of request date.
     data: {
@@ -1749,14 +1756,15 @@ function buildStatutoryResponse(
       factors,
       gusBroadGroupCode: gusHintCode ?? null,
       gusBroadGroupName: hintGroup?.n ?? null,
-      canonicalUrl: withUtm(`/zarobki/${entry.slug}/`),
+      canonicalUrl,
     },
     explanation,
     nextSteps,
     primarySource: entry.sources[0].name,
     sources,
     asOfDate: entry.checked,
-    pathOrUrl: `/zarobki/${entry.slug}/`,
+    pathOrUrl: canonicalUrl,
+    isTagged: true,
     disclaimer: withContact(
       'Figures are based on the cited legislation and official recruitment notices. Actual pay may depend on rank, duties and length of service. This is not tax or legal advice.',
     ),
@@ -1954,6 +1962,7 @@ export function getOccupationSalaries(rawArgs: Record<string, unknown>): McpTool
   const canonicalPath = matchedRole
     ? `/zarobki/${matchedRole.slug}/`
     : `/widelki-dla-stanowiska/?q=${encodeURIComponent(g0.name)}`;
+  const canonicalUrl = withUtm(canonicalPath);
 
   const labelTitle = matchedRole ? `${matchedRole.name} (GUS group ${code}: ${g0.name})` : `${g0.name} (GUS group ${code})`;
 
@@ -2076,7 +2085,7 @@ export function getOccupationSalaries(rawArgs: Record<string, unknown>): McpTool
       limitationsNote: roleCopy?.limitationsNote ??
         'GUS covers employment contracts in firms with at least 10 employees. It excludes self-employment (B2B), civil-law contracts and smaller firms.',
       factors: roleCopy?.factors ?? [],
-      canonicalUrl: withUtm(canonicalPath),
+      canonicalUrl,
     },
     explanation,
     nextSteps,
@@ -2084,7 +2093,8 @@ export function getOccupationSalaries(rawArgs: Record<string, unknown>): McpTool
     sources,
     // Report the dataset update date; each source has its own verification date.
     asOfDate: UPDATED,
-    pathOrUrl: canonicalPath,
+    pathOrUrl: canonicalUrl,
+    isTagged: true,
     disclaimer: SALARY_DISCLAIMER,
     method,
   });
