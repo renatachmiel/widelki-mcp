@@ -13,6 +13,7 @@ concurrency: propose-website-inputs
 jobs:
   propose:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Open or reuse the data PR
         env:
