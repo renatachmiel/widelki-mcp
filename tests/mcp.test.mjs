@@ -1139,6 +1139,7 @@ test('MCP resolves pay words, tech stacks, specialisations and workplaces withou
     // Prepositional workplace nouns
     ['nauczyciel w przedszkolu', '234'],
     ['kucharz w hotelu', '512'],
+    ['kelner w hotelu', '513'],
     ['programista w startupie', '251'],
     ['teacher in kindergarten', '234'],
     ['farmaceuta w aptece', '228'],
@@ -1167,9 +1168,11 @@ test('MCP resolves pay words, tech stacks, specialisations and workplaces withou
     ['nauczyciel Augsburg', 'Augsburg'],
     ['spawacz Augsburg', 'Augsburg'],
     ['kardiolog Augsburg', 'Augsburg'],
+    ['Ile zarabia kelner w Salonikach?', 'Salonikach'],
   ]) {
     const { envelope } = await callRegionalTool('find_occupation', { query });
     assert.equal(envelope.data.intent, 'clarify_region', query);
+    assert.equal(envelope.data.detectedContext.region, null, query);
     assert.deepEqual(envelope.data.matches, [], query);
     assert.deepEqual(envelope.nextSteps, [], query);
     assert.match(envelope.explanation, /miasto i kraj/, query);
@@ -1183,13 +1186,28 @@ test('MCP resolves pay words, tech stacks, specialisations and workplaces withou
     ['nurse NYC', 'NYC'],
     ['teacher in city of Rust', 'Rust'],
     ['R&D manager Augsburg', 'Augsburg'],
+    ['nurse in Rust, employer in Warsaw', 'Rust'],
+    ['nurse in Spring, TX', 'Spring'],
+    ['nurse in College Station', 'College Station'],
+    ['nurse in Rustenburg', 'Rustenburg'],
+    ['nurse CAM', 'CAM'],
+    ['nurse Cam', 'Cam'],
+    ['nurse cam', 'cam'],
+    ['nurse CIMA', 'CIMA'],
+    ['nurse SAAS', 'SAAS'],
+    ['nurse PHP', 'PHP'],
   ]) {
     const { envelope } = await callRegionalTool('find_occupation', { query });
     assert.equal(envelope.data.intent, 'clarify_region', query);
+    assert.equal(envelope.data.detectedContext.region, null, query);
     assert.deepEqual(envelope.data.matches, [], query);
     assert.deepEqual(envelope.nextSteps, [], query);
     assert.match(envelope.explanation, /city and country/, query);
     assert.ok(envelope.explanation.includes(label), query);
+    if (query === 'nurse in Rust, employer in Warsaw') {
+      assert.equal(envelope.data.locations, undefined, query);
+      assert.doesNotMatch(envelope.explanation, /Warsaw|Warszawa/i, query);
+    }
   }
 
   const { envelope: explicitBudowa } = await callRegionalTool('find_occupation', {
