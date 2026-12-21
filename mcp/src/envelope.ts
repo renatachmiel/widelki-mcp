@@ -167,6 +167,7 @@ export function assertAllowedKeys(
   );
 }
 
+const SITE_ORIGIN_PREFIX = `${SITE_ORIGIN}/`;
 const CLEAN_REL_PATH_RE = /^\/?(?!\/)[A-Za-z0-9\-_~/]*$/;
 const CLEAN_SITE_PATH_RE = /^\/(?!\/)[A-Za-z0-9\-_~/]*$/;
 const CLEAN_TAGGED_SITE_URL_RE = /^\/(?!\/)[A-Za-z0-9\-_~/]*\?utm_source=mcp(?:#[A-Za-z0-9\-_~]+)?$/;
@@ -177,18 +178,15 @@ export function withUtm(pathOrUrl: string): string {
     if (CLEAN_SITE_PATH_RE.test(pathOrUrl)) {
       return `${SITE_ORIGIN}${pathOrUrl}?utm_source=mcp`;
     }
-  } else if (pathOrUrl.startsWith(SITE_ORIGIN)) {
-    if (pathOrUrl.length === SITE_ORIGIN.length) {
-      return `${SITE_ORIGIN}/?utm_source=mcp`;
+  } else if (pathOrUrl === SITE_ORIGIN) {
+    return `${SITE_ORIGIN}/?utm_source=mcp`;
+  } else if (pathOrUrl.startsWith(SITE_ORIGIN_PREFIX)) {
+    const rest = pathOrUrl.slice(SITE_ORIGIN.length);
+    if (CLEAN_SITE_PATH_RE.test(rest)) {
+      return `${pathOrUrl}?utm_source=mcp`;
     }
-    if (pathOrUrl.charCodeAt(SITE_ORIGIN.length) === 47) {
-      const rest = pathOrUrl.slice(SITE_ORIGIN.length);
-      if (CLEAN_SITE_PATH_RE.test(rest)) {
-        return `${pathOrUrl}?utm_source=mcp`;
-      }
-      if (CLEAN_TAGGED_SITE_URL_RE.test(rest)) {
-        return pathOrUrl;
-      }
+    if (CLEAN_TAGGED_SITE_URL_RE.test(rest)) {
+      return pathOrUrl;
     }
   } else if (!pathOrUrl.startsWith('http://') && !pathOrUrl.startsWith('https://') && CLEAN_REL_PATH_RE.test(pathOrUrl)) {
     return `${SITE_ORIGIN}/${pathOrUrl}?utm_source=mcp`;

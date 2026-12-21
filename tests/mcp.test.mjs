@@ -2830,6 +2830,9 @@ test('withUtm fast path matches WHATWG URL serialization across clean paths and 
     '/zarobki/żółć/',
     'https://widelkiplacowe.pl.evil.example/foo',
     'http://widelkiplacowe.pl/foo',
+    `${SITE_ORIGIN}?foo=1`,
+    `${SITE_ORIGIN}#sec`,
+    `${SITE_ORIGIN}//evil`,
     `${SITE_ORIGIN}/foo?utm_source=mcp#`,
   ];
 
