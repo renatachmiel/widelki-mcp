@@ -1464,10 +1464,30 @@ test('Tool schemas reject unknown arguments, invalid types, and illegal flat-tax
     ['compare_contracts', { gross: 10_000, b2bFlatRate: 1 }],
     ['compare_contracts', { gross: 10_000, b2bUnpaidDays: 12.5 }],
     ['compare_contracts', { gross: 10_000, foo: 'bar' }],
+    ['compare_contracts', { gross: 10_000, employmentNet: 20_000 }],
+    ['compare_contracts', { gross: 10_000, employmentNet: 'not-a-number' }],
+    ['compare_contracts', { gross: 10_000, employmentNet: -500 }],
+    ['compare_contracts', { gross: 10_000, employmentNet: null }],
   ]) {
     const { rawResult } = await callToolHttp(tool, badArgs);
     assert.equal(rawResult.isError, true, `Expected a validation error for ${tool} with ${JSON.stringify(badArgs)}`);
   }
+
+  const { rawResult: conflictResult, envelope: conflictEnvelope } = await callToolHttp(
+    'compare_contracts',
+    { gross: 10_000, employmentNet: 20_000 },
+  );
+  assert.equal(conflictResult.isError, true);
+  assert.match(conflictEnvelope.error, /gross.*employmentNet.*not both/i);
+  assert.equal(conflictEnvelope.ratesYear, 2027);
+
+  const { rawResult: conflict2026Result, envelope: conflict2026Envelope } = await callToolHttp(
+    'compare_contracts',
+    { gross: 10_000, employmentNet: 20_000, year: 2026 },
+  );
+  assert.equal(conflict2026Result.isError, true);
+  assert.match(conflict2026Envelope.error, /gross.*employmentNet.*not both/i);
+  assert.equal(conflict2026Envelope.ratesYear, 2026);
 });
 
 test('get_occupation_salary enforces length bounds on region, slug, and code without super-linear parsing', async () => {
@@ -1924,18 +1944,19 @@ test('Contract matrix covers resources/prompts lists, level/slug boundaries, com
     assert.match(envelope.error, /find_occupation/);
   }
 
-  // 3. compare_contracts with both gross and employmentNet supplied uses gross precedence.
+  // 3. compare_contracts accepts gross alone, but rejects supplying both gross and employmentNet together.
   const { rawResult: grossOnlyRes, envelope: grossOnlyEnv } = await callToolHttp('compare_contracts', {
     gross: 10_000,
   });
   assert.notEqual(grossOnlyRes.isError, true);
+  assert.equal(grossOnlyEnv.data.uop.gross, 10_000);
   const { rawResult: bothInputsRes, envelope: bothInputsEnv } = await callToolHttp('compare_contracts', {
     gross: 10_000,
     employmentNet: 20_000,
   });
-  assert.notEqual(bothInputsRes.isError, true);
-  assert.equal(bothInputsEnv.data.uop.gross, 10_000);
-  assert.equal(bothInputsEnv.data.uop.netAvgMonthly, grossOnlyEnv.data.uop.netAvgMonthly);
+  assert.equal(bothInputsRes.isError, true);
+  assert.match(bothInputsEnv.error, /gross.*employmentNet.*not both/i);
+  assert.equal(bothInputsEnv.ratesYear, 2027);
 
   // 4. compare_contracts with b2bFlatRate paired with non-flat_rate b2bForm:
   //    valid statutory rate is accepted and ignored in assumptions/results; illegal rate is still rejected.

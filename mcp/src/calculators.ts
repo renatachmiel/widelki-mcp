@@ -386,6 +386,11 @@ export function compareContracts(rawArgs: Record<string, unknown>): McpToolEnvel
       'Enter the gross monthly employment salary in gross or the January take-home pay in employmentNet.',
     );
   }
+  if (rawArgs.gross !== undefined && rawArgs.employmentNet !== undefined) {
+    throw new ToolInputError(
+      'Pass either gross or employmentNet, not both.',
+    );
+  }
 
   const ppk = parseOptionalBool(rawArgs.ppk, false, 'ppk');
   const under26 = parseOptionalBool(rawArgs.under26, false, 'under26');

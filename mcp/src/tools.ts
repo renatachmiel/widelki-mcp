@@ -168,13 +168,13 @@ export const TOOLS: McpToolDefinition[] = [
         },
         gross: {
           type: 'number',
-          description: 'Monthly gross pay on an employment contract in PLN. Required if employmentNet is omitted.',
+          description: 'Monthly gross pay on an employment contract in PLN. Pass either gross or employmentNet, not both.',
           minimum: 1,
           maximum: 1000000,
         },
         employmentNet: {
           type: 'number',
-          description: 'January take-home pay on an employment contract in PLN, as an alternative to gross.',
+          description: 'January take-home pay on an employment contract in PLN. Pass either gross or employmentNet, not both.',
           minimum: 1,
           maximum: 700000,
         },
