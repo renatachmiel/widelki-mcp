@@ -48,6 +48,12 @@ export const S = {
     "checked": "2026-11-09",
     "note": "limit 300 990 zł i prognozowane przeciętne wynagrodzenie 10 033 zł na 2027 r."
   },
+  "healthDeduct2027": {
+    "name": "Obwieszczenie Ministra Finansów i Gospodarki z 16 listopada 2026 r., M.P. 2026 poz. 1163",
+    "url": "https://eli.gov.pl/eli/MP/2026/1163/ogl",
+    "checked": "2026-11-30",
+    "note": "limit odliczenia składki zdrowotnej na podatku liniowym w 2027 r.: 15 100 zł"
+  },
   "pit2027": {
     "name": "Sejm RP: projekt ustawy o zmianie ustawy o PIT, CIT i ryczałcie (druk nr 3293), przebieg procesu legislacyjnego",
     "url": "https://www.sejm.gov.pl/sejm10.nsf/PrzebiegProc.xsp?nr=3293",
