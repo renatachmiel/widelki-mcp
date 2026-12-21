@@ -295,6 +295,16 @@ for (const [slug, phrases] of Object.entries(ENGLISH_ROLES)) {
 // Longest matching phrase wins, as in the website search.
 PHRASE_CANDIDATES.sort((a, b) => b.phrase.length - a.phrase.length || b.priority - a.priority);
 
+const KNOWN_ALIAS_SLUGS = new Set<string>();
+for (const candidate of PHRASE_CANDIDATES) {
+  const aliasSlug = normalizeSlug(candidate.phrase);
+  if (aliasSlug) KNOWN_ALIAS_SLUGS.add(aliasSlug);
+}
+for (const synonym of Object.keys(ROLE_SYNONYMS)) {
+  const aliasSlug = normalizeSlug(synonym);
+  if (aliasSlug) KNOWN_ALIAS_SLUGS.add(aliasSlug);
+}
+
 export const LEVELS: Record<LevelKey, { n: string; lo: number; mid: number; hi: number }> = {
   typical: { n: 'Typical', lo: 25, mid: 50, hi: 75 },
   junior: { n: 'Junior', lo: 10, mid: 25, hi: 40 },
@@ -749,13 +759,17 @@ function boundedEditDistance(a: string, b: string, maxDist: number): number {
   return prev[n];
 }
 
-function suggestSlug(normalizedSlug: string): string | null {
-  if (!normalizedSlug) return null;
+function suggestSlug(normalizedSlug: string, rawCode = ''): string | null {
+  if (!normalizedSlug || KNOWN_ALIAS_SLUGS.has(normalizedSlug)) return null;
   let bestSlug: string | null = null;
   let bestDist = Infinity;
   let bestLenDiff = Infinity;
   let bestPrefix = -1;
   for (const candidate of CANONICAL_SLUGS) {
+    if (rawCode) {
+      const candidateCode = rolesBySlug.get(candidate)?.code ?? OFFICIAL_GUS_HINTS[candidate] ?? null;
+      if (candidateCode !== rawCode) continue;
+    }
     const maxDist = Math.min(2, Math.floor(Math.min(normalizedSlug.length, candidate.length) / 3));
     if (maxDist <= 0) continue;
     const dist = boundedEditDistance(normalizedSlug, candidate, maxDist);
@@ -1452,7 +1466,7 @@ export function getOccupationSalaries(rawArgs: Record<string, unknown>): McpTool
   // Handle role pages and GUS groups.
   const role = slug ? rolesBySlug.get(slug) ?? null : null;
   if (rawSlug && !role) {
-    const suggestion = suggestSlug(slug);
+    const suggestion = suggestSlug(slug, rawCode);
     throw new ToolInputError(
       suggestion
         ? `Unknown occupation slug "${rawSlug}". Did you mean "${suggestion}"? Call find_occupation for a valid slug or GUS group code.`

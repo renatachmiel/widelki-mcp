@@ -1520,6 +1520,31 @@ test('get_occupation_salary normalizes Polish slugs and suggests close matches o
     assert.doesNotMatch(envelope.error, /Did you mean/);
   }
 
+  for (const [aliasSlug, gusCode] of [
+    ['piekarz', '751'],
+    ['dekarz', '712'],
+    ['tokarz', '722'],
+    ['rolnik', '611'],
+    ['welder', '721'],
+    ['kupiec', '332'],
+    ['straznik', '541'],
+    ['strażnik', '541'],
+    ['lakiernik', '713'],
+    ['frezer', '722'],
+  ]) {
+    for (const args of [{ slug: aliasSlug }, { slug: aliasSlug, code: gusCode }]) {
+      const { rawResult, envelope } = await callToolHttp('get_occupation_salary', args);
+      assert.equal(rawResult.isError, true, `Expected known alias ${JSON.stringify(args)} to fail slug lookup`);
+      assert.match(envelope.error, /Unknown occupation slug/);
+      assert.match(envelope.error, /find_occupation/);
+      assert.doesNotMatch(
+        envelope.error,
+        /Did you mean/,
+        `Known alias ${JSON.stringify(args)} must not suggest an unrelated occupation, got: ${envelope.error}`,
+      );
+    }
+  }
+
   const { rawResult: blankResult, envelope: blankEnvelope } = await callToolHttp('get_occupation_salary', {
     slug: '   ',
   });
