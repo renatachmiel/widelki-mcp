@@ -2128,27 +2128,16 @@ test('Contract matrix covers resources/prompts lists, level/slug boundaries, com
     }
   }
 
-  //    - Boundary behavior: 700,000 net implies gross > 1,000,000; the primary call succeeds, while emitted
-  //      nextSteps carry that gross and currently hit the 1,000,000 gross/amount upper bound.
+  //    - Boundary behavior: 700,000 net implies gross > 1,000,000, so the primary call itself is rejected
+  //      against the 1,000,000 PLN monthly gross ceiling instead of emitting out-of-range nextSteps.
   for (const [name, args] of [
     ['calculate_net_pay', { amount: 700_000, mode: 'net', year: 2026 }],
     ['compare_contracts', { employmentNet: 700_000 }],
   ]) {
     const { rawResult, envelope } = await callToolHttp(name, args);
-    assert.notEqual(rawResult.isError, true, `${name} should succeed at boundary net=700,000`);
-    const impliedGross = name === 'calculate_net_pay' ? envelope.data.gross : envelope.data.uop.gross;
-    assert.ok(impliedGross > 1_000_000, `Expected implied gross > 1,000,000 for ${name}, got ${impliedGross}`);
-    const followUps = envelope.nextSteps.filter((step) => step.arguments);
-    assert.ok(followUps.length > 0, `${name} should emit nextSteps with arguments`);
-    for (const followUp of followUps) {
-      const { rawResult: stepRes, envelope: stepEnv } = await callToolHttp(followUp.tool, followUp.arguments);
-      assert.equal(
-        stepRes.isError,
-        true,
-        `Expected boundary nextStep for ${name} (gross=${impliedGross}) to hit the 1,000,000 input cap`,
-      );
-      assert.match(stepEnv.error, /1[\s,]?000[\s,]?000/);
-    }
+    assert.equal(rawResult.isError, true, `${name} should reject net=700,000 above the 1,000,000 PLN gross ceiling`);
+    assert.match(envelope.error, /exceeds the 1,000,000 PLN monthly gross ceiling/);
+    assert.match(envelope.error, /For reference, 1,000,000 PLN gross yields [\d,]+\.\d{2} PLN in January (?:2026|2027)/);
   }
 });
 
