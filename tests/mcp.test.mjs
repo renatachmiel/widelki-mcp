@@ -1495,6 +1495,27 @@ test('Worker and tool results reference only the public service and official sou
   }
 });
 
+test('Tool content[0].text is compact JSON matching structuredContent on success and validation errors', async () => {
+  const cases = [
+    ['find_occupation', { query: 'programista' }, false],
+    ['get_occupation_salary', { code: '251', level: 'typical' }, false],
+    ['calculate_net_pay', { amount: 10_000, mode: 'gross', year: 2026 }, false],
+    ['compare_contracts', { gross: 10_000, b2bRate: 13_000, b2bForm: 'flat_rate', b2bFlatRate: 0.12, b2bSocialInsurance: 'full' }, false],
+    ['find_occupation', { query: 'programista', limit: 0 }, true],
+    ['get_occupation_salary', { code: 'brak' }, true],
+    ['calculate_net_pay', { amount: -1, year: 2026 }, true],
+    ['compare_contracts', { gross: -1 }, true],
+  ];
+  for (const [name, args, expectError] of cases) {
+    const { rawResult, envelope } = await callToolHttp(name, args);
+    assert.equal(Boolean(rawResult.isError), expectError, `${name} isError mismatch`);
+    const text = rawResult.content[0].text;
+    assert.equal(text, JSON.stringify(envelope), `${name} content[0].text must equal compact JSON.stringify(structuredContent)`);
+    assert.equal(text.includes('\n'), false, `${name} content[0].text must not contain pretty-print newlines`);
+    assert.doesNotMatch(text, /\n\s+/);
+  }
+});
+
 test('Every role, uniformed service, and official has reviewed English copy and translated statutory labels', () => {
   const fallback = /See the (?:linked occupation page|corresponding label)/;
   const assertNoFallback = (value, label) => {
