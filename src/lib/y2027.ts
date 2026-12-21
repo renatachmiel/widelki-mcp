@@ -13,7 +13,7 @@ export const PIT2027 = {
   "inForce": false,
   "vetoed": true,
   "status": "zawetowana przez Prezydenta 27.11.2026",
-  "checked": "2026-11-30",
+  "checked": "2026-12-21",
   "print": "druk sejmowy nr 3293",
   "printUrl": "https://www.sejm.gov.pl/sejm10.nsf/PrzebiegProc.xsp?nr=3293",
   "t1": 130000,

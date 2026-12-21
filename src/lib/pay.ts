@@ -1,6 +1,6 @@
 // Generated snapshot for widelkiplacowe.pl MCP.
 import gus from '../../public/data/gus-2024.json';
-import { uop } from './b2b';
+import { uop, T, type Rates } from './b2b';
 
 export const SOURCE = gus.source;
 export const INDEX = gus.index;
@@ -14,7 +14,7 @@ export function group(code: string) {
   return { code, name: g.n, d, median: d[4], raw: g.d };
 }
 
-export const employerCost = (gross: number) => r10(uop(gross).erCost);
+export const employerCost = (gross: number, t: Rates = T) => r10(uop(gross, { t }).erCost);
 const MONTHS_GEN = ['stycznia', 'lutego', 'marca', 'kwietnia', 'maja', 'czerwca', 'lipca', 'sierpnia', 'września', 'października', 'listopada', 'grudnia'];
 export const periodGen = (p: string) => { const [y, m] = p.split('-'); return `${MONTHS_GEN[+m - 1]} ${y}`; };
 // „z października 2026”, ale „ze stycznia 2027”.

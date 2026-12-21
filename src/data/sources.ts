@@ -39,13 +39,13 @@ export const S = {
   "min2027": {
     "name": "Rozporządzenie RM z 14 września 2026 r., Dz.U. 2026 poz. 1213",
     "url": "https://eli.gov.pl/eli/DU/2026/1213/ogl",
-    "checked": "2026-11-03",
+    "checked": "2026-12-08",
     "note": "najniższa krajowa 4950 zł i stawka godzinowa 32,30 zł od 1 stycznia 2027 r."
   },
   "cap2027": {
     "name": "Obwieszczenie MRPiPS z 3 listopada 2026 r., M.P. 2026 poz. 1098",
     "url": "https://eli.gov.pl/eli/MP/2026/1098/ogl",
-    "checked": "2026-11-09",
+    "checked": "2026-12-08",
     "note": "limit 300 990 zł i prognozowane przeciętne wynagrodzenie 10 033 zł na 2027 r."
   },
   "healthDeduct2027": {
