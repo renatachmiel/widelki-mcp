@@ -60,6 +60,11 @@ for (const r of ROLES) {
 }
 const uniformedBySlug = new Map<string, Uniformed>(UNIFORMED.map((u) => [u.slug, u]));
 const officialsBySlug = new Map<string, Uniformed>(OFFICIALS_LIVE.map((o) => [o.slug, o]));
+const CANONICAL_SLUGS: string[] = [
+  ...uniformedBySlug.keys(),
+  ...officialsBySlug.keys(),
+  ...rolesBySlug.keys(),
+];
 
 const OFFICIAL_GUS_HINTS: Record<string, string> = {
   prezydent: '111',
@@ -85,6 +90,13 @@ export function norm(raw: string): string {
     .replace(/\.(?=\s|$)/g, '')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+function normalizeSlug(raw: string): string {
+  return norm(raw)
+    .replace(/[^a-z0-9-]+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-+|-+$/g, '');
 }
 
 export { ALIASES };
@@ -378,6 +390,16 @@ function matchingPhraseCandidates(text: string): PhraseCandidate[] {
     if (hasWord(text, cand.phrase)) matched.push(cand);
   }
   return matched;
+}
+
+const KNOWN_ALIAS_SLUGS = new Set<string>();
+for (const candidate of PHRASE_CANDIDATES) {
+  const aliasSlug = normalizeSlug(candidate.phrase);
+  if (aliasSlug) KNOWN_ALIAS_SLUGS.add(aliasSlug);
+}
+for (const synonym of Object.keys(ROLE_SYNONYMS)) {
+  const aliasSlug = normalizeSlug(synonym);
+  if (aliasSlug) KNOWN_ALIAS_SLUGS.add(aliasSlug);
 }
 
 export const LEVELS: Record<LevelKey, { n: string; lo: number; mid: number; hi: number }> = {
@@ -843,6 +865,87 @@ function near(a: string, b: string): number {
     }
   }
   return 0;
+}
+
+function commonPrefixLength(a: string, b: string): number {
+  const limit = Math.min(a.length, b.length);
+  let i = 0;
+  while (i < limit && a[i] === b[i]) i++;
+  return i;
+}
+
+function boundedEditDistance(a: string, b: string, maxDist: number): number {
+  const m = a.length;
+  const n = b.length;
+  if (Math.abs(m - n) > maxDist) return maxDist + 1;
+  if (m === 0) return n;
+  if (n === 0) return m;
+
+  let prev2 = new Array<number>(n + 1);
+  let prev = new Array<number>(n + 1);
+  let curr = new Array<number>(n + 1);
+  for (let j = 0; j <= n; j++) prev[j] = j;
+
+  for (let i = 1; i <= m; i++) {
+    curr[0] = i;
+    let rowMin = i;
+    const ai = a.charCodeAt(i - 1);
+    for (let j = 1; j <= n; j++) {
+      const cost = ai === b.charCodeAt(j - 1) ? 0 : 1;
+      let val = Math.min(
+        prev[j] + 1,
+        curr[j - 1] + 1,
+        prev[j - 1] + cost,
+      );
+      if (
+        i > 1 &&
+        j > 1 &&
+        ai === b.charCodeAt(j - 2) &&
+        a.charCodeAt(i - 2) === b.charCodeAt(j - 1)
+      ) {
+        val = Math.min(val, prev2[j - 2] + 1);
+      }
+      curr[j] = val;
+      if (val < rowMin) rowMin = val;
+    }
+    if (rowMin > maxDist) return maxDist + 1;
+    const tmp = prev2;
+    prev2 = prev;
+    prev = curr;
+    curr = tmp;
+  }
+  return prev[n];
+}
+
+function suggestSlug(normalizedSlug: string, rawCode = ''): string | null {
+  if (!normalizedSlug || KNOWN_ALIAS_SLUGS.has(normalizedSlug)) return null;
+  let bestSlug: string | null = null;
+  let bestDist = Infinity;
+  let bestLenDiff = Infinity;
+  let bestPrefix = -1;
+  for (const candidate of CANONICAL_SLUGS) {
+    if (rawCode) {
+      const candidateCode = rolesBySlug.get(candidate)?.code ?? OFFICIAL_GUS_HINTS[candidate] ?? null;
+      if (candidateCode !== rawCode) continue;
+    }
+    const maxDist = Math.min(2, Math.floor(Math.min(normalizedSlug.length, candidate.length) / 3));
+    if (maxDist <= 0) continue;
+    const dist = boundedEditDistance(normalizedSlug, candidate, maxDist);
+    if (dist > maxDist) continue;
+    const lenDiff = Math.abs(candidate.length - normalizedSlug.length);
+    const prefix = commonPrefixLength(normalizedSlug, candidate);
+    if (
+      dist < bestDist ||
+      (dist === bestDist && lenDiff < bestLenDiff) ||
+      (dist === bestDist && lenDiff === bestLenDiff && prefix > bestPrefix)
+    ) {
+      bestSlug = candidate;
+      bestDist = dist;
+      bestLenDiff = lenDiff;
+      bestPrefix = prefix;
+    }
+  }
+  return bestSlug;
 }
 
 function suggestCodes(raw: string, maxCount = 5): string[] {
@@ -1484,6 +1587,8 @@ export function getOccupationSalaries(rawArgs: Record<string, unknown>): McpTool
     );
   }
 
+  const slug = rawSlug ? normalizeSlug(rawSlug) : '';
+
   const levelKey = (rawArgs.level === undefined ? 'typical' : rawArgs.level.trim().toLowerCase()) as LevelKey;
   if (!Object.hasOwn(LEVELS, levelKey)) {
     throw new ToolInputError('The level parameter must be one of: typical, junior, mid, senior, lead.');
@@ -1495,40 +1600,43 @@ export function getOccupationSalaries(rawArgs: Record<string, unknown>): McpTool
   };
 
   // Uniformed services have no GUS occupation group code.
-  if (rawSlug && uniformedBySlug.has(rawSlug)) {
+  if (slug && uniformedBySlug.has(slug)) {
     if (rawCode) {
       throw new ToolInputError(
-        `"${rawSlug}" has no GUS survey group. Pass slug "${rawSlug}" or code "${rawCode}" separately.`,
+        `"${slug}" has no GUS survey group. Pass slug "${slug}" or code "${rawCode}" separately.`,
       );
     }
-    return buildStatutoryResponse(uniformedBySlug.get(rawSlug)!, 'statutory_uniformed', salaryContext);
+    return buildStatutoryResponse(uniformedBySlug.get(slug)!, 'statutory_uniformed', salaryContext);
   }
 
   // Handle statutory public and judicial offices.
-  if (rawSlug && officialsBySlug.has(rawSlug)) {
-    const off = officialsBySlug.get(rawSlug)!;
-    const hintCode = OFFICIAL_GUS_HINTS[rawSlug];
+  if (slug && officialsBySlug.has(slug)) {
+    const off = officialsBySlug.get(slug)!;
+    const hintCode = OFFICIAL_GUS_HINTS[slug];
     if (rawCode && rawCode !== hintCode) {
       throw new ToolInputError(
-        `"${rawSlug}" does not match GUS group code "${rawCode}". Call the tool with slug "${rawSlug}" or code "${rawCode}" separately.`,
+        `"${slug}" does not match GUS group code "${rawCode}". Call the tool with slug "${slug}" or code "${rawCode}" separately.`,
       );
     }
     return buildStatutoryResponse(off, 'statutory_official', salaryContext, hintCode);
   }
 
   // Handle role pages and GUS groups.
-  const role = rawSlug ? rolesBySlug.get(rawSlug) ?? null : null;
+  const role = slug ? rolesBySlug.get(slug) ?? null : null;
   if (rawSlug && !role) {
+    const suggestion = suggestSlug(slug, rawCode);
     throw new ToolInputError(
-      `Unknown occupation slug "${rawSlug}". Call find_occupation for a valid slug or GUS group code.`,
+      suggestion
+        ? `Unknown occupation slug "${rawSlug}". Did you mean "${suggestion}"? Call find_occupation for a valid slug or GUS group code.`
+        : `Unknown occupation slug "${rawSlug}". Call find_occupation for a valid slug or GUS group code.`,
     );
   }
   if (role && rawCode && role.code !== rawCode) {
     const isRelated = role.extra?.includes(rawCode);
     throw new ToolInputError(
       isRelated
-        ? `Slug "${rawSlug}" belongs to GUS group ${role.code}; "${rawCode}" is a related group. To look up the related group, pass code "${rawCode}" without the slug.`
-        : `Slug "${rawSlug}" belongs to GUS group ${role.code}, not "${rawCode}". Use the slug or code returned by find_occupation.`,
+        ? `Slug "${slug}" belongs to GUS group ${role.code}; "${rawCode}" is a related group. To look up the related group, pass code "${rawCode}" without the slug.`
+        : `Slug "${slug}" belongs to GUS group ${role.code}, not "${rawCode}". Use the slug or code returned by find_occupation.`,
     );
   }
 

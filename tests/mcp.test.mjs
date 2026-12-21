@@ -1657,6 +1657,88 @@ test('Tool schemas reject unknown arguments, invalid types, and illegal flat-tax
   assert.equal(conflict2026Envelope.ratesYear, 2026);
 });
 
+test('get_occupation_salary normalizes Polish slugs and suggests close matches on typos', async () => {
+  for (const [inputSlug, expectedSlug, slugField] of [
+    ['księgowa', 'ksiegowa', 'roleSlug'],
+    ['Pielęgniarka', 'pielegniarka', 'roleSlug'],
+    ['sędzia', 'sedzia', 'slug'],
+    ['strażak', 'strazak', 'slug'],
+    ['kurator sądowy', 'kurator-sadowy', 'slug'],
+    ['kurator_sądowy', 'kurator-sadowy', 'slug'],
+    ['  Ratownik--Medyczny  ', 'ratownik-medyczny', 'roleSlug'],
+    ['opiekunka_w_żłobku', 'opiekunka-w-zlobku', 'roleSlug'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', { slug: inputSlug });
+    assert.notEqual(rawResult.isError, true, `Expected "${inputSlug}" to resolve to "${expectedSlug}"`);
+    assertUnifiedEnvelope(envelope);
+    assert.equal(envelope.data[slugField], expectedSlug);
+    assert.match(envelope.data.canonicalUrl, new RegExp(`/zarobki/${expectedSlug}/`));
+  }
+
+  for (const [typoSlug, expectedSuggestion] of [
+    ['programsta', 'programista'],
+    ['progarmista', 'programista'],
+    ['pielegnarka', 'pielegniarka'],
+    ['księgow', 'ksiegowa'],
+    ['kurator-sadwy', 'kurator-sadowy'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', { slug: typoSlug });
+    assert.equal(rawResult.isError, true, `Expected typo "${typoSlug}" to fail`);
+    assert.match(
+      envelope.error,
+      new RegExp(`Did you mean "${expectedSuggestion}"\\?.*find_occupation`),
+      `Expected suggestion "${expectedSuggestion}" before find_occupation for "${typoSlug}", got: ${envelope.error}`,
+    );
+  }
+
+  for (const invalidSlug of [
+    'prezydent-usa',
+    'programista-java',
+    'lekarz-rodzinny',
+    'zgadywany-slug-xyz',
+    '---',
+    '!!!',
+    '///',
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', { slug: invalidSlug });
+    assert.equal(rawResult.isError, true, `Expected "${invalidSlug}" to fail`);
+    assert.match(envelope.error, /Unknown occupation slug/);
+    assert.match(envelope.error, /find_occupation/);
+    assert.doesNotMatch(envelope.error, /Did you mean/);
+  }
+
+  for (const [aliasSlug, gusCode] of [
+    ['piekarz', '751'],
+    ['dekarz', '712'],
+    ['tokarz', '722'],
+    ['rolnik', '611'],
+    ['welder', '721'],
+    ['kupiec', '332'],
+    ['straznik', '541'],
+    ['strażnik', '541'],
+    ['lakiernik', '713'],
+    ['frezer', '722'],
+  ]) {
+    for (const args of [{ slug: aliasSlug }, { slug: aliasSlug, code: gusCode }]) {
+      const { rawResult, envelope } = await callToolHttp('get_occupation_salary', args);
+      assert.equal(rawResult.isError, true, `Expected known alias ${JSON.stringify(args)} to fail slug lookup`);
+      assert.match(envelope.error, /Unknown occupation slug/);
+      assert.match(envelope.error, /find_occupation/);
+      assert.doesNotMatch(
+        envelope.error,
+        /Did you mean/,
+        `Known alias ${JSON.stringify(args)} must not suggest an unrelated occupation, got: ${envelope.error}`,
+      );
+    }
+  }
+
+  const { rawResult: blankResult, envelope: blankEnvelope } = await callToolHttp('get_occupation_salary', {
+    slug: '   ',
+  });
+  assert.equal(blankResult.isError, true);
+  assert.match(blankEnvelope.error, /Provide a slug/);
+});
+
 test('get_occupation_salary enforces length bounds on region, slug, and code without super-linear parsing', async () => {
   const listRes = await mcpPost({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
   const { result: { tools } } = await listRes.json();
@@ -2217,7 +2299,7 @@ test('Contract matrix covers resources/prompts lists, level/slug boundaries, com
   }
 
   // 2. get_occupation_salary rejects empty/whitespace level strings, defaults omitted level to typical,
-  //    and rejects diacritic or spaced slugs.
+  //    normalizes Polish diacritic slugs to canonical slugs, and rejects unknown multi-word slugs.
   const { rawResult: omittedLevelRes, envelope: omittedLevelEnv } = await callToolHttp('get_occupation_salary', {
     slug: 'programista',
   });
@@ -2233,7 +2315,16 @@ test('Contract matrix covers resources/prompts lists, level/slug boundaries, com
     assert.match(envelope.error, /typical, junior, mid, senior, lead/);
   }
 
-  for (const badSlug of ['księgowa', 'pielęgniarka', 'programista java', 'inżynier danych']) {
+  for (const [diacriticSlug, canonicalSlug] of [
+    ['księgowa', 'ksiegowa'],
+    ['pielęgniarka', 'pielegniarka'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', { slug: diacriticSlug });
+    assert.notEqual(rawResult.isError, true, `Expected normalized lookup for slug=${JSON.stringify(diacriticSlug)}`);
+    assert.equal(envelope.data.roleSlug, canonicalSlug);
+  }
+
+  for (const badSlug of ['programista java', 'inżynier danych']) {
     const { rawResult, envelope } = await callToolHttp('get_occupation_salary', { slug: badSlug });
     assert.equal(rawResult.isError, true, `Expected validation error for slug=${JSON.stringify(badSlug)}`);
     assert.match(envelope.error, /Unknown occupation slug/);
