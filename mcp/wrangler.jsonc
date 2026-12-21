@@ -3,6 +3,8 @@
   "name": "widelkiplacowe-mcp",
   "main": "src/index.ts",
   "compatibility_date": "2026-10-01",
+  // Workers Logs with invocation logs, so production requests and errors can be inspected.
+  "observability": { "logs": { "enabled": true, "invocation_logs": true } },
   // The custom domain mcp.widelkiplacowe.pl is already attached to this Worker.
   // This public build configuration does not manage routes or DNS.
   "ratelimits": [
