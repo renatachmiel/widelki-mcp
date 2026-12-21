@@ -1647,6 +1647,88 @@ test('Tool content[0].text is compact JSON matching structuredContent on success
   }
 });
 
+test('Fuzzy occupation search handles typos, inflections, stop/city/level filtering, limit slicing, and zero matches', async () => {
+  // Single-character insertion and deletion typos
+  const { envelope: extraChar } = await callToolHttp('find_occupation', { query: 'kosmetyczkaa' });
+  assert.deepEqual(extraChar.data.matches.map((m) => m.code), ['514']);
+  assert.equal(extraChar.data.matches[0].matchQuality, 'fuzzy');
+  assert.equal(extraChar.data.ambiguous, true);
+
+  const { envelope: missingChar } = await callToolHttp('find_occupation', { query: 'progrmista' });
+  assert.equal(missingChar.data.matches[0].code, '251');
+  assert.equal(missingChar.data.matches[0].matchQuality, 'fuzzy');
+
+  // Inflected Polish titles via prefix matching
+  for (const [query, expectedCode] of [
+    ['elektrykowi', '741'],
+    ['pielegniarek', '222'],
+    ['magazynierow', '432'],
+  ]) {
+    const { envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(envelope.data.matches[0].code, expectedCode, query);
+    assert.equal(envelope.data.matches[0].matchQuality, 'fuzzy', query);
+  }
+
+  // Multi-word typo with region and limit slicing
+  const { envelope: fullFuzzy } = await callToolHttp('find_occupation', {
+    query: 'programistka fullstak w lubuskim',
+  });
+  const fullCodes = fullFuzzy.data.matches.map((m) => m.code);
+  assert.deepEqual(fullCodes, ['251', '215', '242', '722', '133']);
+  assert.ok(fullFuzzy.data.matches.every((m) => m.matchQuality === 'fuzzy'));
+
+  const { envelope: limited2 } = await callToolHttp('find_occupation', {
+    query: 'programistka fullstak w lubuskim',
+    limit: 2,
+  });
+  assert.deepEqual(limited2.data.matches.map((m) => m.code), fullCodes.slice(0, 2));
+
+  const { envelope: limited1 } = await callToolHttp('find_occupation', {
+    query: 'programistka fullstak w lubuskim',
+    limit: 1,
+  });
+  assert.deepEqual(limited1.data.matches.map((m) => m.code), fullCodes.slice(0, 1));
+
+  // Query where every token is filtered out by STOP, CITY_WORDS, or LEVEL_RX
+  const { envelope: filteredOut } = await callToolHttp('find_occupation', {
+    query: 'praca specjalista zarobki warszawa senior',
+  });
+  assert.deepEqual(filteredOut.data.matches, []);
+  assert.equal(filteredOut.data.ambiguous, false);
+
+  // Unknown query with zero fuzzy matches
+  const { envelope: unknown } = await callToolHttp('find_occupation', {
+    query: 'nieistniejacyzawodxyz qwertzuiop',
+  });
+  assert.deepEqual(unknown.data.matches, []);
+  assert.equal(unknown.data.ambiguous, false);
+});
+
+test('Fuzzy occupation search uses precomputed GUS group tokens instead of re-normalizing per request', async () => {
+  const originalNormalize = String.prototype.normalize;
+  let normalizeCalls = 0;
+  String.prototype.normalize = function (...args) {
+    normalizeCalls += 1;
+    return originalNormalize.apply(this, args);
+  };
+  try {
+    const { envelope: typo } = await callToolHttp('find_occupation', {
+      query: 'programistka fullstak w lubuskim',
+    });
+    assert.equal(typo.data.matches[0].code, '251');
+    // Previously norm(g.n) ran on all 125 3-digit GUS groups on every fuzzy call.
+    assert.ok(normalizeCalls < 20, `Expected precomputed GUS groups, got ${normalizeCalls} normalize() calls`);
+
+    normalizeCalls = 0;
+    const unknownQuery = 'nieistniejacyzawodxyz '.repeat(8).slice(0, 158).trim();
+    const { envelope: unknown } = await callToolHttp('find_occupation', { query: unknownQuery });
+    assert.deepEqual(unknown.data.matches, []);
+    assert.ok(normalizeCalls < 20, `Expected precomputed GUS groups on unknown query, got ${normalizeCalls} normalize() calls`);
+  } finally {
+    String.prototype.normalize = originalNormalize;
+  }
+});
+
 test('Every role, uniformed service, and official has reviewed English copy and translated statutory labels', () => {
   const fallback = /See the (?:linked occupation page|corresponding label)/;
   const assertNoFallback = (value, label) => {
