@@ -2007,33 +2007,30 @@ test('Contract matrix covers resources/prompts lists, level/slug boundaries, com
   assert.equal(bothInputsEnv.data.uop.netAvgMonthly, grossOnlyEnv.data.uop.netAvgMonthly);
 
   // 4. compare_contracts with b2bFlatRate paired with non-flat_rate b2bForm:
-  //    valid statutory rate is accepted and ignored in assumptions/results; illegal rate is still rejected.
+  //    omitting b2bFlatRate succeeds with flatRate=null; supplying b2bFlatRate (valid or invalid) is rejected by the regime guard.
   for (const b2bForm of ['flat_tax', 'progressive']) {
     const { rawResult: baseRes, envelope: baseEnv } = await callToolHttp('compare_contracts', {
       gross: 10_000,
       b2bForm,
     });
     assert.notEqual(baseRes.isError, true);
+    assert.equal(baseEnv.data.assumptions.b2b.form, b2bForm);
+    assert.equal(baseEnv.data.assumptions.b2b.flatRate, null);
 
-    const { rawResult: pairedRes, envelope: pairedEnv } = await callToolHttp('compare_contracts', {
-      gross: 10_000,
-      b2bForm,
-      b2bFlatRate: 0.085,
-    });
-    assert.notEqual(pairedRes.isError, true, `Expected valid b2bFlatRate to be accepted with b2bForm=${b2bForm}`);
-    assert.equal(pairedEnv.data.assumptions.b2b.form, b2bForm);
-    assert.equal(pairedEnv.data.assumptions.b2b.flatRate, null);
-    assert.equal(
-      pairedEnv.data.b2b.atSameNominalAmount.netInPocketAvgMonthly,
-      baseEnv.data.b2b.atSameNominalAmount.netInPocketAvgMonthly,
-    );
-
-    const { rawResult: illegalRateRes } = await callToolHttp('compare_contracts', {
-      gross: 10_000,
-      b2bForm,
-      b2bFlatRate: 0.5,
-    });
-    assert.equal(illegalRateRes.isError, true, `Expected illegal b2bFlatRate to fail even with b2bForm=${b2bForm}`);
+    for (const b2bFlatRate of [0.085, 0.5]) {
+      const { rawResult: pairedRes, envelope: pairedEnv } = await callToolHttp('compare_contracts', {
+        gross: 10_000,
+        b2bForm,
+        b2bFlatRate,
+      });
+      assert.equal(
+        pairedRes.isError,
+        true,
+        `Expected b2bFlatRate=${b2bFlatRate} to be rejected with b2bForm=${b2bForm}`,
+      );
+      assert.match(pairedEnv.error, /b2bFlatRate applies only when b2bForm is "flat_rate"/);
+      assert.match(pairedEnv.error, /Omit b2bFlatRate when b2bForm is "flat_tax" or "progressive"/);
+    }
   }
 
   // 5. High-net calculate_net_pay (mode: 'net') and high employmentNet compare_contracts nextSteps round-trips:
