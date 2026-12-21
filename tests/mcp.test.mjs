@@ -2795,3 +2795,101 @@ test('MCP tools report all unknown parameters with closest-match suggestions ove
     );
   }
 });
+
+test('Indexed foreign place and Polish region lookups preserve parity across cities, hyphenated regions, employer exclusions, and Praga disambiguation', async () => {
+  // Domestic Polish cities, multi-word and hyphenated regions resolve to expected regions.
+  for (const [query, expectedRegion] of [
+    ['programista w Warszawie', 'warszawa'],
+    ['pielęgniarka Kraków', 'małopolskie'],
+    ['księgowa kujawsko-pomorskie', 'kujawsko-pomorskie'],
+    ['software developer lower silesia', 'dolnośląskie'],
+    ['kierowca bielsko-biala', 'śląskie'],
+    ['nauczyciel mazowieckie-reg', 'mazowieckie-reg'],
+    ['księgowa Grodzisk Mazowiecki', 'warszawa'],
+    ['programista Praga-Północ', 'warszawa'],
+  ]) {
+    const { envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(envelope.data.detectedContext.region, expectedRegion, query);
+    assert.equal(envelope.data.foreignPlaces, undefined, query);
+    assert.ok(envelope.data.matches.length > 0, query);
+  }
+
+  // Multi-word / hyphenated region aliases work in get_occupation_salary too.
+  for (const [region, expectedSlug] of [
+    ['kujawsko-pomorskie', 'kujawsko-pomorskie'],
+    ['lower silesia', 'dolnośląskie'],
+    ['bielsko-biala', 'śląskie'],
+    ['mazowieckie-reg', 'mazowieckie-reg'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', {
+      slug: 'programista',
+      region,
+    });
+    assert.equal(rawResult.isError, undefined, region);
+    assert.equal(envelope.data.bandEstimate.region, expectedSlug, region);
+  }
+
+  // Employer-origin exclusions prevent foreign or domestic employer locations from overriding worker scope.
+  for (const [query, expectedRegion] of [
+    ['programista, firma z Berlina', 'polska'],
+    ['programista w Krakowie, klient z Londynu', 'małopolskie'],
+    ['software developer, company from Lower Silesia', 'polska'],
+  ]) {
+    const { envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(envelope.data.detectedContext.region, expectedRegion, query);
+    assert.equal(envelope.data.foreignPlaces, undefined, query);
+    assert.notEqual(envelope.data.intent, 'unsupported_geography', query);
+  }
+
+  // Warsaw Praga vs Prague disambiguation.
+  for (const query of ['architekt Warszawa Praga', 'programista na Pradze', 'pielęgniarka Praga-Północ']) {
+    const { envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(envelope.data.foreignPlaces, undefined, query);
+    assert.notEqual(envelope.data.intent, 'unsupported_geography', query);
+  }
+  for (const query of ['software developer in Prague', 'programista w Pradze']) {
+    const { envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(envelope.data.intent, 'unsupported_geography', query);
+    assert.deepEqual(envelope.data.foreignPlaces, ['Prague'], query);
+  }
+
+  // Foreign-place queries trigger unsupported_geography in find_occupation and are rejected in get_occupation_salary.
+  for (const [query, expectedPlaces] of [
+    ['developer in Berlin', ['Berlin']],
+    ['księgowa w Niemczech', ['Germany']],
+    ['software engineer abroad', ['Outside Poland']],
+    ['pielęgniarka za granicą', ['Outside Poland']],
+  ]) {
+    const { envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(envelope.data.intent, 'unsupported_geography', query);
+    assert.deepEqual(envelope.data.foreignPlaces, expectedPlaces, query);
+  }
+  {
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', {
+      slug: 'programista',
+      region: 'Berlin',
+    });
+    assert.equal(rawResult.isError, true);
+    assert.match(envelope.error, /outside the scope/i);
+  }
+
+  // Partial-word / non-boundary tokens do not false-match regions or foreign places.
+  {
+    const { envelope } = await callToolHttp('find_occupation', { query: 'programista berlinx' });
+    assert.equal(envelope.data.foreignPlaces, undefined);
+    assert.notEqual(envelope.data.intent, 'unsupported_geography');
+  }
+  {
+    const { envelope } = await callToolHttp('find_occupation', { query: 'programista krakowx' });
+    assert.notEqual(envelope.data.detectedContext.region, 'małopolskie');
+    assert.equal(envelope.data.locations, undefined);
+  }
+  for (const invalidRegion of ['krakowx', 'berlinx', 'kujawsko-pomorskiex']) {
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', {
+      slug: 'programista',
+      region: invalidRegion,
+    });
+    assert.equal(rawResult.isError, true, invalidRegion);
+    assert.match(envelope.error, /Unknown region/i, invalidRegion);
+  }
+});
