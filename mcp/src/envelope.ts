@@ -73,9 +73,9 @@ export const fmtZlAuto = (v: number): string => (Number.isInteger(v) ? fmtZl0(v)
 export const fmtNum = (v: number): string => enFlex.format(v);
 export const fmtPeriod = (period: string): string => enPeriod.format(new Date(`${period}-01T00:00:00Z`));
 
-// Switch to the new rate year at midnight in Poland, evaluated per request.
-export function getCurrentRatesYear(now: Date = new Date()): 2026 | 2027 {
-  return now >= new Date('2027-01-01T00:00:00+01:00') ? 2027 : 2026;
+// 2027 is the default rate year, following the website switchover (PR #351).
+export function getCurrentRatesYear(): 2026 | 2027 {
+  return 2027;
 }
 
 // Enforce additionalProperties: false for tool arguments.
