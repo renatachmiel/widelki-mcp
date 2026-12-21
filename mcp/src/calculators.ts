@@ -62,7 +62,7 @@ const B2B_SOCIAL_INSURANCE = {
 } as const satisfies Record<string, Zus>;
 
 // Statutory flat-rate tax brackets for registered business revenue.
-export const ALLOWED_FLAT_RATES = [0.02, 0.03, 0.055, 0.085, 0.1, 0.12, 0.125, 0.14, 0.15, 0.17] as const;
+const ALLOWED_FLAT_RATES = [0.02, 0.03, 0.055, 0.085, 0.1, 0.12, 0.125, 0.14, 0.15, 0.17] as const;
 
 function parsePlnAmount(val: unknown, fieldLabel: string, min = 1, max = 1_000_000): number {
   if (typeof val !== 'number' || !Number.isFinite(val) || val < min || val > max) {

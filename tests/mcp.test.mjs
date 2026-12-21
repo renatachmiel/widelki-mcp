@@ -1215,7 +1215,9 @@ test('English 0.2 tool contract rejects old names and validates follow-up calls'
   assert.deepEqual(schemas.calculate_net_pay.properties.mode.enum, ['gross', 'net']);
   assert.ok(schemas.calculate_net_pay.properties.higherDeductibleExpenses);
   assert.deepEqual(schemas.compare_contracts.properties.b2bForm.enum, ['flat_rate', 'flat_tax', 'progressive']);
-  assert.deepEqual(schemas.compare_contracts.properties.b2bFlatRate.enum, [0.02, 0.03, 0.055, 0.085, 0.1, 0.12, 0.125, 0.14, 0.15, 0.17]);
+  assert.equal(schemas.compare_contracts.properties.b2bFlatRate.type, 'number');
+  assert.equal(Object.hasOwn(schemas.compare_contracts.properties.b2bFlatRate, 'enum'), false);
+  assert.equal(Object.hasOwn(schemas.compare_contracts.properties.b2bFlatRate, 'default'), false);
   assert.match(schemas.compare_contracts.properties.b2bFlatRate.description, /flat_rate/);
   assert.deepEqual(schemas.compare_contracts.properties.b2bSocialInsurance.enum, ['full', 'reduced', 'start_relief']);
   assert.equal(tools.some(({ inputSchema }) => Object.hasOwn(inputSchema, 'anyOf')), false);
@@ -1322,5 +1324,49 @@ test('Worker and tool results reference only the public service and official sou
     ['compare_contracts', { gross: 10_000 }],
   ]) {
     checkLinks(JSON.stringify((await callToolHttp(name, args)).envelope));
+  }
+});
+
+test('compare_contracts b2bFlatRate schema stays compatible with percent-form inputs and avoids client default injection', async () => {
+  const listRes = await mcpPost({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
+  const { result: { tools } } = await listRes.json();
+  const compareSchema = tools.find(({ name }) => name === 'compare_contracts').inputSchema;
+  const flatRateProp = compareSchema.properties.b2bFlatRate;
+
+  // Schema must remain compatible with both decimal (0.12, 0.085) and percent-form (12, 8.5) numbers.
+  assert.equal(flatRateProp.type, 'number');
+  assert.equal(Object.hasOwn(flatRateProp, 'enum'), false);
+  assert.equal(Object.hasOwn(flatRateProp, 'default'), false);
+  assert.equal(Object.hasOwn(flatRateProp, 'minimum'), false);
+  assert.equal(Object.hasOwn(flatRateProp, 'maximum'), false);
+  assert.match(flatRateProp.description, /flat_rate/);
+
+  for (const [inputRate, expectedRate] of [[12, 0.12], [8.5, 0.085]]) {
+    const { rawResult, envelope } = await callToolHttp('compare_contracts', {
+      gross: 15_000,
+      b2bForm: 'flat_rate',
+      b2bFlatRate: inputRate,
+    });
+    assert.equal(rawResult.isError, undefined, `Expected percent-form b2bFlatRate ${inputRate} to succeed`);
+    assert.equal(envelope.data.assumptions.b2b.flatRate, expectedRate);
+  }
+
+  // Simulate an MCP client that auto-populates all schema `default` values onto non-flat_rate calls.
+  const schemaDefaults = Object.fromEntries(
+    Object.entries(compareSchema.properties)
+      .filter(([, prop]) => Object.hasOwn(prop, 'default'))
+      .map(([key, prop]) => [key, prop.default]),
+  );
+  assert.equal(Object.hasOwn(schemaDefaults, 'b2bFlatRate'), false);
+
+  for (const b2bForm of ['flat_tax', 'progressive']) {
+    const { rawResult, envelope } = await callToolHttp('compare_contracts', {
+      ...schemaDefaults,
+      gross: 15_000,
+      b2bForm,
+    });
+    assert.equal(rawResult.isError, undefined, `Expected ${b2bForm} with schema defaults to succeed`);
+    assert.equal(envelope.data.assumptions.b2b.form, b2bForm);
+    assert.equal(envelope.data.assumptions.b2b.flatRate, null);
   }
 });

@@ -10,7 +10,7 @@ import {
   getOccupationSalaries,
   searchOccupations,
 } from './occupations.ts';
-import { ALLOWED_FLAT_RATES, calculateNetPay, calculatorErrorProvenance, compareContracts } from './calculators.ts';
+import { calculateNetPay, calculatorErrorProvenance, compareContracts } from './calculators.ts';
 
 export interface McpToolDefinition {
   name: string;
@@ -202,9 +202,7 @@ export const TOOLS: McpToolDefinition[] = [
         },
         b2bFlatRate: {
           type: 'number',
-          enum: [...ALLOWED_FLAT_RATES],
-          description: 'Statutory B2B flat-rate tax on revenue, as a fraction (e.g. 0.085 for 8.5% or 0.12 for 12%). Applies only when b2bForm is "flat_rate". Defaults to 0.12.',
-          default: 0.12,
+          description: 'Statutory B2B flat-rate tax on revenue (0.02, 0.03, 0.055, 0.085, 0.10, 0.12, 0.125, 0.14, 0.15, 0.17; percent form like 12 or 8.5 also accepted). Applies only when b2bForm is "flat_rate" (defaults to 0.12 when omitted).',
         },
         b2bSocialInsurance: {
           type: 'string',
