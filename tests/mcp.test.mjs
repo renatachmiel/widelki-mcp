@@ -1383,7 +1383,15 @@ test('Tool schemas reject unknown arguments, invalid types, and illegal flat-tax
   );
   assert.equal(conflictResult.isError, true);
   assert.match(conflictEnvelope.error, /gross.*employmentNet.*not both/i);
-  assert.equal(conflictEnvelope.ratesYear, 2026);
+  assert.equal(conflictEnvelope.ratesYear, 2027);
+
+  const { rawResult: conflict2026Result, envelope: conflict2026Envelope } = await callToolHttp(
+    'compare_contracts',
+    { gross: 10_000, employmentNet: 20_000, year: 2026 },
+  );
+  assert.equal(conflict2026Result.isError, true);
+  assert.match(conflict2026Envelope.error, /gross.*employmentNet.*not both/i);
+  assert.equal(conflict2026Envelope.ratesYear, 2026);
 });
 
 test('get_occupation_salary enforces length bounds on region, slug, and code without super-linear parsing', async () => {
