@@ -114,7 +114,7 @@ export const TOOLS: McpToolDefinition[] = [
       properties: {
         amount: {
           type: 'number',
-          description: 'Monthly amount in PLN (1 to 1,000,000).',
+          description: 'Monthly amount in PLN (1 to 1,000,000 gross; in net mode, bounded by the 1,000,000 PLN monthly gross equivalent).',
           minimum: 1,
           maximum: 1000000,
         },
@@ -174,9 +174,9 @@ export const TOOLS: McpToolDefinition[] = [
         },
         employmentNet: {
           type: 'number',
-          description: 'January take-home pay on an employment contract in PLN. Pass either gross or employmentNet, not both.',
+          description: 'January take-home pay on an employment contract in PLN (bounded by the 1,000,000 PLN monthly gross equivalent). Pass either gross or employmentNet, not both.',
           minimum: 1,
-          maximum: 700000,
+          maximum: 610000,
         },
         b2bRate: {
           type: 'number',
