@@ -699,6 +699,152 @@ test('Contract comparison enforces 12-month mandate annual caps (youth, 32% PIT,
   assert.ok(zlPitNew.pit < zlPitOld.pit);
 });
 
+test('Contract comparison normalizes statutory exemptions in assumptions and cites PPK when enabled', async () => {
+  const assertNextStepsValid = async (envelope, label) => {
+    for (const step of envelope.nextSteps) {
+      if (!step.arguments) continue;
+      const { rawResult } = await callToolHttp(step.tool, step.arguments);
+      assert.notEqual(rawResult.isError, true, `${label}: nextStep failed: ${JSON.stringify(step)}`);
+    }
+  };
+
+  // 1. B2B start-up relief disables voluntary sickness insurance in metadata, method, notes, and nextSteps
+  for (const args of [
+    { gross: 10_000, year: 2026, b2bSocialInsurance: 'start_relief' },
+    { gross: 10_000, year: 2026, b2bSocialInsurance: 'start_relief', b2bSick: true },
+  ]) {
+    const { envelope } = await callToolHttp('compare_contracts', args);
+    const expectedB2b = b2b(10_000, { form: 'ryczalt', ryczaltRate: 0.12, zus: 'start', sick: false, costs: 300, unpaidDays: 28 });
+    assert.equal(envelope.data.assumptions.b2b.zus, 'start_relief');
+    assert.equal(envelope.data.assumptions.b2b.zusMonthlyTotal, 0);
+    assert.equal(envelope.data.assumptions.b2b.sickInsurance, false);
+    assert.equal(envelope.data.b2b.atSameNominalAmount.sickPayMonthly80, 0);
+    assert.equal(envelope.data.b2b.atSameNominalAmount.netInPocketAvgMonthly, expectedB2b.net);
+    assert.match(envelope.method, /ZUS start-up relief no sickness/);
+    assert.match(envelope.data.nonMonetaryDifferences.sickLeave80, /without voluntary sickness insurance/);
+    assert.equal(envelope.nextSteps[0].arguments.b2bSick, false);
+    await assertNextStepsValid(envelope, JSON.stringify(args));
+  }
+
+  // 2. Student under 26 on mandate normalizes under26, sickInsurance, note, and pit2 (within annual youth limit)
+  for (const args of [
+    { gross: 6_000, year: 2026, mandateStudent: true },
+    { gross: 6_000, year: 2026, mandateStudent: true, mandateSick: true },
+  ]) {
+    const { envelope } = await callToolHttp('compare_contracts', args);
+    const expectedMandate = zlecenie(6_000, { student: true });
+    assert.deepEqual(envelope.data.mandate.selected, expectedMandate);
+    assert.equal(envelope.data.mandate.selected.social, 0);
+    assert.equal(envelope.data.mandate.selected.health, 0);
+    assert.equal(envelope.data.mandate.selected.pit, 0);
+    assert.equal(envelope.data.assumptions.mandate.studentUnder26, true);
+    assert.equal(envelope.data.assumptions.mandate.under26, true);
+    assert.equal(envelope.data.assumptions.mandate.sickInsurance, false);
+    assert.equal(envelope.data.assumptions.mandate.pit2, false);
+    assert.match(envelope.data.assumptions.mandate.note, /Student under 26.*exempt from ZUS.*PIT/i);
+    assert.doesNotMatch(envelope.method, /sole ZUS/i);
+    assert.match(envelope.method, /student under 26: ZUS and health exempt, PIT exempt up to 85,528 PLN\/yr\)/i);
+    assert.equal(envelope.nextSteps[0].arguments.mandateStudent, true);
+    assert.equal(envelope.nextSteps[0].arguments.mandateUnder26, true);
+    assert.equal(envelope.nextSteps[0].arguments.mandateSick, undefined);
+    assert.equal(envelope.nextSteps[0].arguments.mandatePit2, false);
+    assert.ok(envelope.source.sources.some((s) => s.url === S.youth.url));
+    await assertNextStepsValid(envelope, JSON.stringify(args));
+  }
+
+  // Student under 26 above the 85,528 PLN annual youth limit keeps PIT-2 active for taxed months while still disabling sickness insurance
+  const { envelope: studentAboveCap } = await callToolHttp('compare_contracts', {
+    gross: 10_000,
+    year: 2026,
+    mandateStudent: true,
+    mandateSick: true,
+    mandatePit2: true,
+  });
+  const expectedStudentAboveCap = zlecenie(10_000, { student: true, pit2: true });
+  assert.deepEqual(studentAboveCap.data.mandate.selected, expectedStudentAboveCap);
+  assert.equal(studentAboveCap.data.mandate.selected.social, 0);
+  assert.equal(studentAboveCap.data.mandate.selected.health, 0);
+  assert.equal(studentAboveCap.data.mandate.selected.youthMonth, 9);
+  assert.ok(studentAboveCap.data.mandate.selected.pit > 0);
+  assert.equal(studentAboveCap.data.assumptions.mandate.sickInsurance, false);
+  assert.equal(studentAboveCap.data.assumptions.mandate.pit2, true);
+  assert.match(studentAboveCap.data.assumptions.mandate.note, /Student under 26.*exempt from ZUS.*85,528 PLN/i);
+  assert.doesNotMatch(studentAboveCap.method, /sole ZUS/i);
+  assert.match(studentAboveCap.method, /student under 26: ZUS and health exempt, PIT exempt up to 85,528 PLN\/yr, 20% KUP and PIT-2 above limit/i);
+  assert.equal(studentAboveCap.nextSteps[0].arguments.mandateSick, undefined);
+  await assertNextStepsValid(studentAboveCap, 'studentAboveCap');
+
+  const { envelope: studentAboveCapNoPit2 } = await callToolHttp('compare_contracts', {
+    gross: 10_000,
+    year: 2026,
+    mandateStudent: true,
+    mandatePit2: false,
+  });
+  assert.equal(studentAboveCapNoPit2.data.mandate.selected.youthMonth, 9);
+  assert.equal(studentAboveCapNoPit2.data.assumptions.mandate.pit2, false);
+  assert.match(studentAboveCapNoPit2.data.assumptions.mandate.note, /Student under 26.*exempt from ZUS.*85,528 PLN/i);
+  assert.doesNotMatch(studentAboveCapNoPit2.method, /sole ZUS/i);
+  assert.match(studentAboveCapNoPit2.method, /student under 26: ZUS and health exempt, PIT exempt up to 85,528 PLN\/yr, 20% KUP above limit/i);
+  await assertNextStepsValid(studentAboveCapNoPit2, 'studentAboveCapNoPit2');
+
+  // 3. Under-26 (non-student) mandate normalizes pit2 to false within annual youth limit while keeping ZUS coverage
+  for (const args of [
+    { gross: 6_000, year: 2026, mandateUnder26: true },
+    { gross: 6_000, year: 2026, mandateUnder26: true, mandatePit2: true },
+  ]) {
+    const { envelope } = await callToolHttp('compare_contracts', args);
+    const expectedMandate = zlecenie(6_000, { under26: true, sick: false, pit2: false });
+    assert.deepEqual(envelope.data.mandate.selected, expectedMandate);
+    assert.equal(envelope.data.assumptions.mandate.studentUnder26, false);
+    assert.equal(envelope.data.assumptions.mandate.under26, true);
+    assert.equal(envelope.data.assumptions.mandate.pit2, false);
+    assert.match(envelope.data.assumptions.mandate.note, /Sole ZUS mandate/);
+    assert.match(envelope.method, /mandate \(6,000 PLN gross, sole ZUS, 20% KUP, under-26 relief up to 85,528 PLN\/yr\)/);
+    assert.equal(envelope.nextSteps[0].arguments.mandateUnder26, true);
+    assert.equal(envelope.nextSteps[0].arguments.mandatePit2, false);
+    assert.ok(envelope.source.sources.some((s) => s.url === S.youth.url));
+    await assertNextStepsValid(envelope, JSON.stringify(args));
+  }
+
+  // Non-student mandate with voluntary sickness insurance also matches between method and assumptions.mandate.note
+  const { envelope: mandateWithSick } = await callToolHttp('compare_contracts', {
+    gross: 10_000,
+    year: 2026,
+    mandateSick: true,
+  });
+  assert.equal(mandateWithSick.data.assumptions.mandate.sickInsurance, true);
+  assert.match(mandateWithSick.data.assumptions.mandate.note, /Sole ZUS mandate/);
+  assert.match(mandateWithSick.method, /mandate \(10,000 PLN gross, sole ZUS with sickness, 20% KUP, PIT-2\)/);
+  await assertNextStepsValid(mandateWithSick, 'mandateWithSick');
+
+  // 4. PPK source citation included when ppk: true and omitted when ppk: false (2026 and 2027)
+  const { envelope: withPpk } = await callToolHttp('compare_contracts', { gross: 10_000, year: 2026, ppk: true });
+  const expectedUopPpk = uop(10_000, { ppk: true, t: T });
+  assert.equal(withPpk.data.uop.ppkEmployeeAvgMonthly, expectedUopPpk.ppk);
+  assert.equal(withPpk.data.uop.netAvgMonthly, expectedUopPpk.net);
+  assert.ok(
+    withPpk.source.sources.some((s) => s.name === S.ppkWho.name && s.url === S.ppkWho.url),
+    'Expected mojePPK source when ppk is true',
+  );
+  await assertNextStepsValid(withPpk, 'ppk: true');
+
+  const { envelope: withPpk27 } = await callToolHttp('compare_contracts', { gross: 10_000, year: 2027, ppk: true });
+  assert.ok(
+    withPpk27.source.sources.some((s) => s.name === S.ppkWho.name && s.url === S.ppkWho.url),
+    'Expected mojePPK source when ppk is true in 2027',
+  );
+  await assertNextStepsValid(withPpk27, 'ppk: true (2027)');
+
+  const { envelope: withoutPpk } = await callToolHttp('compare_contracts', { gross: 10_000, year: 2026, ppk: false });
+  assert.equal(withoutPpk.data.uop.ppkEmployeeAvgMonthly, 0);
+  assert.equal(
+    withoutPpk.source.sources.some((s) => s.url === S.ppkWho.url),
+    false,
+    'Did not expect mojePPK source when ppk is false',
+  );
+  await assertNextStepsValid(withoutPpk, 'ppk: false');
+});
+
 test('Occupation search matches the website alias dictionary and prioritizes longer phrases', async () => {
   assert.deepEqual(ALIASES, webAliases);
   for (const q of ['główna księgowa', 'księgowa', 'lekarz weterynarii', 'lekarz', 'rekruterka', 'programista', 'sale', 'sales', 'sprzedaż']) {
@@ -1462,12 +1608,53 @@ test('Tool schemas reject unknown arguments, invalid types, and illegal flat-tax
     ['calculate_net_pay', { amount: 10_000, unknownOpt: true }],
     ['compare_contracts', { gross: 10_000, b2bFlatRate: 0.5 }],
     ['compare_contracts', { gross: 10_000, b2bFlatRate: 1 }],
+    ['compare_contracts', { gross: 15_000, b2bForm: 'flat_tax', b2bFlatRate: 0.19 }],
+    ['compare_contracts', { gross: 15_000, b2bForm: 'flat_tax', b2bFlatRate: 0.12 }],
+    ['compare_contracts', { gross: 15_000, b2bForm: 'progressive', b2bFlatRate: 0.12 }],
     ['compare_contracts', { gross: 10_000, b2bUnpaidDays: 12.5 }],
     ['compare_contracts', { gross: 10_000, foo: 'bar' }],
+    ['compare_contracts', { gross: 10_000, employmentNet: 20_000 }],
+    ['compare_contracts', { gross: 10_000, employmentNet: 'not-a-number' }],
+    ['compare_contracts', { gross: 10_000, employmentNet: -500 }],
+    ['compare_contracts', { gross: 10_000, employmentNet: null }],
   ]) {
     const { rawResult } = await callToolHttp(tool, badArgs);
     assert.equal(rawResult.isError, true, `Expected a validation error for ${tool} with ${JSON.stringify(badArgs)}`);
   }
+
+  for (const args of [
+    { gross: 15_000, b2bForm: 'flat_tax', b2bFlatRate: 0.19 },
+    { gross: 15_000, b2bForm: 'flat_tax', b2bFlatRate: 0.12 },
+    { gross: 15_000, b2bForm: 'progressive', b2bFlatRate: 0.12 },
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('compare_contracts', args);
+    assert.equal(rawResult.isError, true);
+    assert.match(envelope.error, /b2bFlatRate applies only when b2bForm is "flat_rate"/);
+    assert.match(envelope.error, /"flat_tax" or "progressive"/);
+  }
+
+  for (const b2bForm of ['flat_tax', 'progressive']) {
+    const { rawResult, envelope } = await callToolHttp('compare_contracts', { gross: 15_000, b2bForm });
+    assert.equal(rawResult.isError, undefined);
+    assert.equal(envelope.data.assumptions.b2b.form, b2bForm);
+    assert.equal(envelope.data.assumptions.b2b.flatRate, null);
+  }
+
+  const { rawResult: conflictResult, envelope: conflictEnvelope } = await callToolHttp(
+    'compare_contracts',
+    { gross: 10_000, employmentNet: 20_000 },
+  );
+  assert.equal(conflictResult.isError, true);
+  assert.match(conflictEnvelope.error, /gross.*employmentNet.*not both/i);
+  assert.equal(conflictEnvelope.ratesYear, 2027);
+
+  const { rawResult: conflict2026Result, envelope: conflict2026Envelope } = await callToolHttp(
+    'compare_contracts',
+    { gross: 10_000, employmentNet: 20_000, year: 2026 },
+  );
+  assert.equal(conflict2026Result.isError, true);
+  assert.match(conflict2026Envelope.error, /gross.*employmentNet.*not both/i);
+  assert.equal(conflict2026Envelope.ratesYear, 2026);
 });
 
 test('get_occupation_salary normalizes Polish slugs and suggests close matches on typos', async () => {
@@ -1599,6 +1786,10 @@ test('English 0.2 tool contract rejects old names and validates follow-up calls'
   assert.deepEqual(schemas.calculate_net_pay.properties.mode.enum, ['gross', 'net']);
   assert.ok(schemas.calculate_net_pay.properties.higherDeductibleExpenses);
   assert.deepEqual(schemas.compare_contracts.properties.b2bForm.enum, ['flat_rate', 'flat_tax', 'progressive']);
+  assert.equal(schemas.compare_contracts.properties.b2bFlatRate.type, 'number');
+  assert.equal(Object.hasOwn(schemas.compare_contracts.properties.b2bFlatRate, 'enum'), false);
+  assert.equal(Object.hasOwn(schemas.compare_contracts.properties.b2bFlatRate, 'default'), false);
+  assert.match(schemas.compare_contracts.properties.b2bFlatRate.description, /flat_rate/);
   assert.deepEqual(schemas.compare_contracts.properties.b2bSocialInsurance.enum, ['full', 'reduced', 'start_relief']);
   assert.equal(tools.some(({ inputSchema }) => Object.hasOwn(inputSchema, 'anyOf')), false);
   for (const tool of tools) {
@@ -1706,6 +1897,131 @@ test('Worker and tool results reference only the public service and official sou
   ]) {
     checkLinks(JSON.stringify((await callToolHttp(name, args)).envelope));
   }
+});
+
+test('compare_contracts b2bFlatRate schema stays compatible with percent-form inputs and avoids client default injection', async () => {
+  const listRes = await mcpPost({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
+  const { result: { tools } } = await listRes.json();
+  const compareSchema = tools.find(({ name }) => name === 'compare_contracts').inputSchema;
+  const flatRateProp = compareSchema.properties.b2bFlatRate;
+
+  // Schema must remain compatible with both decimal (0.12, 0.085) and percent-form (12, 8.5) numbers.
+  assert.equal(flatRateProp.type, 'number');
+  assert.equal(Object.hasOwn(flatRateProp, 'enum'), false);
+  assert.equal(Object.hasOwn(flatRateProp, 'default'), false);
+  assert.equal(Object.hasOwn(flatRateProp, 'minimum'), false);
+  assert.equal(Object.hasOwn(flatRateProp, 'maximum'), false);
+  assert.match(flatRateProp.description, /flat_rate/);
+
+  for (const [inputRate, expectedRate] of [[12, 0.12], [8.5, 0.085]]) {
+    const { rawResult, envelope } = await callToolHttp('compare_contracts', {
+      gross: 15_000,
+      b2bForm: 'flat_rate',
+      b2bFlatRate: inputRate,
+    });
+    assert.equal(rawResult.isError, undefined, `Expected percent-form b2bFlatRate ${inputRate} to succeed`);
+    assert.equal(envelope.data.assumptions.b2b.flatRate, expectedRate);
+  }
+
+  // Simulate an MCP client that auto-populates all schema `default` values onto non-flat_rate calls.
+  const schemaDefaults = Object.fromEntries(
+    Object.entries(compareSchema.properties)
+      .filter(([, prop]) => Object.hasOwn(prop, 'default'))
+      .map(([key, prop]) => [key, prop.default]),
+  );
+  assert.equal(Object.hasOwn(schemaDefaults, 'b2bFlatRate'), false);
+
+  for (const b2bForm of ['flat_tax', 'progressive']) {
+    const { rawResult, envelope } = await callToolHttp('compare_contracts', {
+      ...schemaDefaults,
+      gross: 15_000,
+      b2bForm,
+    });
+    assert.equal(rawResult.isError, undefined, `Expected ${b2bForm} with schema defaults to succeed`);
+    assert.equal(envelope.data.assumptions.b2b.form, b2bForm);
+    assert.equal(envelope.data.assumptions.b2b.flatRate, null);
+  }
+});
+
+test('Indexed phrase and region lookups preserve multi-cue comparisons, punctuation, English suppression, and multi-target aliases', async () => {
+  // Multi-cue comparison across many cities; repeated calls confirm hoisted global regex never leaks lastIndex.
+  const multiCue = 'Porównaj zarobki: pielęgniarka w Warszawie czy w Krakowie albo w Gdańsku i w Gdyni lub we Wrocławiu vs w Poznaniu oraz w Szczecinie, czy w Lublinie i w Łodzi';
+  const { envelope: firstRun } = await callToolHttp('find_occupation', { query: multiCue });
+  const { envelope: secondRun } = await callToolHttp('find_occupation', { query: multiCue });
+  assert.deepEqual(secondRun, firstRun);
+  assert.equal(firstRun.data.intent, 'compare_locations');
+  assert.equal(firstRun.data.locations.length, 9);
+  assert.equal(firstRun.data.matches[0]?.roleSlug, 'pielegniarka');
+  assert.equal(firstRun.nextSteps.length, 8); // Gdańsk and Gdynia share pomorskie.
+
+  // Punctuation, symbols, and hyphenated slugs resolve through the first-token index with word boundaries intact.
+  for (const [query, expectedCode, expectedSlug] of [
+    ['kierowca C+E', '833', 'kierowca-tira'],
+    ['.NET', '251', null],
+    ['programista .NET', '251', 'programista'],
+    ['C#', '251', null],
+    ['C++', '251', null],
+    ['R&D manager', '122', null],
+    ['UX/UI designer', '216', null],
+    ['ratownik-medyczny', '224', 'ratownik-medyczny'],
+    ['kurator-sadowy', null, 'kurator-sadowy'],
+  ]) {
+    const { envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(envelope.data.matches[0]?.code, expectedCode, query);
+    assert.equal(envelope.data.matches[0]?.roleSlug, expectedSlug, query);
+  }
+
+  // addedEnglish suppression: "architect" (216) must not leak into "software architect" (251),
+  // while standalone "architect" still resolves to architekt (216).
+  const { envelope: swArch } = await callToolHttp('find_occupation', { query: 'software architect' });
+  assert.equal(swArch.data.matches[0]?.code, '251');
+  assert.equal(swArch.data.matches.some((m) => m.code === '216' || m.roleSlug === 'architekt'), false);
+  const { envelope: arch } = await callToolHttp('find_occupation', { query: 'architect' });
+  assert.equal(arch.data.matches[0]?.code, '216');
+  assert.equal(arch.data.matches[0]?.roleSlug, 'architekt');
+
+  // Multi-target alias preserves every distinct target group after PHRASE_CANDIDATES deduplication.
+  const { envelope: sales } = await callToolHttp('find_occupation', { query: 'sales' });
+  assert.equal(sales.data.ambiguous, true);
+  const salesCodes = sales.data.matches.map((m) => m.code);
+  assert.ok(salesCodes.includes('332'), `Expected GUS 332 in ${JSON.stringify(salesCodes)}`);
+  assert.ok(salesCodes.includes('522'), `Expected GUS 522 in ${JSON.stringify(salesCodes)}`);
+
+  // Multi-word tail phrase protection keeps multi-word roles from triggering unknown-place clarification.
+  const { envelope: whMgr } = await callToolHttp('find_occupation', { query: 'kierownik magazynu' });
+  assert.equal(whMgr.data.intent, undefined);
+  assert.equal(whMgr.data.matches[0]?.code, '132');
+
+  // Multiword place aliases with punctuation preserve regex boundary semantics in both lookup directions.
+  const { envelope: zgWest } = await callToolHttp('find_occupation', {
+    query: 'pielęgniarka, miejsce pracy: Zielona Góra-Zachód',
+  });
+  assert.equal(zgWest.data.intent, undefined);
+  assert.equal(zgWest.data.detectedContext.region, 'lubuskie');
+  assert.equal(zgWest.data.matches[0]?.roleSlug, 'pielegniarka');
+
+  const { envelope: krZgAugsburg } = await callToolHttp('find_occupation', {
+    query: 'nurse Kraków/Zielona Góra vs Augsburg',
+  });
+  assert.equal(krZgAugsburg.data.intent, 'clarify_region');
+  assert.equal(krZgAugsburg.data.detectedContext.region, null);
+  assert.match(krZgAugsburg.explanation, /Augsburg/);
+  assert.deepEqual(krZgAugsburg.data.matches, []);
+
+  // Employer origin detection normalizes whitespace before bounding the prefix and respects longest multiword aliases.
+  const { envelope: spacedEmployer } = await callToolHttp('find_occupation', {
+    query: `nurse, company${' '.repeat(85)}based in Augsburg`,
+  });
+  assert.equal(spacedEmployer.data.intent, undefined);
+  assert.equal(spacedEmployer.data.detectedContext.region, 'polska');
+  assert.equal(spacedEmployer.data.matches[0]?.roleSlug, 'pielegniarka');
+
+  const { envelope: lowerSilesiaEmployer } = await callToolHttp('find_occupation', {
+    query: 'nurse, company from Lower Silesia vs Augsburg',
+  });
+  assert.equal(lowerSilesiaEmployer.data.intent, undefined);
+  assert.equal(lowerSilesiaEmployer.data.detectedContext.region, 'polska');
+  assert.equal(lowerSilesiaEmployer.data.matches[0]?.roleSlug, 'pielegniarka');
 });
 
 test('Tool content[0].text is compact JSON matching structuredContent on success and validation errors', async () => {
@@ -2015,47 +2331,45 @@ test('Contract matrix covers resources/prompts lists, level/slug boundaries, com
     assert.match(envelope.error, /find_occupation/);
   }
 
-  // 3. compare_contracts with both gross and employmentNet supplied uses gross precedence.
+  // 3. compare_contracts accepts gross alone, but rejects supplying both gross and employmentNet together.
   const { rawResult: grossOnlyRes, envelope: grossOnlyEnv } = await callToolHttp('compare_contracts', {
     gross: 10_000,
   });
   assert.notEqual(grossOnlyRes.isError, true);
+  assert.equal(grossOnlyEnv.data.uop.gross, 10_000);
   const { rawResult: bothInputsRes, envelope: bothInputsEnv } = await callToolHttp('compare_contracts', {
     gross: 10_000,
     employmentNet: 20_000,
   });
-  assert.notEqual(bothInputsRes.isError, true);
-  assert.equal(bothInputsEnv.data.uop.gross, 10_000);
-  assert.equal(bothInputsEnv.data.uop.netAvgMonthly, grossOnlyEnv.data.uop.netAvgMonthly);
+  assert.equal(bothInputsRes.isError, true);
+  assert.match(bothInputsEnv.error, /gross.*employmentNet.*not both/i);
+  assert.equal(bothInputsEnv.ratesYear, 2027);
 
   // 4. compare_contracts with b2bFlatRate paired with non-flat_rate b2bForm:
-  //    valid statutory rate is accepted and ignored in assumptions/results; illegal rate is still rejected.
+  //    omitting b2bFlatRate succeeds with flatRate=null; supplying b2bFlatRate (valid or invalid) is rejected by the regime guard.
   for (const b2bForm of ['flat_tax', 'progressive']) {
     const { rawResult: baseRes, envelope: baseEnv } = await callToolHttp('compare_contracts', {
       gross: 10_000,
       b2bForm,
     });
     assert.notEqual(baseRes.isError, true);
+    assert.equal(baseEnv.data.assumptions.b2b.form, b2bForm);
+    assert.equal(baseEnv.data.assumptions.b2b.flatRate, null);
 
-    const { rawResult: pairedRes, envelope: pairedEnv } = await callToolHttp('compare_contracts', {
-      gross: 10_000,
-      b2bForm,
-      b2bFlatRate: 0.085,
-    });
-    assert.notEqual(pairedRes.isError, true, `Expected valid b2bFlatRate to be accepted with b2bForm=${b2bForm}`);
-    assert.equal(pairedEnv.data.assumptions.b2b.form, b2bForm);
-    assert.equal(pairedEnv.data.assumptions.b2b.flatRate, null);
-    assert.equal(
-      pairedEnv.data.b2b.atSameNominalAmount.netInPocketAvgMonthly,
-      baseEnv.data.b2b.atSameNominalAmount.netInPocketAvgMonthly,
-    );
-
-    const { rawResult: illegalRateRes } = await callToolHttp('compare_contracts', {
-      gross: 10_000,
-      b2bForm,
-      b2bFlatRate: 0.5,
-    });
-    assert.equal(illegalRateRes.isError, true, `Expected illegal b2bFlatRate to fail even with b2bForm=${b2bForm}`);
+    for (const b2bFlatRate of [0.085, 0.5]) {
+      const { rawResult: pairedRes, envelope: pairedEnv } = await callToolHttp('compare_contracts', {
+        gross: 10_000,
+        b2bForm,
+        b2bFlatRate,
+      });
+      assert.equal(
+        pairedRes.isError,
+        true,
+        `Expected b2bFlatRate=${b2bFlatRate} to be rejected with b2bForm=${b2bForm}`,
+      );
+      assert.match(pairedEnv.error, /b2bFlatRate applies only when b2bForm is "flat_rate"/);
+      assert.match(pairedEnv.error, /Omit b2bFlatRate when b2bForm is "flat_tax" or "progressive"/);
+    }
   }
 
   // 5. High-net calculate_net_pay (mode: 'net') and high employmentNet compare_contracts nextSteps round-trips:
