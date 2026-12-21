@@ -1792,6 +1792,87 @@ test('Worker and tool results reference only the public service and official sou
   }
 });
 
+test('Indexed phrase and region lookups preserve multi-cue comparisons, punctuation, English suppression, and multi-target aliases', async () => {
+  // Multi-cue comparison across many cities; repeated calls confirm hoisted global regex never leaks lastIndex.
+  const multiCue = 'Porównaj zarobki: pielęgniarka w Warszawie czy w Krakowie albo w Gdańsku i w Gdyni lub we Wrocławiu vs w Poznaniu oraz w Szczecinie, czy w Lublinie i w Łodzi';
+  const { envelope: firstRun } = await callToolHttp('find_occupation', { query: multiCue });
+  const { envelope: secondRun } = await callToolHttp('find_occupation', { query: multiCue });
+  assert.deepEqual(secondRun, firstRun);
+  assert.equal(firstRun.data.intent, 'compare_locations');
+  assert.equal(firstRun.data.locations.length, 9);
+  assert.equal(firstRun.data.matches[0]?.roleSlug, 'pielegniarka');
+  assert.equal(firstRun.nextSteps.length, 8); // Gdańsk and Gdynia share pomorskie.
+
+  // Punctuation, symbols, and hyphenated slugs resolve through the first-token index with word boundaries intact.
+  for (const [query, expectedCode, expectedSlug] of [
+    ['kierowca C+E', '833', 'kierowca-tira'],
+    ['.NET', '251', null],
+    ['programista .NET', '251', 'programista'],
+    ['C#', '251', null],
+    ['C++', '251', null],
+    ['R&D manager', '122', null],
+    ['UX/UI designer', '216', null],
+    ['ratownik-medyczny', '224', 'ratownik-medyczny'],
+    ['kurator-sadowy', null, 'kurator-sadowy'],
+  ]) {
+    const { envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(envelope.data.matches[0]?.code, expectedCode, query);
+    assert.equal(envelope.data.matches[0]?.roleSlug, expectedSlug, query);
+  }
+
+  // addedEnglish suppression: "architect" (216) must not leak into "software architect" (251),
+  // while standalone "architect" still resolves to architekt (216).
+  const { envelope: swArch } = await callToolHttp('find_occupation', { query: 'software architect' });
+  assert.equal(swArch.data.matches[0]?.code, '251');
+  assert.equal(swArch.data.matches.some((m) => m.code === '216' || m.roleSlug === 'architekt'), false);
+  const { envelope: arch } = await callToolHttp('find_occupation', { query: 'architect' });
+  assert.equal(arch.data.matches[0]?.code, '216');
+  assert.equal(arch.data.matches[0]?.roleSlug, 'architekt');
+
+  // Multi-target alias preserves every distinct target group after PHRASE_CANDIDATES deduplication.
+  const { envelope: sales } = await callToolHttp('find_occupation', { query: 'sales' });
+  assert.equal(sales.data.ambiguous, true);
+  const salesCodes = sales.data.matches.map((m) => m.code);
+  assert.ok(salesCodes.includes('332'), `Expected GUS 332 in ${JSON.stringify(salesCodes)}`);
+  assert.ok(salesCodes.includes('522'), `Expected GUS 522 in ${JSON.stringify(salesCodes)}`);
+
+  // Multi-word tail phrase protection keeps multi-word roles from triggering unknown-place clarification.
+  const { envelope: whMgr } = await callToolHttp('find_occupation', { query: 'kierownik magazynu' });
+  assert.equal(whMgr.data.intent, undefined);
+  assert.equal(whMgr.data.matches[0]?.code, '132');
+
+  // Multiword place aliases with punctuation preserve regex boundary semantics in both lookup directions.
+  const { envelope: zgWest } = await callToolHttp('find_occupation', {
+    query: 'pielęgniarka, miejsce pracy: Zielona Góra-Zachód',
+  });
+  assert.equal(zgWest.data.intent, undefined);
+  assert.equal(zgWest.data.detectedContext.region, 'lubuskie');
+  assert.equal(zgWest.data.matches[0]?.roleSlug, 'pielegniarka');
+
+  const { envelope: krZgAugsburg } = await callToolHttp('find_occupation', {
+    query: 'nurse Kraków/Zielona Góra vs Augsburg',
+  });
+  assert.equal(krZgAugsburg.data.intent, 'clarify_region');
+  assert.equal(krZgAugsburg.data.detectedContext.region, null);
+  assert.match(krZgAugsburg.explanation, /Augsburg/);
+  assert.deepEqual(krZgAugsburg.data.matches, []);
+
+  // Employer origin detection normalizes whitespace before bounding the prefix and respects longest multiword aliases.
+  const { envelope: spacedEmployer } = await callToolHttp('find_occupation', {
+    query: `nurse, company${' '.repeat(85)}based in Augsburg`,
+  });
+  assert.equal(spacedEmployer.data.intent, undefined);
+  assert.equal(spacedEmployer.data.detectedContext.region, 'polska');
+  assert.equal(spacedEmployer.data.matches[0]?.roleSlug, 'pielegniarka');
+
+  const { envelope: lowerSilesiaEmployer } = await callToolHttp('find_occupation', {
+    query: 'nurse, company from Lower Silesia vs Augsburg',
+  });
+  assert.equal(lowerSilesiaEmployer.data.intent, undefined);
+  assert.equal(lowerSilesiaEmployer.data.detectedContext.region, 'polska');
+  assert.equal(lowerSilesiaEmployer.data.matches[0]?.roleSlug, 'pielegniarka');
+});
+
 test('Tool content[0].text is compact JSON matching structuredContent on success and validation errors', async () => {
   const cases = [
     ['find_occupation', { query: 'programista' }, false],
