@@ -1741,7 +1741,6 @@ function buildStatutoryResponse(
       type: 'statutory',
       slug: entry.slug,
       name: entry.name,
-      method,
       summary,
       payTable,
       secondaryTable,
@@ -1749,7 +1748,6 @@ function buildStatutoryResponse(
       factors,
       gusBroadGroupCode: gusHintCode ?? null,
       gusBroadGroupName: hintGroup?.n ?? null,
-      canonicalUrl: withUtm(`/zarobki/${entry.slug}/`),
     },
     explanation,
     nextSteps,
@@ -2007,7 +2005,6 @@ export function getOccupationSalaries(rawArgs: Record<string, unknown>): McpTool
       groupName: g0.name,
       roleSlug: matchedRole?.slug ?? null,
       roleName: matchedRole?.name ?? null,
-      method,
       unit: 'PLN gross per month',
       rawDeciles2024: {
         type: 'observation',
@@ -2021,7 +2018,6 @@ export function getOccupationSalaries(rawArgs: Record<string, unknown>): McpTool
         d7: g0.raw[6],
         d8: g0.raw[7],
         d9: g0.raw[8],
-        values: g0.raw,
       },
       decilesIndexed: {
         type: 'estimate',
@@ -2038,8 +2034,7 @@ export function getOccupationSalaries(rawArgs: Record<string, unknown>): McpTool
         d7: d[6],
         d8: d[7],
         d9: d[8],
-        values: d,
-        unflooredValues: g0.d,
+        ...(floored ? { unflooredValues: g0.d } : {}),
       },
       netAndEmployerCostAtMedian: {
         type: 'calculation',
@@ -2065,9 +2060,13 @@ export function getOccupationSalaries(rawArgs: Record<string, unknown>): McpTool
         lowGross: bandLow,
         midGross: bandMid,
         highGross: bandHigh,
-        unflooredLowGross: rawBandLow,
-        unflooredMidGross: rawBandMid,
-        unflooredHighGross: rawBandHigh,
+        ...(bandFloored
+          ? {
+              unflooredLowGross: rawBandLow,
+              unflooredMidGross: rawBandMid,
+              unflooredHighGross: rawBandHigh,
+            }
+          : {}),
         note: 'The range uses GUS deciles and regional wage ratios from GUS Table 2, rounded to the nearest PLN 10 and floored at the full-time minimum wage. It covers the occupation group and the named data region. There are no separate city, specialisation or remote-work estimates. GUS does not report experience levels.',
       },
       statutoryMinimum: roleCopy?.minimum ?? null,
@@ -2076,7 +2075,6 @@ export function getOccupationSalaries(rawArgs: Record<string, unknown>): McpTool
       limitationsNote: roleCopy?.limitationsNote ??
         'GUS covers employment contracts in firms with at least 10 employees. It excludes self-employment (B2B), civil-law contracts and smaller firms.',
       factors: roleCopy?.factors ?? [],
-      canonicalUrl: withUtm(canonicalPath),
     },
     explanation,
     nextSteps,

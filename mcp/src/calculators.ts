@@ -346,11 +346,6 @@ export function calculateNetPay(rawArgs: Record<string, unknown>): McpToolEnvelo
       firstMonthNet: result.months[0],
       lastMonthNet: result.months[11],
       months: result.months,
-      monthlyBreakdown: result.months.map((netVal, idx) => ({
-        month: idx + 1,
-        monthName: MONTH_NAMES[idx],
-        net: netVal,
-      })),
       deductionsAvgMonthly: {
         socialTotal: result.social,
         pensionAndDisabilityFirstMonth: firstMonthPensionAndDisability,
@@ -385,7 +380,6 @@ export function calculateNetPay(rawArgs: Record<string, unknown>): McpToolEnvelo
             hypotheticalNetIfEnacted: PIT_PENDING ? uop(gross, { ...uopOpts, t: T2027_NEW }).net : null,
           }
         : null,
-      canonicalUrl: withUtm(canonicalPath),
       calculatorUrl: withUtm('/kalkulator-wynagrodzen/'),
     },
     explanation,
@@ -521,14 +515,6 @@ export function compareContracts(rawArgs: Record<string, unknown>): McpToolEnvel
     under26: effectiveMandateUnder26,
   }, rates);
 
-  const mandateVariants = {
-    standardWithPit2: zlecenie(mandateGross, { sick: false, pit2: true }, rates),
-    standardWithoutPit2: zlecenie(mandateGross, { sick: false, pit2: false }, rates),
-    withSickAndPit2: zlecenie(mandateGross, { sick: true, pit2: true }, rates),
-    under26NoSchool: zlecenie(mandateGross, { under26: true, sick: false, pit2: false }, rates),
-    studentUnder26: zlecenie(mandateGross, { student: true }, rates),
-  };
-
   const formLabel =
     privateForm === 'ryczalt'
       ? `${fmtNum(Math.round(b2bFlatRate * 1000) / 10)}% flat-rate tax on revenue`
@@ -654,8 +640,6 @@ export function compareContracts(rawArgs: Record<string, unknown>): McpToolEnvel
     ratesYear: year,
     data: {
       type: 'calculation',
-      ratesYear: year,
-      disclaimer: CALC_DISCLAIMER,
       assumptions: {
         uop: {
           gross,
@@ -754,7 +738,6 @@ export function compareContracts(rawArgs: Record<string, unknown>): McpToolEnvel
       mandate: {
         selected: mandateSelected,
         diffVsUopNetMonthly: r2(mandateSelected.net - uopRes.net),
-        variants: mandateVariants,
       },
       nonMonetaryDifferences: {
         paidLeave: 'An employment contract provides 20 or 26 days of paid annual leave. Under B2B and mandate contracts, paid leave is available only if the contract provides for it.',
