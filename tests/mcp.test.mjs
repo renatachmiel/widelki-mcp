@@ -1503,8 +1503,15 @@ test('Net inputs enforce the 1,000,000 PLN monthly gross ceiling and emit valid 
   assert.equal(schemas.compare_contracts.properties.employmentNet.maximum, 610_000);
   assert.match(schemas.compare_contracts.properties.employmentNet.description, /1,000,000 PLN/);
 
-  const formatMaxNet = (opts) =>
+  const formatReferenceNet = (opts) =>
     `${new Intl.NumberFormat('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(uop(1_000_000, opts).months[0])} PLN`;
+
+  const assertCeilingError = (errorMsg, expectedRefNet, context) => {
+    assert.match(errorMsg, /calculated gross salary .* exceeds the 1,000,000 PLN monthly gross ceiling/i, `${context}: ${errorMsg}`);
+    assert.match(errorMsg, /for reference/i, `${context} should label January net as a reference amount: ${errorMsg}`);
+    assert.doesNotMatch(errorMsg, /maximum/i, `${context} must not claim a maximum net: ${errorMsg}`);
+    assert.ok(errorMsg.includes(expectedRefNet), `${context} error should name ${expectedRefNet}: ${errorMsg}`);
+  };
 
   const netPayBoundaries = [
     { label: '2026 default', okNet: 581_150, overNet: 581_151, args: { year: 2026 }, uopOpts: { t: T } },
@@ -1531,7 +1538,7 @@ test('Net inputs enforce the 1,000,000 PLN monthly gross ceiling and emit valid 
       }
     }
 
-    const expectedMaxNet = formatMaxNet(uopOpts);
+    const expectedRefNet = formatReferenceNet(uopOpts);
     const { rawResult: overRes, envelope: overEnv } = await callToolHttp('calculate_net_pay', {
       amount: overNet,
       mode: 'net',
@@ -1539,8 +1546,7 @@ test('Net inputs enforce the 1,000,000 PLN monthly gross ceiling and emit valid 
     });
     assert.equal(overRes.isError, true, `${label} at ${overNet} should fail`);
     assert.equal(overEnv.ratesYear, args.year);
-    assert.match(overEnv.error, /1,000,000 PLN/);
-    assert.ok(overEnv.error.includes(expectedMaxNet), `${label} error should name ${expectedMaxNet}: ${overEnv.error}`);
+    assertCeilingError(overEnv.error, expectedRefNet, label);
   }
 
   // compare_contracts boundary round-trip and ceiling enforcement (2026 and 2027 rates)
@@ -1565,7 +1571,7 @@ test('Net inputs enforce the 1,000,000 PLN monthly gross ceiling and emit valid 
       assert.notEqual(stepRes.isError, true, `compare_contracts ${label} nextStep failed: ${JSON.stringify(followUp)}`);
     }
 
-    const expectedMaxNet = formatMaxNet(uopOpts);
+    const expectedRefNet = formatReferenceNet(uopOpts);
     for (const overNet of overNets) {
       const { rawResult: cmpErrRes, envelope: cmpErrEnv } = await callToolHttp('compare_contracts', {
         year,
@@ -1575,11 +1581,61 @@ test('Net inputs enforce the 1,000,000 PLN monthly gross ceiling and emit valid 
       assert.equal(cmpErrEnv.ratesYear, year);
       assert.match(cmpErrEnv.url, /\/kalkulator-b2b-uop\//);
       assert.equal(cmpErrEnv.source.primary, S.pitAct.name);
-      assert.match(cmpErrEnv.error, /1,000,000 PLN/);
-      assert.ok(
-        cmpErrEnv.error.includes(expectedMaxNet),
-        `compare_contracts ${label} error for ${overNet} should name ${expectedMaxNet}: ${cmpErrEnv.error}`,
-      );
+      assertCeilingError(cmpErrEnv.error, expectedRefNet, `compare_contracts ${label} for ${overNet}`);
+    }
+  }
+
+  // Non-monotonic PIT rounding around 1,000,000 PLN gross (2026, no PPK):
+  // uop(1,000,000).months[0] = 581,151.11 while uop(1,000,001).months[0] = 581,151.00.
+  const refNet2026 = formatReferenceNet({ t: T });
+  const roundingCases = [
+    { net: 581_151.00, expectError: true },
+    { net: 581_151.11, expectError: false, expectedGross: 1_000_000 },
+    { net: 581_151.49, expectError: false, expectedGross: 1_000_000 },
+    { net: 581_151.50, expectError: true },
+  ];
+
+  for (const { net, expectError, expectedGross } of roundingCases) {
+    const { rawResult: netRes, envelope: netEnv } = await callToolHttp('calculate_net_pay', {
+      amount: net,
+      mode: 'net',
+      year: 2026,
+      ppk: false,
+    });
+    const { rawResult: cmpRes, envelope: cmpEnv } = await callToolHttp('compare_contracts', {
+      employmentNet: net,
+      year: 2026,
+      ppk: false,
+    });
+
+    if (expectError) {
+      assert.equal(netRes.isError, true, `calculate_net_pay at ${net} should fail`);
+      assert.equal(netEnv.ratesYear, 2026);
+      assertCeilingError(netEnv.error, refNet2026, `calculate_net_pay at ${net}`);
+
+      assert.equal(cmpRes.isError, true, `compare_contracts at ${net} should fail`);
+      assert.equal(cmpEnv.ratesYear, 2026);
+      assertCeilingError(cmpEnv.error, refNet2026, `compare_contracts at ${net}`);
+    } else {
+      assert.notEqual(netRes.isError, true, `calculate_net_pay at ${net} should succeed`);
+      assertUnifiedEnvelope(netEnv);
+      assert.equal(netEnv.data.gross, expectedGross);
+      for (const followUp of netEnv.nextSteps) {
+        if (followUp.arguments) {
+          const { rawResult: stepRes } = await callToolHttp(followUp.tool, followUp.arguments);
+          assert.notEqual(stepRes.isError, true, `calculate_net_pay at ${net} nextStep failed: ${JSON.stringify(followUp)}`);
+        }
+      }
+
+      assert.notEqual(cmpRes.isError, true, `compare_contracts at ${net} should succeed`);
+      assertUnifiedEnvelope(cmpEnv);
+      assert.equal(cmpEnv.data.uop.gross, expectedGross);
+      for (const followUp of cmpEnv.nextSteps) {
+        if (followUp.arguments) {
+          const { rawResult: stepRes } = await callToolHttp(followUp.tool, followUp.arguments);
+          assert.notEqual(stepRes.isError, true, `compare_contracts at ${net} nextStep failed: ${JSON.stringify(followUp)}`);
+        }
+      }
     }
   }
 });

@@ -87,9 +87,9 @@ function grossFromNetWithinLimit(
 ): number {
   const gross = net > MAX_MONTHLY_GROSS ? MAX_MONTHLY_GROSS + 1 : grossFromNet(net, uopOpts);
   if (gross > MAX_MONTHLY_GROSS) {
-    const maxJanuaryNet = uop(MAX_MONTHLY_GROSS, uopOpts).months[0];
+    const referenceJanuaryNet = uop(MAX_MONTHLY_GROSS, uopOpts).months[0];
     throw new ToolInputError(
-      `The requested January take-home pay in ${fieldLabel} exceeds the ${fmtZl0(MAX_MONTHLY_GROSS)} monthly gross calculator limit. For ${year} with the selected options, the maximum supported January take-home pay is ${fmtZl2(maxJanuaryNet)}.`,
+      `The calculated gross salary for ${fieldLabel} exceeds the ${fmtZl0(MAX_MONTHLY_GROSS)} monthly gross ceiling. For reference, ${fmtZl0(MAX_MONTHLY_GROSS)} gross yields ${fmtZl2(referenceJanuaryNet)} in January ${year} with the selected options.`,
     );
   }
   return gross;
