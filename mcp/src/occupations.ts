@@ -306,6 +306,7 @@ for (const cand of RAW_PHRASE_CANDIDATES) {
 }
 
 const PHRASE_SET = new Set<string>();
+const PHRASE_CODES = new Map<string, Set<string>>();
 const MULTI_WORD_PHRASES_BY_LAST_WORD = new Map<string, string[]>();
 const PHRASE_CANDIDATES_BY_FIRST_TOKEN = new Map<string, number[]>();
 const PHRASE_CANDIDATE_FALLBACK_INDICES: number[] = [];
@@ -314,7 +315,12 @@ const ALNUM_TOKENS_G = /[a-z0-9]+/g;
 let MAX_PHRASE_WORDS = 1;
 
 for (let i = 0; i < PHRASE_CANDIDATES.length; i++) {
-  const { phrase } = PHRASE_CANDIDATES[i];
+  const { phrase, code } = PHRASE_CANDIDATES[i];
+  if (code) {
+    const codes = PHRASE_CODES.get(phrase);
+    if (codes) codes.add(code);
+    else PHRASE_CODES.set(phrase, new Set([code]));
+  }
   if (!PHRASE_SET.has(phrase)) {
     PHRASE_SET.add(phrase);
     const words = phrase.split(' ').length;
@@ -358,6 +364,23 @@ function endsWithPhrase(text: string): boolean {
     if (PHRASE_SET.has(text.slice(start + 1))) return true;
   }
   return false;
+}
+
+function endsWithPhraseCodes(text: string): Set<string> {
+  const codes = new Set<string>();
+  if (!text) return codes;
+  let start = text.length;
+  for (let count = 0; count < MAX_PHRASE_WORDS; count++) {
+    if (start <= 0) break;
+    start = text.lastIndexOf(' ', start - 1);
+    const suffix = start < 0 ? text : text.slice(start + 1);
+    const matched = PHRASE_CODES.get(suffix);
+    if (matched) {
+      for (const code of matched) codes.add(code);
+    }
+    if (start < 0) break;
+  }
+  return codes;
 }
 
 function matchesMultiWordPhraseEndingWith(text: string, suffix: string): boolean {
@@ -510,8 +533,10 @@ const FOREIGN_PLACES = [
 ] as const;
 
 function isEmployerPlace(prefix: string): boolean {
-  return /\b(?:firm(?:a|y|ie|e)|pracodawc(?:a|y|e)|klient(?:a|em|owi)?|company|employer|client) (?:z|ze|from|based in|z siedziba w)$/.test(prefix.trimEnd())
-    || /\b(?:siedzib(?:a|y|ie)(?: (?:firmy|pracodawcy|klienta))?|headquarters) (?:we?|in)$/.test(prefix.trimEnd());
+  const trimmed = prefix.trimEnd();
+  return /\b(?:firm(?:a|y|ie|e)|pracodawc(?:a|y|e)|klient(?:a|em|owi)?|company|employer|client) (?:z|ze|from|based in|z siedziba w)$/.test(trimmed)
+    || /\b(?:employer|client|pracodawc(?:a|y|e)) (?:we?|in)$/.test(trimmed)
+    || /\b(?:siedzib(?:a|y|ie)(?: (?:firmy|pracodawcy|klienta))?|headquarters) (?:we?|in)$/.test(trimmed);
 }
 
 function findForeignPlaces(query: string): string[] {
@@ -681,12 +706,16 @@ const PLACE_CUE = /(?<![\p{L}\p{N}])(?:(?:miejsce pracy|miasto|work location|cit
 const PLACE_COMPARISON = /(?<![\p{L}\p{N}])(?:czy|albo|lub|vs\.?|versus|kontra|or|and|i|oraz)\s+|\/\s*/giu;
 const PLACE_CLAUSE_END = /[?,;:!()]|\s+(?:czy|albo|lub|vs\.?|versus|kontra|or|and|i|oraz|we?|in|na|dla|for|z|ze|from|przy|wedlug|według|at|per|za|woj\.?|województw\p{L}*|voivodeship|brutto|netto|obecnie|aktualnie|dzisiaj|currently|today)(?=\s|$)/iu;
 const PLACE_PREFIX = /^(?:(?:w|we|in|na)\s+)?(?:(?:mieście|miescie|miasto|miejscowości|miejscowosci|wsi|gminie|powiecie|woj\.?|województwie|wojewodztwie|okolicach|city of|the city of|the region of)\s+)/iu;
+const EXPLICIT_LOCATION_CUE = /^(?:miejsce pracy|miasto|work location|city)\s*:/iu;
+const EXPLICIT_LOCATION_PREFIX = /^(?:(?:w|we|in|na)\s+)?(?:(?:mieście|miescie|miasto|miejscowości|miejscowosci|wsi|gminie|powiecie|woj\.?|województwie|wojewodztwie|city of|the city of|the region of)\s+)/iu;
 // Common uses of the same prepositions that express work context rather than geography.
 const NON_PLACE_CONTEXT = new RegExp('^(?:' + [
   'b2b|uop|ppk|pit|zus|bez|z|ze|etaci\\w*|kontrak\\w*|umow\\w*|zlecen\\w*',
-  'bran\\w*|sektor\\w*|zawod\\w*|rol[iea]|stanowisk\\w*|firm\\w*|spolk\\w*|korporac\\w*',
-  'bank\\w*|sklep\\w*|magazyn\\w*|biur\\w*|szpital\\w*|szkol\\w*|urzed\\w*|fabryk\\w*|gastronomi\\w*',
-  'oddzial\\w*|opiec\\w*|klinic\\w*|przychodni\\w*|placowc\\w*|domu|delegac\\w*|sor|icu|unit|ward',
+  'branz\\w*|sektor\\w*|zawod\\w*|rol[iea]|stanowisk\\w*|firm(?:a|y|ie|e|ach|ami|om)?|spol(?:ce|ki|ka|kach|ke)|korporacj(?:i|a|e|ach|ami)?',
+  'bank(?:u|ach|iem|i|ow|owosci)?|sklep(?:ie|u|ach|y|em|ow)?|magazyn(?:ie|u|ach|y|em|ow)?|biur(?:ze|a|o|ach|em)?|szpital(?:u|ach|a|e|em|i|ny\\w*)?|szkol(?:e|y|a|ach|ni\\w*|eni\\w*)?|urzed(?:zie|u|ach|y|em|ow)?|fabry(?:ce|ki|ka|k|kach|ke)|gastronomi[ia]',
+  'przedszkol(?:u|e|a|ach|i)?|hotel(?:u|e|i|ach|em|arstw\\w*)?|startup(?:ie|u|y|ach|em|ow)?|restauracj(?:i|a|e|ach|ami)?|zlobk(?:u|ach|i|iem|ow)?|apte(?:ce|ki|ka|k|kach|ke)|kancelari(?:i|a|e|ach|ami)?|gabine(?:cie|tu|ty|tach|tem|tow|t)|warszta(?:cie|tu|ty|tach|tem|tow|t)',
+  'uczelni(?:ach|ami|om|i|a|e)?|uniwersyte(?:cie|tu|ty|tach|tem|tow|t)|liceum|technikum|laboratori(?:um|ach|ow|ami)?|hurtowni(?:i|a|e|ach|ami)?|piekarni(?:i|a|e|ach|ami)?|cukierni(?:i|a|e|ach|ami)?|kawiarni(?:i|a|e|ach|ami)?|kuchni(?:i|a|e|ach|ami)?|salon(?:ie|u|y|ach|em|ow)?|serwis(?:ie|u|y|ach|em|ow)?|zaklad(?:zie|u|y|ach|em|ow)?|budow(?:ie|y|a|e|ach|l\\w*)?|poradni(?:i|a|e|ach|ami)?|sanatori(?:um|ach|ow|ami)?|hospicj(?:um|ach|ow|ami)?',
+  'oddzial(?:e|u|ach|y|em|ow)?|opie(?:ce|ki|ka|ke)|klini(?:ce|ki|ka|kach|ke)|przychodni(?:ach|ami|i|a|e)?|placow(?:ce|ki|ka|kach|ke)|domu|delegac\\w*|sor|icu|unit|ward',
   'palliative care|intensive care|critical care|primary care|emergency medicine|family medicine|paediatrics|pediatrics|oncology|anaesthesia|anesthesia|surgery',
   'medycyn\\w*|budownictw\\w*|logistyc\\w*|produkc\\w*|jezyk\\w*|pracy|ochronie zdrowia|it|qa|hr',
   'finans\\w*|marketing\\w*|sprzedaz\\w*|administrac\\w*|ubezpieczen\\w*|ksiegowosci|podatk\\w*',
@@ -694,15 +723,141 @@ const NON_PLACE_CONTEXT = new RegExp('^(?:' + [
   'stycz\\w*|lut\\w*|marcu|kwiet\\w*|maju|czerwc\\w*|lipcu|sierp\\w*|wrzes\\w*|pazdzier\\w*|listopad\\w*|grud\\w*',
   'nocy|dzien|weekend\\w*|okolic[ey]|zlot\\w*|zl|pln|euro|eur|usd|gbp|chf|czk|jpy|sek|nok|dkk|cad|aud|huf',
   'dolar\\w*|funt\\w*|frank\\w*|waluc\\w*|brutto|netto|rece|godzine|skali',
-  'tech|industry|sector|finance|marketing|sales|healthcare|health care|hospital\\w*|company|firm|office|warehouse|school|clinic|english|german',
-  'january|february|march|april|may|june|july|august|september|october|november|december|remote|person|practice|cash',
-  'backend|back-end|frontend|front-end|fullstack|full-stack|devops|sre|embedded|platform|cloud|mobile|web|automation',
-  'java|javi\\w*|python\\w*|kotlin\\w*|go|ruby|swift|react\\w*|angular\\w*|javascript\\w*|typescript\\w*|android\\w*|ios|azure|aws|sql\\w*|excel\\w*|oracle|sap|windows|linux|google|microsoft|amazon',
+  'january|february|march|april|may|june|july|august|september|october|november|december',
 ].join('|') + ')\\b');
 
-function isNonPlaceContext(key: string): boolean {
+// English workplace and context nouns must match the whole normalized phrase so multi-word
+// proper place names such as "College Station" or "University Park" are not swallowed.
+const NON_PLACE_EXACT = new RegExp('^(?:' + [
+  'tech|industry|sector|finance|marketing|sales|healthcare|health care|hospitals?|company|firm|office|warehouse|school|clinic|english|german',
+  'kindergartens?|restaurants?|nursery|preschool|bakery|cafe|kitchen|pharmacy|workshop|factory|university|college|laboratory|lab|agency|studio',
+  'remote|person|practice|cash',
+].join('|') + ')$');
+
+const IT_CODES = new Set(['133', '212', '215', '216', '242', '251', '252', '351', '352']);
+const WELD_CODES = new Set(['214', '311', '721', '722', '723', '812']);
+const IND_CODES = new Set([
+  '132', '214', '215', '216', '311', '312', '313',
+  '711', '712', '721', '722', '723', '741', '742',
+  '811', '812', '813', '814', '815', '816', '817', '818', '821',
+]);
+const LOG_CODES = new Set(['132', '214', '311', '312', '432', '711', '721', '722', '723', '812', '818', '832', '833', '834', '933']);
+const QUALITY_CODES = new Set(['132', '214', '228', '242', '311', '312', '314', '512', '513', '751', '816']);
+const HEALTH_CODES = new Set(['134', '221', '222', '223', '224', '225', '226', '227', '228', '229', '321', '322', '324', '325', '532']);
+const FINANCE_CODES = new Set(['112', '121', '241', '242', '261', '331', '333', '334', '335', '341', '421', '431']);
+const BIZ_IT_CODES = new Set([
+  ...IT_CODES, '112', '121', '122', '142', '241', '242', '243', '331', '332', '333', '432', '522', '524',
+]);
+
+// Technology terms are only suppressed when the query matches a compatible occupation domain,
+// so place names like "Rust", "Spring, TX", or "Rustenburg" are never swallowed for unrelated roles.
+const IT_TECH_TERMS = new RegExp('^(?:' + [
+  'backend|back-end|frontend|front-end|fullstack|full-stack|devops|sre|embedded|platform|cloud|mobile|web|automation',
+  'java|javie|python(?:ie|a)?|kotlin(?:ie|a)?|go|golang|ruby|swift|rust|ruscie|php|flutter(?:ze|a)?|dart|scala|elixir|dotnet|csharp',
+  'react(?:cie|a|js)?|angular(?:ze|a)?|vue(?:js)?|nuxt|nextjs|next\\.js|svelte|node(?:js|\\.js)?|javascript(?:cie|u)?|typescript(?:cie|u)?|android(?:zie|a)?|ios',
+  'django|flask|fastapi|spring|laravel|symfony|rails|docker(?:ze|a)?|kubernetes|k8s|terraform|ansible|kafka|redis',
+  'azure|aws|gcp|sql(?:u|a)?|postgres(?:ie|ql|a)?|mysql|mongodb|graphql|snowflake|databricks|oracle|wordpress|shopify',
+  'windows|linux|google|microsoft|amazon|unity|unreal|pytorch|tensorflow',
+].join('|') + ')$');
+const BIZ_TECH_TERMS = /^(?:excel(?:u|a)?|tableau|sap|abap|salesforce)$/;
+const CAD_TECH_TERMS = /^(?:autocad|solidworks|revit)$/;
+
+function hasAnyCode(codes: Set<string>, allowed: Set<string>): boolean {
+  for (const code of codes) {
+    if (allowed.has(code)) return true;
+  }
+  return false;
+}
+
+function isTechContextForRole(key: string, roleCodes: Set<string>): boolean {
+  if (!roleCodes.size) return false;
+  if (IT_TECH_TERMS.test(key)) return hasAnyCode(roleCodes, IT_CODES);
+  if (BIZ_TECH_TERMS.test(key)) return hasAnyCode(roleCodes, BIZ_IT_CODES) || hasAnyCode(roleCodes, FINANCE_CODES);
+  if (CAD_TECH_TERMS.test(key)) return hasAnyCode(roleCodes, IND_CODES);
+  return false;
+}
+
+function matchedOccupationCodes(text: string): Set<string> {
+  const codes = new Set<string>();
+  for (const cand of matchingPhraseCandidates(text)) {
+    if (cand.code) codes.add(cand.code);
+  }
+  return codes;
+}
+
+const STOP = new Set([
+  'praca', 'pracownik', 'specjalista', 'specjalistka', 'osoba', 'oferta',
+  'stanowisko', 'firma', 'zarobki', 'ile', 'zarabia', 'widelki', 'pensja',
+]);
+
+const REGIONAL_PAY_TOKEN = new RegExp(`^${REGIONAL_PAY_WORDS.source}$`);
+const EXTRA_PAY_WORDS = /^(?:compensation|remuneration|income|rates?|ranges?|bands?|brackets?|benchmarks?|bonuses?|stawk\w*|stawek|widelk\w*|widelek|dochod\w*|premi\w*|dodatk\w*)$/;
+
+function isPayOrQueryWord(key: string): boolean {
+  if (STOP.has(key) || REGIONAL_PAY_TOKEN.test(key) || EXTRA_PAY_WORDS.test(key)) return true;
+  const tokens = key.split(' ');
+  return tokens.length > 1 && tokens.every((w) => STOP.has(w) || REGIONAL_PAY_TOKEN.test(w) || EXTRA_PAY_WORDS.test(w) || /^\d+$/.test(w));
+}
+
+// Specialisation adjectives and school subjects that commonly follow an occupation without a preposition.
+const BARE_SPECIALISATION = new RegExp('^(?:' + [
+  // Polish school subjects (nominative and genitive forms).
+  'matematyk\\w*|fizyk\\w*|chemi\\w*|biologi\\w*|geografi\\w*|histori\\w*|informatyk\\w*',
+  'polskiego|angielskiego|niemieckiego|francuskiego|hiszpanskiego|wloskiego|rosyjskiego',
+  'wf|wfu|plastyk\\w*|muzyk\\w*|religi\\w*|etyk\\w*|przyrod\\w*|wos|wosu|filozofi\\w*|ekonomi\\w*|przedsiebiorczosci|techniki|edukacji',
+  // English school subjects.
+  'math|maths|mathematics|physics|chemistry|biology|geography|history|literature|science|art|music|economics|philosophy|spanish|french|italian|polish',
+  // Common Polish specialisation adjectives (all genders/cases).
+  'przemyslow\\w*|budowlan\\w*|samochodow\\w*|okretow\\w*|lotnicz\\w*|medyczn\\w*|kliniczn\\w*|rodzinn\\w*',
+  'szkoln\\w*|przedszkoln\\w*|wczesnoszkoln\\w*|akademick\\w*|dzieciec\\w*|sportow\\w*|podatkow\\w*|finansow\\w*',
+  'kadrow\\w*|korporacyjn\\w*|operacyjn\\w*|zabiegow\\w*|srodowiskow\\w*|pediatryczn\\w*|psychiatryczn\\w*',
+  'anestezjologiczn\\w*|ortopedyczn\\w*|neurologiczn\\w*|terenow\\w*|zawodow\\w*|miedzynarodow\\w*|krajow\\w*',
+  'hotelow\\w*|restauracyjn\\w*|mobiln\\w*|webow\\w*|chmurow\\w*|systemow\\w*|sieciow\\w*|bazodanow\\w*',
+  'sanitarn\\w*|elektryczn\\w*|mechaniczn\\w*|chemiczn\\w*|gospodarcz\\w*|procesow\\w*|biznesow\\w*',
+  'manualn\\w*|behawioraln\\w*|wspomagajac\\w*|dyplomowan\\w*|mianowan\\w*|kontraktow\\w*|etatow\\w*|zmianow\\w*',
+  // Common English specialisation adjectives.
+  'industrial|commercial|residential|clinical|pediatric|paediatric|surgical|dental|medical|cardiac|psychiatric',
+  'orthopedic|orthopaedic|neurological|forensic|corporate|criminal|family|tax|financial|elementary|primary|secondary',
+  'special|private|public|freelance|contract|fulltime|full-time|parttime|part-time|automotive|mechanical|electrical',
+  'structural|environmental|chemical|aerospace|marine|offshore|domestic|international|regional|local|hybrid|onsite|on-site',
+].join('|') + ')$');
+
+const POLISH_MASCULINE_ADJ = /(?:owy|iczny|yczny|yjny|alny|arny|szkolny|budowlany|mianowany|dyplomowany|wspomagajacy)$/;
+
+// Recognized technical/domain acronyms that may trail an occupation without a preposition,
+// mapped to the GUS occupation groups where each acronym actually fits (excluding geographic
+// abbreviations such as NYC, LA, SF, TX, UAE and rejecting cross-domain mismatches like "nurse PHP").
+const BARE_ACRONYM_DOMAINS = new Map<string, Set<string>>([
+  ...['tig', 'mig', 'mag', 'mma'].map((k) => [k, WELD_CODES] as const),
+  ...['cnc', 'cad', 'cam', 'cae', 'bim', 'plc', 'hmi', 'scada', 'hvac', 'bms', 'sep', 'tpm', 'smt', 'pcb', 'iot', 'fpga', 'vhdl', 'asic', 'dsp']
+    .map((k) => [k, IND_CODES] as const),
+  ...['udt', 'adr', 'hds', 'wms', 'tms', 'mrp', 'mes'].map((k) => [k, LOG_CODES] as const),
+  ...['bhp', 'haccp', 'gmp', 'iso', 'hseq', 'ehs'].map((k) => [k, QUALITY_CODES] as const),
+  ...[
+    'php', 'sql', 'nosql', 'aws', 'gcp', 'k8s', 'api', 'rest', 'grpc', 'css', 'html', 'xml', 'json',
+    'jvm', 'sdk', 'etl', 'elt', 'dbt', 'llm', 'nlp', 'ocr', 'mlops', 'devops', 'siem', 'iam',
+    'rpa', 'vba', 'qa', 'uat', 'tdd', 'bdd', 'sre', 'ios', 'mvc', 'orm', 'pwa', 'ssr', 'owasp', 'ciso',
+  ].map((k) => [k, IT_CODES] as const),
+  ...['oiom', 'nfz', 'rtg', 'usg', 'ekg', 'ecg', 'mri', 'sor', 'icu'].map((k) => [k, HEALTH_CODES] as const),
+  ...['vat', 'cit', 'pit', 'zus', 'ppk', 'kpir', 'jpk', 'ifrs', 'mssf', 'gaap', 'acca', 'cima', 'cfa', 'cpa', 'aml', 'kyc', 'esg', 'gdpr', 'rodo', 'dpo']
+    .map((k) => [k, FINANCE_CODES] as const),
+  ...['erp', 'crm', 'sap', 'abap', 'b2b', 'b2c', 'saas', 'fmcg', 'ats'].map((k) => [k, BIZ_IT_CODES] as const),
+]);
+
+function isBareNonPlaceToken(tail: string, key: string, roleCodes: Set<string>): boolean {
+  const allowedCodes = BARE_ACRONYM_DOMAINS.get(key);
+  if (allowedCodes && !/^\p{Lu}\p{Ll}/u.test(tail) && hasAnyCode(roleCodes, allowedCodes)) return true;
+  if (BARE_SPECIALISATION.test(key)) return true;
+  if (!/^\p{Lu}/u.test(tail) && POLISH_MASCULINE_ADJ.test(key)) return true;
+  return false;
+}
+
+function isNonPlaceContext(key: string, rawLabel = ''): boolean {
+  if (rawLabel && /^\p{Lu}[\p{L}\p{M}-]+\s+\p{Lu}/u.test(rawLabel)) return false;
   const descriptor = /^(?:(?:bardzo|now(?:a|ej|ym|e)|duz(?:a|ej|ym|e)|mal(?:a|ej|ym|e)|lokaln\w*|prywatn\w*|publiczn\w*|miedzynarodow\w*|a|an|the|new|large|small|local|private|public|international) )+/;
-  return NON_PLACE_CONTEXT.test(key) || NON_PLACE_CONTEXT.test(key.replace(descriptor, ''));
+  const stripped = key.replace(descriptor, '');
+  return NON_PLACE_CONTEXT.test(key) || NON_PLACE_CONTEXT.test(stripped)
+    || NON_PLACE_EXACT.test(key) || NON_PLACE_EXACT.test(stripped);
 }
 
 function workPlacePhrase(tail: string): string {
@@ -733,13 +888,19 @@ function unresolvedWorkPlaces(query: string) {
     precomputed?: { label: string; prefix: string; prefixEndsWithLoc: boolean },
   ) {
     const start = cue.index + cue[0].length;
-    const label = precomputed ? precomputed.label : workPlacePhrase(query.slice(start));
+    const rawTail = query.slice(start);
+    const hasGeoQualifier = /^[\p{L}\p{M} -]+,\s*[A-Z]{2}(?=\s|[.,;?!]|$)/u.test(rawTail);
+    const explicitLocation = EXPLICIT_LOCATION_CUE.test(cue[0]) || EXPLICIT_LOCATION_PREFIX.test(rawTail) || hasGeoQualifier;
+    const label = precomputed ? precomputed.label : workPlacePhrase(rawTail);
     const key = norm(label).replace(/^(?:calym|calej|calego|caly|the) /, '');
-    if (!key || !/^\p{L}/u.test(label) || isNonPlaceContext(key)
-      || LEVEL_RX.some(([, pattern]) => pattern.test(key))
+    const prefix = precomputed ? precomputed.prefix : norm(query.slice(0, cue.index));
+    if (!key || !/^\p{L}/u.test(label)
+      || (!explicitLocation && (isNonPlaceContext(key, label) || isPayOrQueryWord(key)
+        || LEVEL_RX.some(([, pattern]) => pattern.test(key))
+        || isTechContextForRole(key, matchedOccupationCodes(prefix))))
       || isEmployerPlace(employerTail(query, start))) return;
     if (fromComparison) {
-      const prefixEndsWithLoc = precomputed ? precomputed.prefixEndsWithLoc : endsWithLocation(norm(query.slice(0, cue.index)));
+      const prefixEndsWithLoc = precomputed ? precomputed.prefixEndsWithLoc : endsWithLocation(prefix);
       if (!prefixEndsWithLoc && !hints.some(({ end }) => !norm(query.slice(end, cue.index)))) return;
     }
     if (startsWithLocation(key) || startsWithPhrase(key)) return;
@@ -762,7 +923,8 @@ function unresolvedWorkPlaces(query: string) {
       || isEmployerPlace(employerTail(left, left.length - barePlace.length))) continue;
     const key = norm(barePlace);
     const roleBefore = prefix.endsWith(' ' + key) && endsWithPhrase(prefix.slice(0, -(key.length + 1)));
-    if ((roleBefore || /^\p{Lu}/u.test(barePlace)) && !isNonPlaceContext(key) && !LEVEL_RX.some(([, pattern]) => pattern.test(key))
+    if ((roleBefore || /^\p{Lu}/u.test(barePlace)) && !isNonPlaceContext(key, barePlace) && !isPayOrQueryWord(key)
+      && !LEVEL_RX.some(([, pattern]) => pattern.test(key))
       && !endsWithPhrase(prefix)
       && !hints.some(({ label }) => norm(label) === key)) {
       hints.push({ label: barePlace, end: left.length });
@@ -776,18 +938,77 @@ function unresolvedWorkPlaces(query: string) {
       const prefix = norm(shortQuery.slice(0, -tail.length));
       const key = norm(tail);
       const roleBefore = endsWithPhrase(prefix);
-      if (roleBefore && !isNonPlaceContext(key) && !matchedLocations(key).length
-        && !LEVEL_RX.some(([, pattern]) => pattern.test(key))
-        && !matchesMultiWordPhraseEndingWith(shortQuery, key)) {
-        hints.push({ label: tail, end: shortQuery.length });
+      if (roleBefore) {
+        const roleCodes = endsWithPhraseCodes(prefix);
+        const keyCodes = PHRASE_CODES.get(key);
+        const sharesRoleCode = Boolean(keyCodes && hasAnyCode(roleCodes, keyCodes));
+        if (!isNonPlaceContext(key, tail) && !isTechContextForRole(key, roleCodes)
+          && !isPayOrQueryWord(key) && !isBareNonPlaceToken(tail, key, roleCodes)
+          && !matchedLocations(key).length
+          && !LEVEL_RX.some(([, pattern]) => pattern.test(key))
+          && !sharesRoleCode
+          && !matchesMultiWordPhraseEndingWith(shortQuery, key)) {
+          hints.push({ label: tail, end: shortQuery.length });
+        }
       }
     }
   }
   return hints.map(({ label }) => label);
 }
 
+// English/international alias tokens present in ALIASES/UNIFORMED_PHRASES/OFFICIAL_PHRASES
+// so role-backed Polish detection does not treat English occupation queries as Polish.
+const ENGLISH_ALIAS_WORDS = new Set([
+  'a', 'of', 'the', 'in', 'house', 'and', '&',
+  'nurse', 'teacher', 'doctor', 'accountant', 'lawyer', 'cook', 'welder', 'driver', 'truck',
+  'developer', 'software', 'engineer', 'engineering', 'manager', 'managing', 'director', 'head', 'chief',
+  'operating', 'financial', 'officer', 'analyst', 'specialist', 'designer', 'graphic', 'architect', 'solution',
+  'consultant', 'recruiter', 'talent', 'acquisition', 'coordinator', 'administrator', 'assistant', 'personal',
+  'executive', 'representative', 'leader', 'shift', 'team', 'supervisor', 'planner', 'demand', 'buyer',
+  'purchaser', 'broker', 'editor', 'translator', 'writer', 'copywriter', 'content', 'guard', 'worker',
+  'operator', 'tester', 'test', 'automation', 'sales', 'sale', 'marketing', 'performance', 'social', 'media',
+  'brand', 'category', 'trade', 'growth', 'event', 'communication', 'commerce', 'e', 'retail', 'store',
+  'hotel', 'restaurant', 'facility', 'service', 'warehouse', 'logistics', 'supply', 'chain', 'procurement',
+  'purchasing', 'maintenance', 'quality', 'site', 'construction', 'plant', 'production', 'process', 'mechanical',
+  'electrical', 'hardware', 'project', 'program', 'product', 'owner', 'scrum', 'master', 'agile', 'coach',
+  'business', 'development', 'partner', 'people', 'general', 'country', 'regional', 'area', 'export',
+  'commercial', 'controlling', 'controller', 'auditor', 'tax', 'advisor', 'treasury', 'risk', 'reporting',
+  'operations', 'legal', 'counsel', 'paralegal', 'compliance', 'payroll', 'benefits', 'compensation',
+  'customer', 'success', 'support', 'client', 'account', 'key', 'inside', 'medical', 'freight', 'forwarder',
+  'office', 'property', 'data', 'entry', 'scientist', 'system', 'network', 'database', 'security',
+  'cybersecurity', 'cyber', 'helpdesk', 'help', 'desk', 'sysadmin', 'pentester', 'cloud', 'platform',
+  'mobile', 'web', 'frontend', 'front', 'backend', 'back', 'fullstack', 'full', 'stack', 'devops', 'sre',
+  'reliability', 'machine', 'learning', 'ml', 'mlops', 'ai', 'bi', 'qa', 'hr', 'hrbp', 'it', 'ux', 'ui',
+  'ceo', 'cfo', 'cto', 'cio', 'cmo', 'coo', 'chro', 'pmo', 'dba', 'kam', 'bdr', 'sdr', 'seo', 'sem', 'ppc',
+  'pr', 'public', 'relations', 'l', 'd', 'c', 'b', 'r', 'fp', 'ap', 'ar', 'gl', 'soc', 'erp', 'sap', 'vp',
+  'delivery', 'generalist', 'employer', 'branding', 'java', 'python', 'javascript', 'typescript', 'react',
+  'angular', 'node', '.net', 'c#', 'c++', 'php', 'ruby', 'golang', 'go', 'kotlin', 'swift', 'android', 'ios',
+  'embedded', 'wordpress', 'salesforce', 'game', 'cnc', 'plc', 'picker', 'barman', 'barista', 'steward',
+  'pilot', 'senator', 'minister', 'deputy', 'undersecretary', 'state', 'president', 'poland', 'polish', 'prime',
+  'mayor', 'city', 'rural', 'municipality', 'judge', 'prosecutor', 'voivode', 'provincial', 'governor',
+  'firefighter', 'fire', 'fighter', 'policeman', 'policewoman', 'police', 'probation', 'court', 'member',
+  'parliament', 'sejm', 'mp', 'merchandiser', 'hostess', 'telemarketer', 'google', 'ads', 'pay', 'payable',
+  'receivable', 'accounts', 'research', 'linux', 'windows',
+  'finance', 'lean', 'programmer', 'end', 'tech', 'lead',
+]);
+
+const POLISH_OCCUPATION_PHRASES = [...new Set(
+  PHRASE_CANDIDATES
+    .filter((cand) => !cand.addedEnglish
+      && !cand.phrase.split(/[\s/&-]+/).filter(Boolean).every((w) => ENGLISH_ALIAS_WORDS.has(w)))
+    .map(({ phrase }) => phrase),
+)];
+
 function isPolishQuestion(query: string): boolean {
-  return /[ąćęłńóśźż]|\b(?:ile|zarabia|zarobki|pensja|miejsce pracy|w|we|na|czy|firma|pracodawca|kraj|wojewodztwo|pielegniar\w*|programist\w*|ksiegow\w*|magazynier\w*|kierowc\w*)\b/i.test(query);
+  if (/[ąćęłńóśźż]/i.test(query)) return true;
+  const qNorm = norm(query);
+  if (/\b(?:ile|zarabia\w*|zarobk\w*|pensj\w*|wynagrodzen\w*|widelk\w*|stawk\w*|miejsce pracy|w|we|na|czy|albo|lub|oraz|firma|pracodawca|kraj|wojewodztw\w*|brutto|netto|sredni\w*|median[aye])\b/.test(qNorm)) {
+    return true;
+  }
+  if (/\b(?:in|for|or|and|salary|salaries|pay|earnings|wages?|compensation|work location|city|country)\b/.test(qNorm)) {
+    return false;
+  }
+  return POLISH_OCCUPATION_PHRASES.some((phrase) => hasWord(qNorm, phrase));
 }
 
 function workLocationQuestion(query: string, unknown: string[], known: RequestedLocation[]): string {
@@ -801,11 +1022,6 @@ function workLocationQuestion(query: string, unknown: string[], known: Requested
       : 'Jakie miasta i kraje oznaczają miejsca pracy ' + labels + '?'
     : 'Which city and country do you mean by the work location ' + labels + '?');
 }
-
-const STOP = new Set([
-  'praca', 'pracownik', 'specjalista', 'specjalistka', 'osoba', 'oferta',
-  'stanowisko', 'firma', 'zarobki', 'ile', 'zarabia', 'widelki', 'pensja',
-]);
 
 const CITY_WORDS = new Set(Object.values(CITIES).flat().join(' ').split(' '));
 

@@ -1252,6 +1252,120 @@ test('MCP accepts clarified scope, avoids a repeated question and distinguishes 
   }
 });
 
+test('MCP resolves pay words, tech stacks, specialisations and workplaces without false clarify_region and detects ASCII Polish prompts', async () => {
+  for (const [query, code] of [
+    // English pay suffixes
+    ['software engineer salary', '251'],
+    ['nurse pay', '222'],
+    ['accountant earnings', '331'],
+    ['software developer compensation', '251'],
+    ['software engineer rate', '251'],
+    ['software engineer range', '251'],
+    ['software engineer band', '251'],
+    // Polish pay suffixes
+    ['programista zarobki', '251'],
+    ['ksiegowa pensja', '331'],
+    ['pielegniarka wynagrodzenie', '222'],
+    ['programista widelki', '251'],
+    ['programista stawka', '251'],
+    // Tech stacks
+    ['programista Rust', '251'],
+    ['programista PHP', '251'],
+    ['programista Flutter', '251'],
+    ['software engineer Rust', '251'],
+    ['programista w Ruscie', '251'],
+    ['programista we Flutterze', '251'],
+    // ASCII Polish specialisations and technical acronyms
+    ['lekarz kardiolog', '221'],
+    ['nauczyciel matematyki', '234'],
+    ['spawacz TIG', '721'],
+    ['elektryk przemyslowy', '741'],
+    ['operator CNC', '722'],
+    ['inzynier CAD', '214'],
+    // Prepositional workplace nouns
+    ['nauczyciel w przedszkolu', '234'],
+    ['kucharz w hotelu', '512'],
+    ['kelner w hotelu', '513'],
+    ['programista w startupie', '251'],
+    ['teacher in kindergarten', '234'],
+    ['farmaceuta w aptece', '228'],
+    ['lekarz w gabinecie', '221'],
+    ['mechanik w warsztacie', '723'],
+    ['prawnik w kancelarii', '261'],
+    ['kelner w restauracji', '513'],
+    ['opiekunka w zlobku', '531'],
+  ]) {
+    const { rawResult, envelope } = await callRegionalTool('find_occupation', { query });
+    assert.notEqual(rawResult.isError, true, query);
+    assert.equal(envelope.data.intent, undefined, query);
+    assert.equal(envelope.data.detectedContext.region, 'polska', query);
+    assert.equal(envelope.data.matches[0]?.code, code, query);
+    assert.ok(envelope.nextSteps.length > 0, query);
+  }
+
+  for (const query of ['lekarz USA', 'nurse UK']) {
+    const { envelope } = await callRegionalTool('find_occupation', { query });
+    assert.equal(envelope.data.intent, 'unsupported_geography', query);
+    assert.deepEqual(envelope.data.matches, [], query);
+  }
+
+  for (const [query, label] of [
+    ['lekarz w Augsburgu', 'Augsburgu'],
+    ['nauczyciel Augsburg', 'Augsburg'],
+    ['spawacz Augsburg', 'Augsburg'],
+    ['kardiolog Augsburg', 'Augsburg'],
+    ['Ile zarabia kelner w Salonikach?', 'Salonikach'],
+  ]) {
+    const { envelope } = await callRegionalTool('find_occupation', { query });
+    assert.equal(envelope.data.intent, 'clarify_region', query);
+    assert.equal(envelope.data.detectedContext.region, null, query);
+    assert.deepEqual(envelope.data.matches, [], query);
+    assert.deepEqual(envelope.nextSteps, [], query);
+    assert.match(envelope.explanation, /miasto i kraj/, query);
+    assert.ok(envelope.explanation.includes(label), query);
+  }
+
+  for (const [query, label] of [
+    ['Accountant Augsburg', 'Augsburg'],
+    ['Software engineer Augsburg', 'Augsburg'],
+    ['Teacher Augsburg', 'Augsburg'],
+    ['nurse NYC', 'NYC'],
+    ['teacher in city of Rust', 'Rust'],
+    ['R&D manager Augsburg', 'Augsburg'],
+    ['nurse in Rust, employer in Warsaw', 'Rust'],
+    ['nurse in Spring, TX', 'Spring'],
+    ['nurse in College Station', 'College Station'],
+    ['nurse in Rustenburg', 'Rustenburg'],
+    ['nurse CAM', 'CAM'],
+    ['nurse Cam', 'Cam'],
+    ['nurse cam', 'cam'],
+    ['nurse CIMA', 'CIMA'],
+    ['nurse SAAS', 'SAAS'],
+    ['nurse PHP', 'PHP'],
+  ]) {
+    const { envelope } = await callRegionalTool('find_occupation', { query });
+    assert.equal(envelope.data.intent, 'clarify_region', query);
+    assert.equal(envelope.data.detectedContext.region, null, query);
+    assert.deepEqual(envelope.data.matches, [], query);
+    assert.deepEqual(envelope.nextSteps, [], query);
+    assert.match(envelope.explanation, /city and country/, query);
+    assert.ok(envelope.explanation.includes(label), query);
+    if (query === 'nurse in Rust, employer in Warsaw') {
+      assert.equal(envelope.data.locations, undefined, query);
+      assert.doesNotMatch(envelope.explanation, /Warsaw|Warszawa/i, query);
+    }
+  }
+
+  const { envelope: explicitBudowa } = await callRegionalTool('find_occupation', {
+    query: 'programista, miasto: Budowa, Polska',
+  });
+  assert.equal(explicitBudowa.data.intent, 'unsupported_geography');
+  assert.equal(explicitBudowa.data.detectedContext.region, null);
+  assert.deepEqual(explicitBudowa.data.matches, []);
+  assert.deepEqual(explicitBudowa.nextSteps, []);
+  assert.match(explicitBudowa.explanation, /w Polsce.*Budowa.*niedostępny/);
+});
+
 test('MCP geography keeps foreign scopes, domestic names and explicit comparison arguments distinct', async () => {
   for (const query of [
     'Pielęgniarka Berlin',
@@ -2024,6 +2138,151 @@ test('Indexed phrase and region lookups preserve multi-cue comparisons, punctuat
   assert.equal(lowerSilesiaEmployer.data.matches[0]?.roleSlug, 'pielegniarka');
 });
 
+test('Net inputs enforce the 1,000,000 PLN monthly gross ceiling and emit valid nextSteps at every boundary', async () => {
+  const listRes = await mcpPost({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
+  const { result: { tools } } = await listRes.json();
+  const schemas = Object.fromEntries(tools.map(({ name, inputSchema }) => [name, inputSchema]));
+  assert.match(schemas.calculate_net_pay.properties.amount.description, /1,000,000 PLN/);
+  assert.equal(schemas.compare_contracts.properties.employmentNet.maximum, 610_000);
+  assert.match(schemas.compare_contracts.properties.employmentNet.description, /1,000,000 PLN/);
+
+  const formatReferenceNet = (opts) =>
+    `${new Intl.NumberFormat('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(uop(1_000_000, opts).months[0])} PLN`;
+
+  const assertCeilingError = (errorMsg, expectedRefNet, context) => {
+    assert.match(errorMsg, /calculated gross salary .* exceeds the 1,000,000 PLN monthly gross ceiling/i, `${context}: ${errorMsg}`);
+    assert.match(errorMsg, /for reference/i, `${context} should label January net as a reference amount: ${errorMsg}`);
+    assert.doesNotMatch(errorMsg, /maximum/i, `${context} must not claim a maximum net: ${errorMsg}`);
+    assert.ok(errorMsg.includes(expectedRefNet), `${context} error should name ${expectedRefNet}: ${errorMsg}`);
+  };
+
+  const netPayBoundaries = [
+    { label: '2026 default', okNet: 581_150, overNet: 581_151, args: { year: 2026 }, uopOpts: { t: T } },
+    { label: '2026 PPK', okNet: 556_350, overNet: 556_351, args: { year: 2026, ppk: true }, uopOpts: { t: T, ppk: true } },
+    { label: '2026 under-26', okNet: 606_978, overNet: 606_979, args: { year: 2026, under26: true }, uopOpts: { t: T, under26: true } },
+    { label: '2027 default', okNet: 579_929, overNet: 579_930, args: { year: 2027 }, uopOpts: { t: T2027 } },
+  ];
+
+  for (const { label, okNet, overNet, args, uopOpts } of netPayBoundaries) {
+    const { rawResult: okRes, envelope: okEnv } = await callToolHttp('calculate_net_pay', {
+      amount: okNet,
+      mode: 'net',
+      ...args,
+    });
+    assert.notEqual(okRes.isError, true, `${label} at ${okNet} should succeed`);
+    assertUnifiedEnvelope(okEnv);
+    assert.ok(okEnv.data.gross >= 1 && okEnv.data.gross <= 1_000_000, `${label} gross out of range: ${okEnv.data.gross}`);
+    assert.ok(okEnv.nextSteps.length > 0, `${label} should emit nextSteps`);
+
+    for (const followUp of okEnv.nextSteps) {
+      if (followUp.arguments) {
+        const { rawResult: stepRes } = await callToolHttp(followUp.tool, followUp.arguments);
+        assert.notEqual(stepRes.isError, true, `${label} nextStep failed: ${JSON.stringify(followUp)}`);
+      }
+    }
+
+    const expectedRefNet = formatReferenceNet(uopOpts);
+    const { rawResult: overRes, envelope: overEnv } = await callToolHttp('calculate_net_pay', {
+      amount: overNet,
+      mode: 'net',
+      ...args,
+    });
+    assert.equal(overRes.isError, true, `${label} at ${overNet} should fail`);
+    assert.equal(overEnv.ratesYear, args.year);
+    assertCeilingError(overEnv.error, expectedRefNet, label);
+  }
+
+  // compare_contracts boundary round-trip and ceiling enforcement (2026 and 2027 rates)
+  const compareBoundaries = [
+    { label: '2026 default', year: 2026, okNet: 581_150, overNets: [581_151, 700_000], uopOpts: { t: T } },
+    { label: '2027 default', year: 2027, okNet: 579_929, overNets: [579_930, 700_000], uopOpts: { t: T2027 } },
+  ];
+
+  for (const { label, year, okNet, overNets, uopOpts } of compareBoundaries) {
+    const { rawResult: cmpOkRes, envelope: cmpOkEnv } = await callToolHttp('compare_contracts', {
+      year,
+      employmentNet: okNet,
+    });
+    assert.notEqual(cmpOkRes.isError, true, `compare_contracts ${label} at ${okNet} should succeed`);
+    assertUnifiedEnvelope(cmpOkEnv);
+    assert.equal(cmpOkEnv.ratesYear, year);
+    assert.ok(cmpOkEnv.data.uop.gross >= 1 && cmpOkEnv.data.uop.gross <= 1_000_000);
+    const executableSteps = cmpOkEnv.nextSteps.filter((step) => step.arguments);
+    assert.ok(executableSteps.length >= 2);
+    for (const followUp of executableSteps) {
+      const { rawResult: stepRes } = await callToolHttp(followUp.tool, followUp.arguments);
+      assert.notEqual(stepRes.isError, true, `compare_contracts ${label} nextStep failed: ${JSON.stringify(followUp)}`);
+    }
+
+    const expectedRefNet = formatReferenceNet(uopOpts);
+    for (const overNet of overNets) {
+      const { rawResult: cmpErrRes, envelope: cmpErrEnv } = await callToolHttp('compare_contracts', {
+        year,
+        employmentNet: overNet,
+      });
+      assert.equal(cmpErrRes.isError, true, `compare_contracts ${label} at employmentNet=${overNet} should fail`);
+      assert.equal(cmpErrEnv.ratesYear, year);
+      assert.match(cmpErrEnv.url, /\/kalkulator-b2b-uop\//);
+      assert.equal(cmpErrEnv.source.primary, S.pitAct.name);
+      assertCeilingError(cmpErrEnv.error, expectedRefNet, `compare_contracts ${label} for ${overNet}`);
+    }
+  }
+
+  // Non-monotonic PIT rounding around 1,000,000 PLN gross (2026, no PPK):
+  // uop(1,000,000).months[0] = 581,151.11 while uop(1,000,001).months[0] = 581,151.00.
+  const refNet2026 = formatReferenceNet({ t: T });
+  const roundingCases = [
+    { net: 581_151.00, expectError: true },
+    { net: 581_151.11, expectError: false, expectedGross: 1_000_000 },
+    { net: 581_151.49, expectError: false, expectedGross: 1_000_000 },
+    { net: 581_151.50, expectError: true },
+  ];
+
+  for (const { net, expectError, expectedGross } of roundingCases) {
+    const { rawResult: netRes, envelope: netEnv } = await callToolHttp('calculate_net_pay', {
+      amount: net,
+      mode: 'net',
+      year: 2026,
+      ppk: false,
+    });
+    const { rawResult: cmpRes, envelope: cmpEnv } = await callToolHttp('compare_contracts', {
+      employmentNet: net,
+      year: 2026,
+      ppk: false,
+    });
+
+    if (expectError) {
+      assert.equal(netRes.isError, true, `calculate_net_pay at ${net} should fail`);
+      assert.equal(netEnv.ratesYear, 2026);
+      assertCeilingError(netEnv.error, refNet2026, `calculate_net_pay at ${net}`);
+
+      assert.equal(cmpRes.isError, true, `compare_contracts at ${net} should fail`);
+      assert.equal(cmpEnv.ratesYear, 2026);
+      assertCeilingError(cmpEnv.error, refNet2026, `compare_contracts at ${net}`);
+    } else {
+      assert.notEqual(netRes.isError, true, `calculate_net_pay at ${net} should succeed`);
+      assertUnifiedEnvelope(netEnv);
+      assert.equal(netEnv.data.gross, expectedGross);
+      for (const followUp of netEnv.nextSteps) {
+        if (followUp.arguments) {
+          const { rawResult: stepRes } = await callToolHttp(followUp.tool, followUp.arguments);
+          assert.notEqual(stepRes.isError, true, `calculate_net_pay at ${net} nextStep failed: ${JSON.stringify(followUp)}`);
+        }
+      }
+
+      assert.notEqual(cmpRes.isError, true, `compare_contracts at ${net} should succeed`);
+      assertUnifiedEnvelope(cmpEnv);
+      assert.equal(cmpEnv.data.uop.gross, expectedGross);
+      for (const followUp of cmpEnv.nextSteps) {
+        if (followUp.arguments) {
+          const { rawResult: stepRes } = await callToolHttp(followUp.tool, followUp.arguments);
+          assert.notEqual(stepRes.isError, true, `compare_contracts at ${net} nextStep failed: ${JSON.stringify(followUp)}`);
+        }
+      }
+    }
+  }
+});
+
 test('Tool content[0].text is compact JSON matching structuredContent on success and validation errors', async () => {
   const cases = [
     ['find_occupation', { query: 'programista' }, false],
@@ -2388,27 +2647,16 @@ test('Contract matrix covers resources/prompts lists, level/slug boundaries, com
     }
   }
 
-  //    - Boundary behavior: 700,000 net implies gross > 1,000,000; the primary call succeeds, while emitted
-  //      nextSteps carry that gross and currently hit the 1,000,000 gross/amount upper bound.
+  //    - Boundary behavior: 700,000 net implies gross > 1,000,000, so the primary call itself is rejected
+  //      against the 1,000,000 PLN monthly gross ceiling instead of emitting out-of-range nextSteps.
   for (const [name, args] of [
     ['calculate_net_pay', { amount: 700_000, mode: 'net', year: 2026 }],
     ['compare_contracts', { employmentNet: 700_000 }],
   ]) {
     const { rawResult, envelope } = await callToolHttp(name, args);
-    assert.notEqual(rawResult.isError, true, `${name} should succeed at boundary net=700,000`);
-    const impliedGross = name === 'calculate_net_pay' ? envelope.data.gross : envelope.data.uop.gross;
-    assert.ok(impliedGross > 1_000_000, `Expected implied gross > 1,000,000 for ${name}, got ${impliedGross}`);
-    const followUps = envelope.nextSteps.filter((step) => step.arguments);
-    assert.ok(followUps.length > 0, `${name} should emit nextSteps with arguments`);
-    for (const followUp of followUps) {
-      const { rawResult: stepRes, envelope: stepEnv } = await callToolHttp(followUp.tool, followUp.arguments);
-      assert.equal(
-        stepRes.isError,
-        true,
-        `Expected boundary nextStep for ${name} (gross=${impliedGross}) to hit the 1,000,000 input cap`,
-      );
-      assert.match(stepEnv.error, /1[\s,]?000[\s,]?000/);
-    }
+    assert.equal(rawResult.isError, true, `${name} should reject net=700,000 above the 1,000,000 PLN gross ceiling`);
+    assert.match(envelope.error, /exceeds the 1,000,000 PLN monthly gross ceiling/);
+    assert.match(envelope.error, /For reference, 1,000,000 PLN gross yields [\d,]+\.\d{2} PLN in January (?:2026|2027)/);
   }
 });
 
