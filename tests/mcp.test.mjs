@@ -1252,6 +1252,120 @@ test('MCP accepts clarified scope, avoids a repeated question and distinguishes 
   }
 });
 
+test('MCP resolves pay words, tech stacks, specialisations and workplaces without false clarify_region and detects ASCII Polish prompts', async () => {
+  for (const [query, code] of [
+    // English pay suffixes
+    ['software engineer salary', '251'],
+    ['nurse pay', '222'],
+    ['accountant earnings', '331'],
+    ['software developer compensation', '251'],
+    ['software engineer rate', '251'],
+    ['software engineer range', '251'],
+    ['software engineer band', '251'],
+    // Polish pay suffixes
+    ['programista zarobki', '251'],
+    ['ksiegowa pensja', '331'],
+    ['pielegniarka wynagrodzenie', '222'],
+    ['programista widelki', '251'],
+    ['programista stawka', '251'],
+    // Tech stacks
+    ['programista Rust', '251'],
+    ['programista PHP', '251'],
+    ['programista Flutter', '251'],
+    ['software engineer Rust', '251'],
+    ['programista w Ruscie', '251'],
+    ['programista we Flutterze', '251'],
+    // ASCII Polish specialisations and technical acronyms
+    ['lekarz kardiolog', '221'],
+    ['nauczyciel matematyki', '234'],
+    ['spawacz TIG', '721'],
+    ['elektryk przemyslowy', '741'],
+    ['operator CNC', '722'],
+    ['inzynier CAD', '214'],
+    // Prepositional workplace nouns
+    ['nauczyciel w przedszkolu', '234'],
+    ['kucharz w hotelu', '512'],
+    ['kelner w hotelu', '513'],
+    ['programista w startupie', '251'],
+    ['teacher in kindergarten', '234'],
+    ['farmaceuta w aptece', '228'],
+    ['lekarz w gabinecie', '221'],
+    ['mechanik w warsztacie', '723'],
+    ['prawnik w kancelarii', '261'],
+    ['kelner w restauracji', '513'],
+    ['opiekunka w zlobku', '531'],
+  ]) {
+    const { rawResult, envelope } = await callRegionalTool('find_occupation', { query });
+    assert.notEqual(rawResult.isError, true, query);
+    assert.equal(envelope.data.intent, undefined, query);
+    assert.equal(envelope.data.detectedContext.region, 'polska', query);
+    assert.equal(envelope.data.matches[0]?.code, code, query);
+    assert.ok(envelope.nextSteps.length > 0, query);
+  }
+
+  for (const query of ['lekarz USA', 'nurse UK']) {
+    const { envelope } = await callRegionalTool('find_occupation', { query });
+    assert.equal(envelope.data.intent, 'unsupported_geography', query);
+    assert.deepEqual(envelope.data.matches, [], query);
+  }
+
+  for (const [query, label] of [
+    ['lekarz w Augsburgu', 'Augsburgu'],
+    ['nauczyciel Augsburg', 'Augsburg'],
+    ['spawacz Augsburg', 'Augsburg'],
+    ['kardiolog Augsburg', 'Augsburg'],
+    ['Ile zarabia kelner w Salonikach?', 'Salonikach'],
+  ]) {
+    const { envelope } = await callRegionalTool('find_occupation', { query });
+    assert.equal(envelope.data.intent, 'clarify_region', query);
+    assert.equal(envelope.data.detectedContext.region, null, query);
+    assert.deepEqual(envelope.data.matches, [], query);
+    assert.deepEqual(envelope.nextSteps, [], query);
+    assert.match(envelope.explanation, /miasto i kraj/, query);
+    assert.ok(envelope.explanation.includes(label), query);
+  }
+
+  for (const [query, label] of [
+    ['Accountant Augsburg', 'Augsburg'],
+    ['Software engineer Augsburg', 'Augsburg'],
+    ['Teacher Augsburg', 'Augsburg'],
+    ['nurse NYC', 'NYC'],
+    ['teacher in city of Rust', 'Rust'],
+    ['R&D manager Augsburg', 'Augsburg'],
+    ['nurse in Rust, employer in Warsaw', 'Rust'],
+    ['nurse in Spring, TX', 'Spring'],
+    ['nurse in College Station', 'College Station'],
+    ['nurse in Rustenburg', 'Rustenburg'],
+    ['nurse CAM', 'CAM'],
+    ['nurse Cam', 'Cam'],
+    ['nurse cam', 'cam'],
+    ['nurse CIMA', 'CIMA'],
+    ['nurse SAAS', 'SAAS'],
+    ['nurse PHP', 'PHP'],
+  ]) {
+    const { envelope } = await callRegionalTool('find_occupation', { query });
+    assert.equal(envelope.data.intent, 'clarify_region', query);
+    assert.equal(envelope.data.detectedContext.region, null, query);
+    assert.deepEqual(envelope.data.matches, [], query);
+    assert.deepEqual(envelope.nextSteps, [], query);
+    assert.match(envelope.explanation, /city and country/, query);
+    assert.ok(envelope.explanation.includes(label), query);
+    if (query === 'nurse in Rust, employer in Warsaw') {
+      assert.equal(envelope.data.locations, undefined, query);
+      assert.doesNotMatch(envelope.explanation, /Warsaw|Warszawa/i, query);
+    }
+  }
+
+  const { envelope: explicitBudowa } = await callRegionalTool('find_occupation', {
+    query: 'programista, miasto: Budowa, Polska',
+  });
+  assert.equal(explicitBudowa.data.intent, 'unsupported_geography');
+  assert.equal(explicitBudowa.data.detectedContext.region, null);
+  assert.deepEqual(explicitBudowa.data.matches, []);
+  assert.deepEqual(explicitBudowa.nextSteps, []);
+  assert.match(explicitBudowa.explanation, /w Polsce.*Budowa.*niedostępny/);
+});
+
 test('MCP geography keeps foreign scopes, domestic names and explicit comparison arguments distinct', async () => {
   for (const query of [
     'Pielęgniarka Berlin',
