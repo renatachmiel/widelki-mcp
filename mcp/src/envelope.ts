@@ -78,6 +78,65 @@ export function getCurrentRatesYear(): 2026 | 2027 {
   return 2027;
 }
 
+function normalizeParamKey(key: string): string {
+  return key.toLowerCase().replace(/[_-]/g, '');
+}
+
+function boundedLevenshtein(a: string, b: string, maxDistance: number): number {
+  if (a === b) return 0;
+  const lenA = a.length;
+  const lenB = b.length;
+  if (Math.abs(lenA - lenB) > maxDistance) return maxDistance + 1;
+  if (lenA === 0) return lenB;
+  if (lenB === 0) return lenA;
+
+  let prev = new Array<number>(lenB + 1);
+  let curr = new Array<number>(lenB + 1);
+  for (let j = 0; j <= lenB; j++) prev[j] = j;
+
+  for (let i = 1; i <= lenA; i++) {
+    curr[0] = i;
+    let rowMin = curr[0];
+    const charA = a.charCodeAt(i - 1);
+    for (let j = 1; j <= lenB; j++) {
+      const cost = charA === b.charCodeAt(j - 1) ? 0 : 1;
+      const value = Math.min(
+        prev[j] + 1,
+        curr[j - 1] + 1,
+        prev[j - 1] + cost,
+      );
+      curr[j] = value;
+      if (value < rowMin) rowMin = value;
+    }
+    if (rowMin > maxDistance) return maxDistance + 1;
+    [prev, curr] = [curr, prev];
+  }
+
+  return prev[lenB];
+}
+
+function suggestAllowedKey(unknownKey: string, allowedKeys: readonly string[]): string | null {
+  const normalizedUnknown = normalizeParamKey(unknownKey);
+  if (normalizedUnknown.length === 0) return null;
+
+  let bestCandidate: string | null = null;
+  let bestDistance = Number.POSITIVE_INFINITY;
+
+  for (const candidate of allowedKeys) {
+    const normalizedCandidate = normalizeParamKey(candidate);
+    if (normalizedUnknown === normalizedCandidate) return candidate;
+
+    const maxDistance = Math.min(normalizedUnknown.length, normalizedCandidate.length) <= 3 ? 1 : 2;
+    const distance = boundedLevenshtein(normalizedUnknown, normalizedCandidate, maxDistance);
+    if (distance <= maxDistance && distance < bestDistance) {
+      bestDistance = distance;
+      bestCandidate = candidate;
+    }
+  }
+
+  return bestCandidate;
+}
+
 // Enforce additionalProperties: false for tool arguments.
 export function assertAllowedKeys(
   args: Record<string, unknown>,
@@ -85,13 +144,27 @@ export function assertAllowedKeys(
   toolName: string,
 ): void {
   const allowed = new Set(allowedKeys);
-  for (const key of Object.keys(args)) {
-    if (!allowed.has(key)) {
-      throw new ToolInputError(
-        `Unknown parameter "${key}" for ${toolName}. Allowed parameters: ${allowedKeys.join(', ')}.`,
-      );
-    }
-  }
+  const unknownKeys = Object.keys(args).filter((key) => !allowed.has(key));
+  if (unknownKeys.length === 0) return;
+
+  const prefix = unknownKeys.length === 1
+    ? `Unknown parameter "${unknownKeys[0]}" for ${toolName}.`
+    : `Unknown parameters ${unknownKeys.map((key) => `"${key}"`).join(', ')} for ${toolName}.`;
+
+  const suggestions = unknownKeys
+    .map((key) => {
+      const match = suggestAllowedKey(key, allowedKeys);
+      return match ? `"${key}" -> "${match}"` : null;
+    })
+    .filter((item): item is string => item !== null);
+
+  const suggestionClause = suggestions.length > 0
+    ? ` Did you mean: ${suggestions.join(', ')}?`
+    : '';
+
+  throw new ToolInputError(
+    `${prefix}${suggestionClause} Allowed parameters: ${allowedKeys.join(', ')}.`,
+  );
 }
 
 // Tag links to the source site for attribution.

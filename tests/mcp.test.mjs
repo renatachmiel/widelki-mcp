@@ -49,8 +49,9 @@ const { OFFICIALS_LIVE } = await import('../src/data/officials.ts');
 const { T, uop, grossFromNet, b2b, breakEven } = await import('../src/lib/b2b.ts');
 const { T2027, T2027_NEW, uop2027 } = await import('../src/lib/pay2027.ts');
 const { PIT2027 } = await import('../src/lib/y2027.ts');
-const { group, employerCost, UPDATED } = await import('../src/lib/pay.ts');
+const { group, employerCost, INDEX, UPDATED } = await import('../src/lib/pay.ts');
 const { zlecenie } = await import('../src/lib/zlecenie.ts');
+const { assertAllowedKeys, ToolInputError } = await import('../mcp/src/envelope.ts');
 const { ALIASES } = await import('../mcp/src/occupations.ts');
 const { describeRole, describeStatutory, roleCopyRevision, statutoryCopyRevision } = await import('../mcp/src/occupation-copy.ts');
 const { reviewedRoleCopy, reviewedStatutoryCopy } = await import('../mcp/src/occupation-copy-revisions.ts');
@@ -905,6 +906,41 @@ test('Occupation search matches the website alias dictionary and prioritizes lon
   assert.ok(searchAcc.data.matches.some((m) => m.code === '241'));
 });
 
+test('Occupation search computes ambiguity and comparison eligibility before slicing to limit', async () => {
+  for (const query of ['księgowa', 'accountant', 'programista']) {
+    const { envelope } = await callToolHttp('find_occupation', { query, limit: 1 });
+    assert.equal(envelope.data.matches.length, 1, `${query}: limit 1 must return one match`);
+    assert.equal(envelope.data.ambiguous, true, `${query}: multi-group query must remain ambiguous at limit 1`);
+    assert.match(
+      envelope.explanation,
+      /^Several occupations match /,
+      `${query}: disambiguation explanation must be preserved at limit 1`,
+    );
+  }
+
+  for (const query of ['dentysta', 'policjant', 'sędzia']) {
+    const { envelope } = await callToolHttp('find_occupation', { query, limit: 1 });
+    assert.equal(envelope.data.matches.length, 1, `${query}: limit 1 must return one match`);
+    assert.equal(envelope.data.ambiguous, false, `${query}: single-target or statutory office must stay unambiguous at limit 1`);
+    assert.match(envelope.explanation, /^Matched /, `${query}: single-match explanation expected at limit 1`);
+  }
+
+  const { envelope: fuzzy } = await callToolHttp('find_occupation', { query: 'kosmetyczkaa', limit: 1 });
+  assert.equal(fuzzy.data.matches.length, 1);
+  assert.equal(fuzzy.data.matches[0].matchQuality, 'fuzzy');
+  assert.equal(fuzzy.data.ambiguous, true);
+
+  const { envelope: multiCompare } = await callToolHttp('find_occupation', {
+    query: 'lekarz lub pielęgniarka Warszawa i Kraków',
+    limit: 1,
+  });
+  assert.equal(multiCompare.data.intent, 'compare_locations');
+  assert.equal(multiCompare.data.matches.length, 1);
+  assert.equal(multiCompare.data.ambiguous, true);
+  assert.deepEqual(multiCompare.nextSteps, []);
+  assert.match(multiCompare.explanation, /Clarify the occupation before comparing the locations\./);
+});
+
 // Set MCP_REGRESSION_URL to the local Wrangler endpoint to run these same
 // protocol assertions over HTTP in the Workers runtime.
 function callRegionalTool(name, args) {
@@ -1352,6 +1388,101 @@ test('Regional MCP preserves geography in occupation searches and salary follow-
   const { envelope: statutory } = await callRegionalTool('get_occupation_salary', { slug: 'sedzia', region: 'mazowieckie-reg' });
   const broadGroup = statutory.nextSteps.find(({ tool }) => tool === 'get_occupation_salary');
   assert.equal(broadGroup.arguments.region, 'mazowieckie-reg');
+  assert.match(
+    statutory.explanation,
+    /Statutory pay tables are nationwide and do not adjust for the requested region "Mazowieckie poza regionem stołecznym"\.$/,
+  );
+  assert.doesNotMatch(statutory.explanation, /requested .*level/);
+});
+
+test('Statutory salary responses add nationwide scope note only for non-default region or level', async () => {
+  // Default arguments (omitted and explicit defaults) must not trigger the scope note.
+  for (const slug of ['policjant', 'sedzia']) {
+    const { envelope: omitted } = await callRegionalTool('get_occupation_salary', { slug });
+    const { envelope: explicitDefaults } = await callRegionalTool('get_occupation_salary', {
+      slug,
+      region: 'polska',
+      level: 'typical',
+    });
+    assert.doesNotMatch(omitted.explanation, /Statutory pay tables are nationwide/, `${slug} omitted`);
+    assert.equal(explicitDefaults.explanation, omitted.explanation, `${slug} explicit defaults`);
+  }
+
+  // Uniformed service: region only, level only, and both filters.
+  const { envelope: policeRegion } = await callRegionalTool('get_occupation_salary', {
+    slug: 'policjant',
+    region: 'małopolskie',
+  });
+  assert.match(
+    policeRegion.explanation,
+    /Statutory pay tables are nationwide and do not adjust for the requested region "Małopolskie"\.$/,
+  );
+  assert.doesNotMatch(policeRegion.explanation, /level "/);
+
+  const { envelope: policeLevel } = await callRegionalTool('get_occupation_salary', {
+    slug: 'policjant',
+    level: 'senior',
+  });
+  assert.match(
+    policeLevel.explanation,
+    /Statutory pay tables are nationwide and do not adjust for the requested level "senior"\.$/,
+  );
+  assert.doesNotMatch(policeLevel.explanation, /region "/);
+
+  const { envelope: policeBoth } = await callRegionalTool('get_occupation_salary', {
+    slug: 'policjant',
+    region: 'małopolskie',
+    level: 'senior',
+  });
+  assert.match(
+    policeBoth.explanation,
+    /Statutory pay tables are nationwide and do not adjust for the requested region "Małopolskie" or level "senior"\.$/,
+  );
+
+  // Statutory official with gusHintCode: level only and both filters, while still forwarding salaryContext.
+  const { envelope: judgeLevel } = await callRegionalTool('get_occupation_salary', {
+    slug: 'sedzia',
+    level: 'junior',
+  });
+  assert.match(
+    judgeLevel.explanation,
+    /Statutory pay tables are nationwide and do not adjust for the requested level "junior"\.$/,
+  );
+  const judgeLevelBroad = judgeLevel.nextSteps.find(({ tool }) => tool === 'get_occupation_salary');
+  assert.equal(judgeLevelBroad.arguments.code, '261');
+  assert.equal(judgeLevelBroad.arguments.level, 'junior');
+  assert.equal(judgeLevelBroad.arguments.region, undefined);
+
+  const { envelope: judgeBoth } = await callRegionalTool('get_occupation_salary', {
+    slug: 'sedzia',
+    region: 'warszawa',
+    level: 'junior',
+  });
+  assert.match(
+    judgeBoth.explanation,
+    /Statutory pay tables are nationwide and do not adjust for the requested region "Warszawa i okolice \(region stołeczny\)" or level "junior"\.$/,
+  );
+  const judgeBothBroad = judgeBoth.nextSteps.find(({ tool }) => tool === 'get_occupation_salary');
+  assert.equal(judgeBothBroad.arguments.code, '261');
+  assert.equal(judgeBothBroad.arguments.region, 'warszawa');
+  assert.equal(judgeBothBroad.arguments.level, 'junior');
+
+  // Two-step probes: find_occupation forwards detected filters into get_occupation_salary.
+  for (const [query, expectedRegionName, expectedLevel] of [
+    ['senior policjant w Krakowie', 'Małopolskie', 'senior'],
+    ['junior sędzia w Warszawie', 'Warszawa i okolice (region stołeczny)', 'junior'],
+  ]) {
+    const { envelope: found } = await callRegionalTool('find_occupation', { query });
+    const step = found.nextSteps.find(({ tool }) => tool === 'get_occupation_salary');
+    assert.ok(step, query);
+    const { envelope: pay } = await callRegionalTool('get_occupation_salary', step.arguments);
+    assert.ok(
+      pay.explanation.endsWith(
+        `Statutory pay tables are nationwide and do not adjust for the requested region "${expectedRegionName}" or level "${expectedLevel}".`,
+      ),
+      `${query}: ${pay.explanation}`,
+    );
+  }
 });
 
 test('Regional MCP asks what to exclude for Mazovia outside Warsaw', async () => {
@@ -1431,6 +1562,36 @@ test('Occupation pay handles conflicting identifiers, statutory roles, source da
   assert.equal(lowBand.data.bandEstimate.minWageFloorApplied, true);
   assert.equal(lowBand.data.bandEstimate.lowGross, T2027.minWage);
   assert.ok(lowBand.data.bandEstimate.unflooredLowGross < T2027.minWage);
+
+  const r10 = (v) => Math.round(v / 10) * 10;
+  const { envelope: progTypical } = await callToolHttp('get_occupation_salary', {
+    slug: 'programista',
+  });
+  const expectedProgLow = r10(((expectedGus251.raw[1] + expectedGus251.raw[2]) / 2) * INDEX.factor);
+  const expectedProgMid = r10(expectedGus251.raw[4] * INDEX.factor);
+  const expectedProgHigh = r10(((expectedGus251.raw[6] + expectedGus251.raw[7]) / 2) * INDEX.factor);
+  assert.equal(progTypical.data.decilesIndexed.d5_median, expectedGus251.median);
+  assert.equal(progTypical.data.bandEstimate.lowGross, expectedProgLow);
+  assert.equal(progTypical.data.bandEstimate.midGross, expectedProgMid);
+  assert.equal(progTypical.data.bandEstimate.highGross, expectedProgHigh);
+  assert.equal(progTypical.data.bandEstimate.midGross, progTypical.data.decilesIndexed.d5_median);
+  assert.equal(progTypical.data.bandEstimate.lowGross % 10, 0);
+  assert.equal(progTypical.data.bandEstimate.highGross % 10, 0);
+  assert.match(progTypical.data.bandEstimate.note, /nearest PLN 10\b/);
+
+  // Verify 10-PLN (not 100-PLN) rounding on a group whose indexed median is not a multiple of 100.
+  const minFloor = Math.max(T.minWage, T2027.minWage);
+  const non100Group = gusJson.groups.find((g) => {
+    const med = r10(g.d[4] * INDEX.factor);
+    return med > minFloor && med % 100 !== 0;
+  });
+  assert.ok(non100Group, 'Expected at least one GUS group with indexed median not divisible by 100');
+  const { envelope: non100Env } = await callToolHttp('get_occupation_salary', {
+    code: non100Group.c,
+  });
+  assert.equal(non100Env.data.bandEstimate.midGross, group(non100Group.c).median);
+  assert.equal(non100Env.data.bandEstimate.midGross % 10, 0);
+  assert.notEqual(non100Env.data.bandEstimate.midGross % 100, 0);
 });
 
 test('Tool schemas reject unknown arguments, invalid types, and illegal flat-tax rates', async () => {
@@ -1449,10 +1610,30 @@ test('Tool schemas reject unknown arguments, invalid types, and illegal flat-tax
     ['compare_contracts', { gross: 10_000, b2bFlatRate: 1 }],
     ['compare_contracts', { gross: 10_000, b2bUnpaidDays: 12.5 }],
     ['compare_contracts', { gross: 10_000, foo: 'bar' }],
+    ['compare_contracts', { gross: 10_000, employmentNet: 20_000 }],
+    ['compare_contracts', { gross: 10_000, employmentNet: 'not-a-number' }],
+    ['compare_contracts', { gross: 10_000, employmentNet: -500 }],
+    ['compare_contracts', { gross: 10_000, employmentNet: null }],
   ]) {
     const { rawResult } = await callToolHttp(tool, badArgs);
     assert.equal(rawResult.isError, true, `Expected a validation error for ${tool} with ${JSON.stringify(badArgs)}`);
   }
+
+  const { rawResult: conflictResult, envelope: conflictEnvelope } = await callToolHttp(
+    'compare_contracts',
+    { gross: 10_000, employmentNet: 20_000 },
+  );
+  assert.equal(conflictResult.isError, true);
+  assert.match(conflictEnvelope.error, /gross.*employmentNet.*not both/i);
+  assert.equal(conflictEnvelope.ratesYear, 2027);
+
+  const { rawResult: conflict2026Result, envelope: conflict2026Envelope } = await callToolHttp(
+    'compare_contracts',
+    { gross: 10_000, employmentNet: 20_000, year: 2026 },
+  );
+  assert.equal(conflict2026Result.isError, true);
+  assert.match(conflict2026Envelope.error, /gross.*employmentNet.*not both/i);
+  assert.equal(conflict2026Envelope.ratesYear, 2026);
 });
 
 test('get_occupation_salary enforces length bounds on region, slug, and code without super-linear parsing', async () => {
@@ -1611,6 +1792,109 @@ test('Worker and tool results reference only the public service and official sou
   }
 });
 
+test('Tool content[0].text is compact JSON matching structuredContent on success and validation errors', async () => {
+  const cases = [
+    ['find_occupation', { query: 'programista' }, false],
+    ['get_occupation_salary', { code: '251', level: 'typical' }, false],
+    ['calculate_net_pay', { amount: 10_000, mode: 'gross', year: 2026 }, false],
+    ['compare_contracts', { gross: 10_000, b2bRate: 13_000, b2bForm: 'flat_rate', b2bFlatRate: 0.12, b2bSocialInsurance: 'full' }, false],
+    ['find_occupation', { query: 'programista', limit: 0 }, true],
+    ['get_occupation_salary', { code: 'brak' }, true],
+    ['calculate_net_pay', { amount: -1, year: 2026 }, true],
+    ['compare_contracts', { gross: -1 }, true],
+  ];
+  for (const [name, args, expectError] of cases) {
+    const { rawResult, envelope } = await callToolHttp(name, args);
+    assert.equal(Boolean(rawResult.isError), expectError, `${name} isError mismatch`);
+    const text = rawResult.content[0].text;
+    assert.equal(text, JSON.stringify(envelope), `${name} content[0].text must equal compact JSON.stringify(structuredContent)`);
+    assert.equal(text.includes('\n'), false, `${name} content[0].text must not contain pretty-print newlines`);
+    assert.doesNotMatch(text, /\n\s+/);
+  }
+});
+
+test('Fuzzy occupation search handles typos, inflections, stop/city/level filtering, limit slicing, and zero matches', async () => {
+  // Single-character insertion and deletion typos
+  const { envelope: extraChar } = await callToolHttp('find_occupation', { query: 'kosmetyczkaa' });
+  assert.deepEqual(extraChar.data.matches.map((m) => m.code), ['514']);
+  assert.equal(extraChar.data.matches[0].matchQuality, 'fuzzy');
+  assert.equal(extraChar.data.ambiguous, true);
+
+  const { envelope: missingChar } = await callToolHttp('find_occupation', { query: 'progrmista' });
+  assert.equal(missingChar.data.matches[0].code, '251');
+  assert.equal(missingChar.data.matches[0].matchQuality, 'fuzzy');
+
+  // Inflected Polish titles via prefix matching
+  for (const [query, expectedCode] of [
+    ['elektrykowi', '741'],
+    ['pielegniarek', '222'],
+    ['magazynierow', '432'],
+  ]) {
+    const { envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(envelope.data.matches[0].code, expectedCode, query);
+    assert.equal(envelope.data.matches[0].matchQuality, 'fuzzy', query);
+  }
+
+  // Multi-word typo with region and limit slicing
+  const { envelope: fullFuzzy } = await callToolHttp('find_occupation', {
+    query: 'programistka fullstak w lubuskim',
+  });
+  const fullCodes = fullFuzzy.data.matches.map((m) => m.code);
+  assert.deepEqual(fullCodes, ['251', '215', '242', '722', '133']);
+  assert.ok(fullFuzzy.data.matches.every((m) => m.matchQuality === 'fuzzy'));
+
+  const { envelope: limited2 } = await callToolHttp('find_occupation', {
+    query: 'programistka fullstak w lubuskim',
+    limit: 2,
+  });
+  assert.deepEqual(limited2.data.matches.map((m) => m.code), fullCodes.slice(0, 2));
+
+  const { envelope: limited1 } = await callToolHttp('find_occupation', {
+    query: 'programistka fullstak w lubuskim',
+    limit: 1,
+  });
+  assert.deepEqual(limited1.data.matches.map((m) => m.code), fullCodes.slice(0, 1));
+
+  // Query where every token is filtered out by STOP, CITY_WORDS, or LEVEL_RX
+  const { envelope: filteredOut } = await callToolHttp('find_occupation', {
+    query: 'praca specjalista zarobki warszawa senior',
+  });
+  assert.deepEqual(filteredOut.data.matches, []);
+  assert.equal(filteredOut.data.ambiguous, false);
+
+  // Unknown query with zero fuzzy matches
+  const { envelope: unknown } = await callToolHttp('find_occupation', {
+    query: 'nieistniejacyzawodxyz qwertzuiop',
+  });
+  assert.deepEqual(unknown.data.matches, []);
+  assert.equal(unknown.data.ambiguous, false);
+});
+
+test('Fuzzy occupation search uses precomputed GUS group tokens instead of re-normalizing per request', async () => {
+  const originalNormalize = String.prototype.normalize;
+  let normalizeCalls = 0;
+  String.prototype.normalize = function (...args) {
+    normalizeCalls += 1;
+    return originalNormalize.apply(this, args);
+  };
+  try {
+    const { envelope: typo } = await callToolHttp('find_occupation', {
+      query: 'programistka fullstak w lubuskim',
+    });
+    assert.equal(typo.data.matches[0].code, '251');
+    // Previously norm(g.n) ran on all 125 3-digit GUS groups on every fuzzy call.
+    assert.ok(normalizeCalls < 20, `Expected precomputed GUS groups, got ${normalizeCalls} normalize() calls`);
+
+    normalizeCalls = 0;
+    const unknownQuery = 'nieistniejacyzawodxyz '.repeat(8).slice(0, 158).trim();
+    const { envelope: unknown } = await callToolHttp('find_occupation', { query: unknownQuery });
+    assert.deepEqual(unknown.data.matches, []);
+    assert.ok(normalizeCalls < 20, `Expected precomputed GUS groups on unknown query, got ${normalizeCalls} normalize() calls`);
+  } finally {
+    String.prototype.normalize = originalNormalize;
+  }
+});
+
 test('Every role, uniformed service, and official has reviewed English copy and translated statutory labels', () => {
   const fallback = /See the (?:linked occupation page|corresponding label)/;
   const assertNoFallback = (value, label) => {
@@ -1763,4 +2047,265 @@ test('calculate_net_pay rounds employee ZUS contributions separately and caps mo
   const { envelope: env300k } = await callToolHttp('calculate_net_pay', { amount: 300_000, mode: 'gross', year: 2026 });
   assert.equal(env300k.data.deductionsAvgMonthly.pensionAndDisabilityFirstMonth, 31_820.76);
   assert.equal(env300k.data.deductionsAvgMonthly.sicknessInsuranceFirstMonth, 7_350);
+});
+
+test('Contract matrix covers resources/prompts lists, level/slug boundaries, compare_contracts combinations, and high-net nextSteps', async () => {
+  // 1. resources/list and prompts/list return empty arrays with valid service provenance.
+  for (const [method, key] of [
+    ['resources/list', 'resources'],
+    ['prompts/list', 'prompts'],
+  ]) {
+    const id = rpcId++;
+    const res = await mcpPost({ jsonrpc: '2.0', id, method, params: {} });
+    assert.equal(res.status, 200, `${method}: HTTP status`);
+    const body = await res.json();
+    assert.equal(body.jsonrpc, '2.0');
+    assert.equal(body.id, id);
+    assert.equal(body.error, undefined);
+    assert.deepEqual(body.result[key], [], `${method} should return an empty ${key} list`);
+    assertProvenance(body.result._meta['widelkiplacowe.pl/provenance'], null);
+  }
+
+  // 2. get_occupation_salary rejects empty/whitespace level strings, defaults omitted level to typical,
+  //    and rejects diacritic or spaced slugs.
+  const { rawResult: omittedLevelRes, envelope: omittedLevelEnv } = await callToolHttp('get_occupation_salary', {
+    slug: 'programista',
+  });
+  assert.notEqual(omittedLevelRes.isError, true);
+  assert.equal(omittedLevelEnv.data.bandEstimate.level, 'typical');
+
+  for (const badLevel of ['', '   ', '\t\n']) {
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', {
+      slug: 'programista',
+      level: badLevel,
+    });
+    assert.equal(rawResult.isError, true, `Expected validation error for level=${JSON.stringify(badLevel)}`);
+    assert.match(envelope.error, /typical, junior, mid, senior, lead/);
+  }
+
+  for (const badSlug of ['księgowa', 'pielęgniarka', 'programista java', 'inżynier danych']) {
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', { slug: badSlug });
+    assert.equal(rawResult.isError, true, `Expected validation error for slug=${JSON.stringify(badSlug)}`);
+    assert.match(envelope.error, /Unknown occupation slug/);
+    assert.match(envelope.error, /find_occupation/);
+  }
+
+  // 3. compare_contracts accepts gross alone, but rejects supplying both gross and employmentNet together.
+  const { rawResult: grossOnlyRes, envelope: grossOnlyEnv } = await callToolHttp('compare_contracts', {
+    gross: 10_000,
+  });
+  assert.notEqual(grossOnlyRes.isError, true);
+  assert.equal(grossOnlyEnv.data.uop.gross, 10_000);
+  const { rawResult: bothInputsRes, envelope: bothInputsEnv } = await callToolHttp('compare_contracts', {
+    gross: 10_000,
+    employmentNet: 20_000,
+  });
+  assert.equal(bothInputsRes.isError, true);
+  assert.match(bothInputsEnv.error, /gross.*employmentNet.*not both/i);
+  assert.equal(bothInputsEnv.ratesYear, 2027);
+
+  // 4. compare_contracts with b2bFlatRate paired with non-flat_rate b2bForm:
+  //    valid statutory rate is accepted and ignored in assumptions/results; illegal rate is still rejected.
+  for (const b2bForm of ['flat_tax', 'progressive']) {
+    const { rawResult: baseRes, envelope: baseEnv } = await callToolHttp('compare_contracts', {
+      gross: 10_000,
+      b2bForm,
+    });
+    assert.notEqual(baseRes.isError, true);
+
+    const { rawResult: pairedRes, envelope: pairedEnv } = await callToolHttp('compare_contracts', {
+      gross: 10_000,
+      b2bForm,
+      b2bFlatRate: 0.085,
+    });
+    assert.notEqual(pairedRes.isError, true, `Expected valid b2bFlatRate to be accepted with b2bForm=${b2bForm}`);
+    assert.equal(pairedEnv.data.assumptions.b2b.form, b2bForm);
+    assert.equal(pairedEnv.data.assumptions.b2b.flatRate, null);
+    assert.equal(
+      pairedEnv.data.b2b.atSameNominalAmount.netInPocketAvgMonthly,
+      baseEnv.data.b2b.atSameNominalAmount.netInPocketAvgMonthly,
+    );
+
+    const { rawResult: illegalRateRes } = await callToolHttp('compare_contracts', {
+      gross: 10_000,
+      b2bForm,
+      b2bFlatRate: 0.5,
+    });
+    assert.equal(illegalRateRes.isError, true, `Expected illegal b2bFlatRate to fail even with b2bForm=${b2bForm}`);
+  }
+
+  // 5. High-net calculate_net_pay (mode: 'net') and high employmentNet compare_contracts nextSteps round-trips:
+  //    - Within the 1,000,000 gross cap (500,000 net -> ~859,003 gross), every emitted nextSteps call executes cleanly.
+  for (const [name, args] of [
+    ['calculate_net_pay', { amount: 500_000, mode: 'net', year: 2026 }],
+    ['compare_contracts', { employmentNet: 500_000 }],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp(name, args);
+    assert.notEqual(rawResult.isError, true, `${name} should succeed for high net within gross cap`);
+    const followUps = envelope.nextSteps.filter((step) => step.arguments);
+    assert.ok(followUps.length > 0, `${name} should emit executable nextSteps`);
+    for (const followUp of followUps) {
+      const { rawResult: stepRes } = await callToolHttp(followUp.tool, followUp.arguments);
+      assert.notEqual(stepRes.isError, true, `${name} emitted invalid nextStep: ${JSON.stringify(followUp)}`);
+    }
+  }
+
+  //    - Boundary behavior: 700,000 net implies gross > 1,000,000; the primary call succeeds, while emitted
+  //      nextSteps carry that gross and currently hit the 1,000,000 gross/amount upper bound.
+  for (const [name, args] of [
+    ['calculate_net_pay', { amount: 700_000, mode: 'net', year: 2026 }],
+    ['compare_contracts', { employmentNet: 700_000 }],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp(name, args);
+    assert.notEqual(rawResult.isError, true, `${name} should succeed at boundary net=700,000`);
+    const impliedGross = name === 'calculate_net_pay' ? envelope.data.gross : envelope.data.uop.gross;
+    assert.ok(impliedGross > 1_000_000, `Expected implied gross > 1,000,000 for ${name}, got ${impliedGross}`);
+    const followUps = envelope.nextSteps.filter((step) => step.arguments);
+    assert.ok(followUps.length > 0, `${name} should emit nextSteps with arguments`);
+    for (const followUp of followUps) {
+      const { rawResult: stepRes, envelope: stepEnv } = await callToolHttp(followUp.tool, followUp.arguments);
+      assert.equal(
+        stepRes.isError,
+        true,
+        `Expected boundary nextStep for ${name} (gross=${impliedGross}) to hit the 1,000,000 input cap`,
+      );
+      assert.match(stepEnv.error, /1[\s,]?000[\s,]?000/);
+    }
+  }
+});
+
+test('assertAllowedKeys reports all unknown keys with bounded typo and case/separator suggestions', () => {
+  const allowed = ['gross', 'b2bRate', 'ppk', 'higherDeductibleExpenses'];
+
+  // Single unrelated key keeps exact singular format with no suggestion clause.
+  assert.throws(
+    () => assertAllowedKeys({ gross: 10_000, foo: 'bar' }, allowed, 'compare_contracts'),
+    (err) => {
+      assert.ok(err instanceof ToolInputError);
+      assert.equal(
+        err.message,
+        'Unknown parameter "foo" for compare_contracts. Allowed parameters: gross, b2bRate, ppk, higherDeductibleExpenses.',
+      );
+      return true;
+    },
+  );
+
+  // Single close typo keeps singular prefix and appends suggestion clause.
+  assert.throws(
+    () => assertAllowedKeys({ gros: 12_000 }, allowed, 'compare_contracts'),
+    (err) => {
+      assert.ok(err instanceof ToolInputError);
+      assert.equal(
+        err.message,
+        'Unknown parameter "gros" for compare_contracts. Did you mean: "gros" -> "gross"? Allowed parameters: gross, b2bRate, ppk, higherDeductibleExpenses.',
+      );
+      return true;
+    },
+  );
+
+  // Multiple unknown keys preserve input order and suggest snake_case, kebab-case, and typos.
+  assert.throws(
+    () => assertAllowedKeys(
+      { gros: 12_000, b2b_rate: 0.12, 'higher-deductible-expenses': true },
+      allowed,
+      'compare_contracts',
+    ),
+    (err) => {
+      assert.ok(err instanceof ToolInputError);
+      assert.equal(
+        err.message,
+        'Unknown parameters "gros", "b2b_rate", "higher-deductible-expenses" for compare_contracts. ' +
+          'Did you mean: "gros" -> "gross", "b2b_rate" -> "b2bRate", "higher-deductible-expenses" -> "higherDeductibleExpenses"? ' +
+          'Allowed parameters: gross, b2bRate, ppk, higherDeductibleExpenses.',
+      );
+      return true;
+    },
+  );
+
+  // Mixed known typo and unrelated key reports both keys but only suggests the close match.
+  assert.throws(
+    () => assertAllowedKeys({ gros: 12_000, currency: 'PLN' }, allowed, 'compare_contracts'),
+    (err) => {
+      assert.ok(err instanceof ToolInputError);
+      assert.equal(
+        err.message,
+        'Unknown parameters "gros", "currency" for compare_contracts. Did you mean: "gros" -> "gross"? Allowed parameters: gross, b2bRate, ppk, higherDeductibleExpenses.',
+      );
+      return true;
+    },
+  );
+
+  // Short keys (length <= 3) allow 1 edit (pp -> ppk) but reject 2-edit false positives (pay, foo).
+  assert.throws(
+    () => assertAllowedKeys({ pp: true, pay: 10_000, ___: 1, ['x'.repeat(200)]: 2 }, allowed, 'compare_contracts'),
+    (err) => {
+      assert.ok(err instanceof ToolInputError);
+      assert.match(err.message, /^Unknown parameters "pp", "pay", "___", "x{200}" for compare_contracts\. Did you mean: "pp" -> "ppk"\? Allowed parameters:/);
+      return true;
+    },
+  );
+});
+
+test('MCP tools report all unknown parameters with closest-match suggestions over HTTP', async () => {
+  // compare_contracts with multiple typos / snake_case keys
+  {
+    const { rawResult, envelope } = await callToolHttp('compare_contracts', { gros: 12_000, b2b_rate: 0.12 });
+    assert.equal(rawResult.isError, true);
+    assert.match(envelope.error, /^Unknown parameters "gros", "b2b_rate" for compare_contracts\./);
+    assert.match(envelope.error, /Did you mean: "gros" -> "gross", "b2b_rate" -> "b2bRate"\?/);
+    assert.match(envelope.error, /Allowed parameters: year, gross, employmentNet, b2bRate,/);
+    assert.ok(envelope.url && envelope.source && envelope.disclaimer);
+    assert.equal(envelope.ratesYear, 2027);
+  }
+
+  // calculate_net_pay with multiple unrelated keys emits no misleading suggestions
+  {
+    const { rawResult, envelope } = await callToolHttp('calculate_net_pay', {
+      amount: 10_000,
+      currency: 'PLN',
+      period: 'monthly',
+    });
+    assert.equal(rawResult.isError, true);
+    assert.equal(
+      envelope.error,
+      'Unknown parameters "currency", "period" for calculate_net_pay. Allowed parameters: amount, mode, year, ppk, under26, higherDeductibleExpenses.',
+    );
+    assert.doesNotMatch(envelope.error, /Did you mean/);
+  }
+
+  // Single unknown key preserves singular prefix
+  {
+    const { rawResult, envelope } = await callToolHttp('compare_contracts', { gross: 10_000, foo: 'bar' });
+    assert.equal(rawResult.isError, true);
+    assert.match(envelope.error, /^Unknown parameter "foo" for compare_contracts\. Allowed parameters:/);
+    assert.doesNotMatch(envelope.error, /Did you mean/);
+  }
+
+  // find_occupation and get_occupation_salary report all unknown keys and close matches
+  {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { qury: 'programista', limt: 5 });
+    assert.equal(rawResult.isError, true);
+    assert.equal(
+      envelope.error,
+      'Unknown parameters "qury", "limt" for find_occupation. Did you mean: "qury" -> "query", "limt" -> "limit"? Allowed parameters: query, limit.',
+    );
+  }
+  {
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', { slg: 'programista', regon: 'mazowieckie' });
+    assert.equal(rawResult.isError, true);
+    assert.equal(
+      envelope.error,
+      'Unknown parameters "slg", "regon" for get_occupation_salary. Did you mean: "slg" -> "slug", "regon" -> "region"? Allowed parameters: slug, code, level, region.',
+    );
+  }
+
+  // compare_contracts suggests year on typo while accepting valid year values
+  {
+    const { rawResult, envelope } = await callToolHttp('compare_contracts', { gross: 30_000, yer: 2027 });
+    assert.equal(rawResult.isError, true);
+    assert.match(
+      envelope.error,
+      /^Unknown parameter "yer" for compare_contracts\. Did you mean: "yer" -> "year"\? Allowed parameters: year, gross,/,
+    );
+  }
 });

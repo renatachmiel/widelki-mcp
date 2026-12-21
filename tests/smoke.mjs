@@ -24,6 +24,21 @@ async function rpc(method, params = {}) {
   return body.result;
 }
 
+async function rpcError(method, params, expectedCode) {
+  const requestId = ++id;
+  const res = await post({ id: requestId, method, params });
+  assert.equal(res.status, 200, `${method}: HTTP ${res.status}`);
+  const body = await res.json();
+  assert.equal(body.jsonrpc, '2.0');
+  assert.equal(body.id, requestId);
+  assert.equal(body.result, undefined);
+  assert.equal(body.error?.code, expectedCode, `${method}: expected JSON-RPC error ${expectedCode}`);
+  assert.ok(body.error.message);
+  checkProvenance(body.error.data, null);
+  assert.ok(body.error.data.disclaimer);
+  return body.error;
+}
+
 function checkProvenance(value, year) {
   assert.equal(value.ratesYear, year);
   const url = new URL(value.url);
@@ -37,7 +52,7 @@ function checkProvenance(value, year) {
   }
 }
 
-async function tool(name, args, year, isError = false) {
+async function toolEnvelope(name, args, year, isError = false) {
   const result = await rpc('tools/call', { name, arguments: args });
   assert.equal(result.isError ?? false, isError, name);
   const payload = result.structuredContent;
@@ -51,7 +66,11 @@ async function tool(name, args, year, isError = false) {
     assert.match(payload.asOfDate, /^\d{4}-\d{2}-\d{2}$/);
     assert.equal(payload.currency, 'PLN');
   }
-  return payload.data;
+  return payload;
+}
+
+async function tool(name, args, year, isError = false) {
+  return (await toolEnvelope(name, args, year, isError)).data;
 }
 
 const init = await rpc('initialize', {
@@ -69,6 +88,8 @@ const notification = await post({ method: 'notifications/initialized' });
 assert.equal(notification.status, 202);
 assert.equal(await notification.text(), '');
 
+assert.deepEqual(await rpc('ping'), {});
+
 const listed = await rpc('tools/list');
 checkProvenance(listed._meta['widelkiplacowe.pl/provenance'], null);
 const names = listed.tools.map(({ name }) => name).sort();
@@ -84,10 +105,18 @@ const pay = await tool('get_occupation_salary', { code }, currentRates);
 assert.equal(pay.rawDeciles2024.period, '2024-10');
 const net = await tool('calculate_net_pay', { amount: 10_000, year: 2027 }, 2027);
 assert.ok(net.net > 0 && net.net < net.gross);
-const contracts = await tool('compare_contracts', { gross: 10_000 }, currentRates);
-assert.ok(contracts.uop.netAvgMonthly > 0);
+const contractsEnvelope = await toolEnvelope('compare_contracts', { gross: 10_000 }, currentRates);
+assert.ok(contractsEnvelope.data.uop.netAvgMonthly > 0);
+const followUp = contractsEnvelope.nextSteps.find((step) => step.arguments);
+assert.ok(followUp, 'compare_contracts should return an executable nextSteps item');
+const followUpData = await tool(followUp.tool, followUp.arguments, currentRates);
+assert.ok(followUpData);
 const contracts27 = await tool('compare_contracts', { gross: 15_000, year: 2027 }, 2027);
 assert.equal(contracts27.b2b.atSameNominalAmount.netInPocketAvgMonthly, 8_879.57);
 assert.equal(contracts27.b2b.breakEvenInvoiceNet, 16_450);
 await tool('calculate_net_pay', { amount: -1, year: 2027 }, 2027, true);
-console.log(`Smoke passed: initialize, tools/list, ${names.join(', ')}, and error provenance.`);
+await tool('calculate_net_pay', { amount: 10_000, year: 2027, unknownParam: true }, 2027, true);
+await rpcError('tools/call', { name: 'unknown_tool_smoke_check', arguments: {} }, -32602);
+console.log(
+  `Smoke passed: initialize, ping, tools/list, ${names.join(', ')}, nextSteps round-trip, unknown tool/parameter rejection, and error provenance.`,
+);
