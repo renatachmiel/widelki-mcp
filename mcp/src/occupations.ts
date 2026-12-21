@@ -933,13 +933,13 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
     });
   }
 
-  const matches: OccupationMatch[] = [];
+  const allMatches: OccupationMatch[] = [];
   const seenKey = new Set<string>();
   const pushMatch = (m: OccupationMatch) => {
     const key = m.kind === 'gus' ? `gus:${m.code}` : `${m.kind}:${m.roleSlug}`;
-    if (seenKey.has(key) || matches.length >= limit) return;
+    if (seenKey.has(key)) return;
     seenKey.add(key);
-    matches.push(m);
+    allMatches.push(m);
   };
 
   // Handle group codes directly.
@@ -1013,13 +1013,13 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
   }
 
   // Add related groups after the primary result.
-  const firstMatch = matches[0];
+  const firstMatch = allMatches[0];
   const hintOnly = new Set<OccupationMatch>();
-  if (firstMatch && firstMatch.relatedCodes.length > 0 && matches.length < limit) {
+  if (firstMatch && firstMatch.relatedCodes.length > 0) {
     for (const relCode of firstMatch.relatedCodes) {
       const rg = byCode.get(relCode);
       if (!rg) continue;
-      const before = matches.length;
+      const before = allMatches.length;
       pushMatch({
         kind: 'gus',
         code: rg.c,
@@ -1030,12 +1030,12 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
         matchQuality: 'alias',
         url: withUtm(`/widelki-dla-stanowiska/?q=${encodeURIComponent(rg.n)}`),
       });
-      if (firstMatch.kind === 'statutory_official' && matches.length > before) hintOnly.add(matches[matches.length - 1]);
+      if (firstMatch.kind === 'statutory_official' && allMatches.length > before) hintOnly.add(allMatches[allMatches.length - 1]);
     }
   }
 
   // Fall back to fuzzy matching for typos or inflected words.
-  if (matches.length === 0) {
+  if (allMatches.length === 0) {
     for (const code of suggestCodes(place ? occupationQuery : query, limit)) {
       const g = byCode.get(code);
       if (!g) continue;
@@ -1055,9 +1055,10 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
   // A GUS hint does not make an office ambiguous; suppress duplicate group hits.
   const officialHints = firstMatch?.kind === 'statutory_official' ? new Set(firstMatch.relatedCodes) : new Set<string>();
   const distinctTargets = new Set(
-    matches.filter((m) => !hintOnly.has(m) && !(m.kind === 'gus' && m.code && officialHints.has(m.code))).map((m) => m.code ?? m.roleSlug),
+    allMatches.filter((m) => !hintOnly.has(m) && !(m.kind === 'gus' && m.code && officialHints.has(m.code))).map((m) => m.code ?? m.roleSlug),
   );
-  const ambiguous = distinctTargets.size > 1 || (matches.length > 0 && matches[0].matchQuality === 'fuzzy');
+  const ambiguous = distinctTargets.size > 1 || (allMatches.length > 0 && allMatches[0].matchQuality === 'fuzzy');
+  const matches = allMatches.slice(0, limit);
   const top = matches[0];
   const topArgKey = top
     ? top.roleSlug
@@ -1095,7 +1096,7 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
 
   const comparisonRegions = [...new Set(compared.map(({ region }) => region))];
   const comparisonScopes = compared.map(({ name, region }) => name + ' → ' + dataRegionName(region)).join(', ');
-  const primaryTargets = new Set(matches.filter((match) =>
+  const primaryTargets = new Set(allMatches.filter((match) =>
     match === top || !(match.code && top?.relatedCodes.includes(match.code)))
     .map((match) => match.code ?? match.roleSlug));
   const canCompareOccupation = top?.kind === 'gus' && top.matchQuality !== 'fuzzy' && primaryTargets.size === 1;
@@ -1342,11 +1343,11 @@ export function getOccupationSalaries(rawArgs: Record<string, unknown>): McpTool
   const regionName = dataRegionName(regionSlug);
   const regionFactor = regionSlug === 'polska' ? 1 : regionsMap[regionSlug].i / 100;
   const scaleFactor = INDEX.factor * regionFactor;
-  const r100 = (v: number) => Math.round(v / 100) * 100;
+  const r10 = (v: number) => Math.round(v / 10) * 10;
   const scaledRaw = g0.raw.map((v) => v * scaleFactor);
-  const rawBandLow = r100(pct(scaledRaw, levelInfo.lo));
-  const rawBandMid = r100(pct(scaledRaw, levelInfo.mid));
-  const rawBandHigh = r100(pct(scaledRaw, levelInfo.hi));
+  const rawBandLow = r10(pct(scaledRaw, levelInfo.lo));
+  const rawBandMid = r10(pct(scaledRaw, levelInfo.mid));
+  const rawBandHigh = r10(pct(scaledRaw, levelInfo.hi));
   const bandFloored = rawBandLow < floor || rawBandMid < floor || rawBandHigh < floor;
   const bandLow = Math.max(rawBandLow, floor);
   const bandMid = Math.max(rawBandMid, floor);
@@ -1524,7 +1525,7 @@ export function getOccupationSalaries(rawArgs: Record<string, unknown>): McpTool
         unflooredLowGross: rawBandLow,
         unflooredMidGross: rawBandMid,
         unflooredHighGross: rawBandHigh,
-        note: 'The range uses GUS deciles and regional wage ratios from GUS Table 2, rounded to the nearest PLN 100 and floored at the full-time minimum wage. It covers the occupation group and the named data region. There are no separate city, specialisation or remote-work estimates. GUS does not report experience levels.',
+        note: 'The range uses GUS deciles and regional wage ratios from GUS Table 2, rounded to the nearest PLN 10 and floored at the full-time minimum wage. It covers the occupation group and the named data region. There are no separate city, specialisation or remote-work estimates. GUS does not report experience levels.',
       },
       statutoryMinimum: roleCopy?.minimum ?? null,
       cbopOffers: cbop,
