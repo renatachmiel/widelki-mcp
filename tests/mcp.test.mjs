@@ -3221,3 +3221,57 @@ test('unknown parameter errors stay short', () => {
   assert.throws(() => assertAllowedKeys({ ['x'.repeat(5_000)]: 1 }, ['gross'], 'compare_contracts'),
     (err) => /^Unknown parameter "x{200}" for/.test(err.message));
 });
+
+test('find_occupation scans past earlier substring occurrences to match standalone aliases', async () => {
+  // Standalone aliases still match their expected alias or statutory targets.
+  const { envelope: basePr } = await callToolHttp('find_occupation', { query: 'pr' });
+  assert.equal(basePr.data.matches[0]?.code, '243');
+  assert.equal(basePr.data.matches[0]?.matchQuality, 'alias');
+
+  const { envelope: baseHr } = await callToolHttp('find_occupation', { query: 'hr' });
+  assert.equal(baseHr.data.matches[0]?.code, '242');
+  assert.equal(baseHr.data.matches[0]?.matchQuality, 'alias');
+
+  const { envelope: baseMp } = await callToolHttp('find_occupation', { query: 'mp' });
+  assert.equal(baseMp.data.matches[0]?.roleSlug, 'posel');
+  assert.equal(baseMp.data.matches[0]?.matchQuality, 'statutory');
+  assert.ok(baseMp.data.matches.some((m) => m.code === '111'));
+
+  // Queries whose earlier words contain the alias as a substring still match the standalone alias.
+  for (const query of ['praca w pr', 'pracownik pr']) {
+    const { envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(envelope.data.matches[0]?.code, '243', query);
+    assert.equal(envelope.data.matches[0]?.matchQuality, 'alias', query);
+  }
+
+  const { envelope: ochronaHr } = await callToolHttp('find_occupation', { query: 'ochrona hr' });
+  assert.equal(ochronaHr.data.matches[0]?.code, '242');
+  assert.equal(ochronaHr.data.matches[0]?.matchQuality, 'alias');
+
+  const { envelope: employmentMp } = await callToolHttp('find_occupation', { query: 'employment mp' });
+  assert.equal(employmentMp.data.matches[0]?.roleSlug, 'posel');
+  assert.equal(employmentMp.data.matches[0]?.matchQuality, 'statutory');
+  assert.ok(employmentMp.data.matches.some((m) => m.code === '111'));
+
+  // Overlapping/repeated partial occurrences before a standalone alias still resolve.
+  for (const [query, expected] of [
+    ['prpr pr', { code: '243', matchQuality: 'alias' }],
+    ['hhr hr', { code: '242', matchQuality: 'alias' }],
+    ['mpmp mp', { roleSlug: 'posel', matchQuality: 'statutory' }],
+  ]) {
+    const { envelope } = await callToolHttp('find_occupation', { query });
+    if (expected.code) assert.equal(envelope.data.matches[0]?.code, expected.code, query);
+    if (expected.roleSlug) assert.equal(envelope.data.matches[0]?.roleSlug, expected.roleSlug, query);
+    assert.equal(envelope.data.matches[0]?.matchQuality, expected.matchQuality, query);
+  }
+
+  // Substring-only queries without a standalone alias do not match as aliases.
+  for (const query of ['prpr', 'hhr', 'mpmp', 'praca', 'pracownik']) {
+    const { envelope } = await callToolHttp('find_occupation', { query });
+    assert.deepEqual(envelope.data.matches, [], query);
+  }
+  const { envelope: ochronaOnly } = await callToolHttp('find_occupation', { query: 'ochrona' });
+  assert.equal(ochronaOnly.data.matches.some((m) => m.code === '242' && m.matchQuality === 'alias'), false);
+  const { envelope: employmentOnly } = await callToolHttp('find_occupation', { query: 'employment' });
+  assert.equal(employmentOnly.data.matches.some((m) => m.roleSlug === 'posel'), false);
+});
