@@ -394,7 +394,7 @@ export default {
       }
       if (!success) {
         return jsonResponse(
-          rpcError(null, -32000, `Too many requests: the limit is ${RATE_LIMIT_PER_MINUTE} requests per minute per IP address, and each message of a batch counts. Try again in one minute.`),
+          rpcError(null, -32000, `Too many requests: the limit is ${RATE_LIMIT_PER_MINUTE} requests per minute per IP address (per /64 network for IPv6), and each message of a batch counts. Try again in one minute.`),
           429,
           { 'Retry-After': '60' },
         );

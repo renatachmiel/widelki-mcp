@@ -3056,7 +3056,8 @@ test('nationwide follow-up calls keep the requested experience level', async () 
 });
 
 test('a GUS group code is found with or without a place', async () => {
-  for (const query of ['251', '251 w Polsce', '251 Poland', '251 w Warszawie']) {
+  for (const query of ['251', '251 w Polsce', '251 Poland', '251 w Warszawie',
+    '251 w całej Polsce', '251 all of Poland', '251 nationwide', '251 ogólnopolsko']) {
     const { envelope } = await callToolHttp('find_occupation', { query });
     assert.equal(envelope.data.matches[0]?.code, '251', query);
   }
@@ -3069,4 +3070,6 @@ test('unknown parameter errors stay short', () => {
     assert.ok(err.message.length < 500);
     return true;
   });
+  assert.throws(() => assertAllowedKeys({ ['x'.repeat(5_000)]: 1 }, ['gross'], 'compare_contracts'),
+    (err) => /^Unknown parameter "x{200}" for/.test(err.message));
 });

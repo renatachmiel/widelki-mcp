@@ -1510,7 +1510,7 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
   };
 
   // Handle group codes directly.
-  const codeQuery = place ? aggregateQuery.replace(/\s+/g, ' ').trim() : qNorm;
+  const codeQuery = aggregateQuery.replace(/\b(?:cala|calej|all)\b/g, ' ').replace(/\s+/g, ' ').trim();
   if (/^\d{1,3}$/.test(codeQuery) && byCode.has(codeQuery)) {
     const g = byCode.get(codeQuery)!;
     pushMatch({
