@@ -35,7 +35,7 @@ In v0.2.0, tool names, parameters, and server-generated descriptions and message
 | `find_occupation` | Matching occupations, with a slug or GUS group code for the next call | Which occupation matches “software engineer” in the Polish statistics? |
 | `get_occupation_salary` | Survey deciles, indexed estimates and, for selected roles, statutory pay | For that occupation, what was the observed median and what range do you estimate for a senior in Warsaw? |
 | `calculate_net_pay` | Month-by-month take-home pay and employer cost for 2026 or 2027; also works backwards from January net | What gross salary gives me PLN 7,000 take-home in January 2027 without PPK? |
-| `compare_contracts` | A 2026 comparison of employment, B2B and a contract of mandate (*umowa zlecenie*), including the break-even B2B rate | How does PLN 10,000 gross as an employee compare with a monthly B2B invoice of PLN 13,000 before VAT? |
+| `compare_contracts` | A 2026 or 2027 comparison of employment, B2B and a contract of mandate (*umowa zlecenie*), including the break-even B2B rate | How does PLN 10,000 gross as an employee compare with a monthly B2B invoice of PLN 13,000 before VAT? |
 
 For occupation pay, call `find_occupation` first. Pass the returned slug or code to `get_occupation_salary`; if two occupations fit, ask which the user means.
 
@@ -46,9 +46,9 @@ Example `tools/call` arguments:
 - `find_occupation`: `{"query":"software engineer"}`
 - `get_occupation_salary`: `{"code":"251","level":"typical"}`
 - `calculate_net_pay`: `{"amount":7000,"mode":"net","year":2027,"ppk":false}`. Use `"mode":"gross"` for a gross input.
-- `compare_contracts`: `{"gross":10000,"b2bRate":13000,"b2bForm":"flat_rate","b2bFlatRate":0.12,"b2bSocialInsurance":"full","mandateGross":9000}`
+- `compare_contracts`: `{"year":2027,"gross":10000,"b2bRate":13000,"b2bForm":"flat_rate","b2bFlatRate":0.12,"b2bSocialInsurance":"full","mandateGross":9000}`
 
-The contract comparison covers 2026. The supplementary `uop.netAvgMonthly2027` field applies only to employment. `compare_contracts` also accepts January take-home pay in `employmentNet` in place of `gross`. The other `b2bForm` values are `flat_tax` and `progressive`; the other `b2bSocialInsurance` values are `reduced` and `start_relief`. Set mandate options with `mandateSick`, `mandatePit2`, `mandateStudent` and `mandateUnder26`. Both payroll tools accept `higherDeductibleExpenses` for the higher standard employment deduction.
+The contract comparison supports `year` `2026` or `2027` and defaults to `2027` when `year` is omitted. For 2027 flat-rate B2B (`flat_rate`), the health contribution is an estimate based on the Q4 2025 average wage (PLN 9,228.64) until GUS publishes Q4 2026 in late January 2027. The supplementary `uop.netAvgMonthly2027` field applies only to employment. `compare_contracts` also accepts January take-home pay in `employmentNet` in place of `gross`. The other `b2bForm` values are `flat_tax` and `progressive`; the other `b2bSocialInsurance` values are `reduced` and `start_relief`. Set mandate options with `mandateSick`, `mandatePit2`, `mandateStudent` and `mandateUnder26`. Both payroll tools accept `higherDeductibleExpenses` for the higher standard employment deduction.
 
 Upgrading from v0.1.0? Refresh the tool list in your client and update any saved calls and result parsers. The old names and values are not accepted as aliases. See the [changelog](CHANGELOG.md#020) for the breaking changes.
 
@@ -79,7 +79,7 @@ For example, `find_occupation` with `{"query":"software engineer","limit":0}` re
 | --- | --- |
 | Observed pay (`rawDeciles2024`) | [Statistics Poland (GUS), October 2024 earnings survey](https://stat.gov.pl/obszary-tematyczne/rynek-pracy/pracujacy-zatrudnieni-wynagrodzenia-koszty-pracy/struktura-wynagrodzen-wedlug-zawodow-za-pazdziernik-2024-r-,4,12.html), tables 13 and 2, checked 2026-11-02. The occupational deciles cover full-time employees in establishments with at least 10 workers, not B2B contractors or microbusinesses. |
 | Estimated pay (`decilesIndexed`, `bandEstimate`) | The October 2024 deciles are adjusted by the GUS enterprise-sector wage index. The bundled snapshot uses the [November 2026 index value](https://stat.gov.pl/sygnalne/komunikaty-i-obwieszczenia/lista-komunikatow-i-obwieszczen/obwieszczenie-w-sprawie-przecietnego-miesiecznego-wynagrodzenia-w-sektorze-przedsiebiorstw-w-listopadzie-2026-r-,56,157.html), checked 2026-12-21. This is not a new occupation survey. Regional and seniority ranges are estimates too. |
-| Advertised pay (`cbopOffers`, when available) | Aggregated [public employment office offers](https://oferty.praca.gov.pl/), fetched 2026-12-01 for the bundled snapshot. These are advertised amounts, not pay received. |
+| Advertised pay (`cbopOffers`, when available) | Aggregated [public employment office offers](https://oferty.praca.gov.pl/), fetched 2026-12-05 for the bundled snapshot. These are advertised amounts, not pay received. |
 | Statutory rates and calculations | Public pay tables, minimum wages, taxes and contributions use the cited acts (Dz.U., M.P.) and ZUS guidance. For example, [ZUS contribution rates](https://www.zus.pl/baza-wiedzy/skladki-wskazniki-odsetki/skladki/wysokosc-skladek-na-ubezpieczenia-spoleczne) were checked 2026-11-02. Each `source.sources` entry carries its own `checked` date. |
 
 These are estimates for comparison, not tax or legal advice. They do not predict an individual offer or payslip. See the [methodology](https://widelkiplacowe.pl/metodologia/).

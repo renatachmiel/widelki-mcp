@@ -525,8 +525,8 @@ export function compareContracts(rawArgs: Record<string, unknown>): McpToolEnvel
     standardWithPit2: zlecenie(mandateGross, { sick: false, pit2: true }, rates),
     standardWithoutPit2: zlecenie(mandateGross, { sick: false, pit2: false }, rates),
     withSickAndPit2: zlecenie(mandateGross, { sick: true, pit2: true }, rates),
-    under26NoSchool: zlecenie(mandateGross, { under26: true, sick: false, pit2: false }, rates),
-    studentUnder26: zlecenie(mandateGross, { student: true }, rates),
+    under26NoSchool: zlecenie(mandateGross, { under26: true, sick: false, pit2: mandatePit2 }, rates),
+    studentUnder26: zlecenie(mandateGross, { student: true, pit2: mandatePit2 }, rates),
   };
 
   const formLabel =

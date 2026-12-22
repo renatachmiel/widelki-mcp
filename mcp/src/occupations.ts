@@ -86,6 +86,7 @@ export function norm(raw: string): string {
     .replace(/ł/g, 'l')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
+    .replace(/(?<=[a-z0-9])[\u2010-\u2015\u2212](?=[a-z0-9])/g, '-')
     .replace(/[^a-z0-9+#.&/ -]+/g, ' ')
     .replace(/\.(?=\s|$)/g, '')
     .replace(/\s+/g, ' ')
@@ -439,6 +440,9 @@ const LEVEL_RX: [LevelKey, RegExp][] = [
   ['junior', /\b(junior|jr|mlodszy|mlodsza|poczatkujacy|poczatkujaca|entry[ -]level|stazysta|stazystka|staz|intern|internship|trainee|praktykant|asystent|absolwent)\b/],
   ['mid', /\b(mid|regular|samodzielny|samodzielna)\b/],
 ];
+const LEVEL_STRIP_RX = new RegExp(LEVEL_RX.map(([, rx]) => rx.source).join('|'), 'g');
+const AMOUNT_CUE_RX = /\b(?:brutto|netto|gross|net|na rek[ei]|na rece|na rok|miesieczn\w*|monthly|per month|m-c|msc|roczn\w*|yearly|annually|annual|per year)\b/;
+const PAY_WORDING_RX = /\b(?:pensj\w*|wynagrodzen\w*|zarobk\w*|plac[aeoy]|zarabia|sredni\w*|przecietn\w*|median\w*|pay|earnings|wages?|salar(?:y|ies)|average|mean)\b/;
 
 const CITIES: Record<string, string[]> = {
   warszawa: ['warszawa', 'warszawie', 'warszawy', 'warsaw', 'praga-polnoc', 'pradze-polnoc', 'praga-poludnie', 'pradze-poludnie', 'piaseczno', 'pruszkow', 'legionowo', 'otwock', 'grodzisk mazowiecki'],
@@ -475,19 +479,27 @@ const ENGLISH_REGIONS = [
   ['silesia', 'śląskie'],
 ] as const; // More specific phrases precede their overlapping aliases.
 
+function withSpacedVariant([alias, slug]: readonly [string, string]): [string, string][] {
+  return alias.includes('-')
+    ? [[alias, slug], [alias.replace(/-/g, ' '), slug]]
+    : [[alias, slug]];
+}
+
 const VOIVODESHIPS = Object.keys(gus.regions).filter((slug) => slug.endsWith('ie'));
-const REGION_ALIASES = new Map([
-  ...Object.entries(CITIES).flatMap(([slug, aliases]) => aliases.map((alias) => [alias, slug] as const)),
-  ...ENGLISH_REGIONS,
-  ...VOIVODESHIPS.flatMap((slug) => {
-    const name = norm(slug);
-    const stem = name.slice(0, -1);
-    return [name, `${stem}m`, `${stem}ego`].map((alias) => [alias, slug] as const);
-  }),
-  ...['mazowsze', 'mazowszu', 'mazowsza', 'masovia', 'mazovia', 'masovian'].map((alias) => [alias, 'mazowieckie'] as const),
-  ['mazowieckie-reg', 'mazowieckie-reg'],
-  ...['polska', 'polsce', 'polski', 'poland'].map((alias) => [alias, 'polska'] as const),
-]);
+const REGION_ALIASES = new Map(
+  [
+    ...Object.entries(CITIES).flatMap(([slug, aliases]) => aliases.map((alias) => [alias, slug] as const)),
+    ...ENGLISH_REGIONS,
+    ...VOIVODESHIPS.flatMap((slug) => {
+      const name = norm(slug);
+      const stem = name.slice(0, -1);
+      return [name, `${stem}m`, `${stem}ego`].map((alias) => [alias, slug] as const);
+    }),
+    ...['mazowsze', 'mazowszu', 'mazowsza', 'masovia', 'mazovia', 'masovian'].map((alias) => [alias, 'mazowieckie'] as const),
+    ['mazowieckie-reg', 'mazowieckie-reg'] as const,
+    ...['polska', 'polsce', 'polski', 'poland'].map((alias) => [alias, 'polska'] as const),
+  ].flatMap(withSpacedVariant),
+);
 const WORD_CHAR = /[a-z0-9_]/;
 const REGION_TOKEN_G = /[a-z0-9]+/g;
 const REGION_BY_FIRST = new Map<string, string[]>();
@@ -685,7 +697,7 @@ const CAPITAL_REGION = /\b(?:region(?:ie|u|em)? (?:warszawsk\w* )?stoleczn\w*|wa
 const OUTSIDE_CAPITAL = new RegExp(`\\b(?:(?:mazowieckie|mazowsz[eu]|mazovia|masovia) )?(?:poza|z wykluczeniem|bez|outside(?: the)?|excluding) ${CAPITAL_REGION.source}`);
 const OUTSIDE_WARSAW = /\b(?:poza|z wykluczeniem|bez|outside(?: of)?|excluding|except|without) (?:warszaw(?:a|ie|y)|warsaw)\b/;
 const REGIONAL_PAY_WORDS = new RegExp(`\\b(?:${[
-  'jak(?:a|ie|i)?|jest|sa|ile|wynosi|wynosza|zarabia sie|w|we|na reke|na rece|na|dla|z|i|calym|calego',
+  'jak(?:a|ie|i)?|jest|sa|ile|wynosi|wynosza|zarabia(?: sie)?|w|we|na reke|na rece|na|dla|z|i|calym|calego',
   'rok|roku|miescie|miasto|powiat\\w*|woj(?:ewodztw\\w*)?|\\d{4}|obecnie|aktualnie|dzis|krajow\\w*|ogolnopolsk\\w*|currently|today',
   'sredni\\w*|przecietn\\w*|miesieczn\\w*|roczn\\w*|pensj\\w*|wynagrodzen\\w*|zarobk\\w*|plac[aeoy]|brutto|netto|median\\w*',
   'what|is|the|of|for|in|average|mean|median|monthly|annual|pay|earnings|wages?|salar(?:y|ies)|gross|net|national|nationwide|city|region|province|voivodeship',
@@ -723,11 +735,11 @@ function matchMazoviaScope(query: string) {
   return null;
 }
 
-function findRegion(query: string, locations = matchedLocations(query)): { slug: string | null; phrase: string } {
+function findRegion(query: string, locations = matchedLocations(query)): { slug: string | null; phrase: string; index: number } {
   const scope = matchMazoviaScope(query);
-  if (scope) return { slug: scope.region, phrase: scope.match[0] };
+  if (scope) return { slug: scope.region, phrase: scope.match[0], index: scope.match.index };
   const location = locations.find(({ region }) => region !== 'polska') ?? locations[0];
-  return { slug: location?.region ?? 'polska', phrase: location?.phrase ?? '' };
+  return { slug: location?.region ?? 'polska', phrase: location?.phrase ?? '', index: location?.index ?? -1 };
 }
 
 function regionalPayPath(place: string): string {
@@ -1079,11 +1091,15 @@ for (const g of gusGroups) {
 }
 
 function hasWord(text: string, phrase: string): boolean {
-  const i = text.indexOf(phrase);
-  if (i < 0) return false;
-  const before = i === 0 ? ' ' : text[i - 1];
-  const after = text[i + phrase.length] || ' ';
-  return !/[a-z0-9]/.test(before) && !/[a-z0-9]/.test(after);
+  if (!phrase) return false;
+  for (let start = 0; ;) {
+    const i = text.indexOf(phrase, start);
+    if (i < 0) return false;
+    const before = i === 0 ? ' ' : text[i - 1];
+    const after = text[i + phrase.length] || ' ';
+    if (!/[a-z0-9]/.test(before) && !/[a-z0-9]/.test(after)) return true;
+    start = i + 1;
+  }
 }
 
 function eqSuffix(a: string, ai: number, b: string, bi: number): boolean {
@@ -1234,6 +1250,9 @@ function suggestCodes(raw: string, maxCount = 5): string[] {
     .map(([c]) => c);
 }
 
+const LEADING_REGION_WRAPPER = /^(?:(?:w|we|in|na)(?: |$))?(?:(?:woj|wojewodztwo|wojewodztwie|wojewodztwa|miasto|miescie|region|regionie|voivodeship|province)(?: |$))?$/;
+const TRAILING_REGION_WRAPPER = /^(?:voivodeship|province|region)?(?: ?pl)?$/;
+
 function resolveRegionSlug(input: unknown): string {
   if (input === undefined) return 'polska';
   if (typeof input !== 'string') {
@@ -1268,7 +1287,19 @@ function resolveRegionSlug(input: unknown): string {
     new Set(locations.filter(({ region }) => region !== 'polska').map(({ name }) => name)).size > 1) {
     throw new ToolInputError('Use one region per call. Call get_occupation_salary separately for each supported data region.');
   }
-  if (detected.phrase) return detected.slug;
+  if (detected.phrase && detected.index >= 0) {
+    const rest = locations
+      .filter(({ index, region }) => index !== detected.index && region === 'polska')
+      .reduceRight(
+        (text, { index, phrase }) => text.slice(0, index) + ' '.repeat(phrase.length) + text.slice(index + phrase.length),
+        n,
+      );
+    const before = rest.slice(0, detected.index).trim();
+    const after = rest.slice(detected.index + detected.phrase.length).trim();
+    if (LEADING_REGION_WRAPPER.test(before) && TRAILING_REGION_WRAPPER.test(after)) {
+      return detected.slug;
+    }
+  }
   throw new ToolInputError(
     `Unknown region "${input}". Use "polska" for all of Poland, "warszawa", "mazowieckie-reg", or a voivodeship name such as "małopolskie".`,
   );
@@ -1510,11 +1541,15 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
   };
 
   // Handle group codes directly.
-  // Drop only nationwide wording: "251 brutto" is an amount, not a code.
-  const codeQuery = (place && detectedRegion !== 'polska' ? occupationQuery
-    : (place ? qNorm.replace(place, ' ') : qNorm)
-      .replace(/\b(?:w|we|in|cala|calej|all|of|nationwide|ogolnopolsk\w*)\b/g, ' '))
-    .replace(/\s+/g, ' ').trim();
+  // Reject amount cues anywhere in the query and require 3-digit codes when pay wording is present.
+  const strippedCode = AMOUNT_CUE_RX.test(qNorm)
+    ? ''
+    : aggregateQuery
+        .replace(LEVEL_STRIP_RX, ' ')
+        .replace(/\b(?:cala|calej|all)\b/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+  const codeQuery = strippedCode.length < 3 && PAY_WORDING_RX.test(qNorm) ? '' : strippedCode;
   if (/^\d{1,3}$/.test(codeQuery) && byCode.has(codeQuery)) {
     const g = byCode.get(codeQuery)!;
     pushMatch({
