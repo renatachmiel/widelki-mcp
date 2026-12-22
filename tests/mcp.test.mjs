@@ -522,7 +522,7 @@ test('Penny-level parity across 20 amounts: 2026/2027 employment, PPK, youth rel
 
     const expectedZlPit2 = zlecenie(gross, { sick: false, pit2: true });
     const expectedZlNoPit2 = zlecenie(gross, { sick: false, pit2: false });
-    const expectedZlStudent = zlecenie(gross, { student: true });
+    const expectedZlStudent = zlecenie(gross, { student: true, pit2: true });
     const expectedBe = breakEven(expected26.net);
     const expectedB2bSame = b2b(gross);
     const expectedB2bBudget = b2b(expected26.erCost);
@@ -598,6 +598,60 @@ test('2027 compare_contracts matches website figures for 15,000 PLN across all B
   assert.doesNotMatch(mandate26.explanation, estimateRe);
   const { envelope: mandate27 } = await callToolHttp('compare_contracts', { gross: 4_850, year: 2027 });
   assert.equal(Math.round((mandate26.data.mandate.selected.erCost - mandate27.data.mandate.selected.erCost) * 100) / 100, 118.83);
+});
+
+test('compare_contracts aligns under-26 mandate variants with mandatePit2 in 2026 and 2027', async () => {
+  for (const [year, rates] of [[2026, T], [2027, T2027]]) {
+    for (const mandatePit2 of [true, false]) {
+      const expectedStudent = zlecenie(10_000, { student: true, pit2: mandatePit2 }, rates);
+      const { envelope: envStudent } = await callToolHttp('compare_contracts', {
+        gross: 10_000,
+        year,
+        mandateStudent: true,
+        mandatePit2,
+      });
+      assert.deepEqual(envStudent.data.mandate.selected, expectedStudent);
+      assert.deepEqual(envStudent.data.mandate.variants.studentUnder26, envStudent.data.mandate.selected);
+      assert.equal(envStudent.data.mandate.variants.studentUnder26.net, envStudent.data.mandate.selected.net);
+      assert.equal(envStudent.data.mandate.variants.studentUnder26.pit, envStudent.data.mandate.selected.pit);
+
+      const expectedUnder26 = zlecenie(10_000, { under26: true, sick: false, pit2: mandatePit2 }, rates);
+      const { envelope: envUnder26 } = await callToolHttp('compare_contracts', {
+        gross: 10_000,
+        year,
+        mandateUnder26: true,
+        mandatePit2,
+      });
+      assert.deepEqual(envUnder26.data.mandate.selected, expectedUnder26);
+      assert.deepEqual(envUnder26.data.mandate.variants.under26NoSchool, envUnder26.data.mandate.selected);
+      assert.equal(envUnder26.data.mandate.variants.under26NoSchool.net, envUnder26.data.mandate.selected.net);
+      assert.equal(envUnder26.data.mandate.variants.under26NoSchool.pit, envUnder26.data.mandate.selected.pit);
+
+      if (year === 2027) {
+        assert.equal(envStudent.data.mandate.variants.studentUnder26.net, mandatePit2 ? 9_824.25 : 9_724.25);
+        assert.equal(envUnder26.data.mandate.variants.under26NoSchool.net, mandatePit2 ? 7_930.59 : 7_830.59);
+      }
+    }
+
+    // Below the 85,528 PLN annual youth cap, PIT is 0 regardless of mandatePit2
+    const { envelope: belowCapStudent } = await callToolHttp('compare_contracts', {
+      gross: 6_000,
+      year,
+      mandateStudent: true,
+      mandatePit2: true,
+    });
+    assert.deepEqual(belowCapStudent.data.mandate.variants.studentUnder26, belowCapStudent.data.mandate.selected);
+    assert.equal(belowCapStudent.data.mandate.variants.studentUnder26.pit, 0);
+
+    const { envelope: belowCapUnder26 } = await callToolHttp('compare_contracts', {
+      gross: 6_000,
+      year,
+      mandateUnder26: true,
+      mandatePit2: true,
+    });
+    assert.deepEqual(belowCapUnder26.data.mandate.variants.under26NoSchool, belowCapUnder26.data.mandate.selected);
+    assert.equal(belowCapUnder26.data.mandate.variants.under26NoSchool.pit, 0);
+  }
 });
 
 test('Contract comparison preserves options and detects unreachable break-even', async () => {
