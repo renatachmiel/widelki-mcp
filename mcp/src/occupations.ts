@@ -1510,7 +1510,11 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
   };
 
   // Handle group codes directly.
-  const codeQuery = aggregateQuery.replace(/\b(?:cala|calej|all)\b/g, ' ').replace(/\s+/g, ' ').trim();
+  // Drop only nationwide wording: "251 brutto" is an amount, not a code.
+  const codeQuery = (place && detectedRegion !== 'polska' ? occupationQuery
+    : (place ? qNorm.replace(place, ' ') : qNorm)
+      .replace(/\b(?:w|we|in|cala|calej|all|of|nationwide|ogolnopolsk\w*)\b/g, ' '))
+    .replace(/\s+/g, ' ').trim();
   if (/^\d{1,3}$/.test(codeQuery) && byCode.has(codeQuery)) {
     const g = byCode.get(codeQuery)!;
     pushMatch({

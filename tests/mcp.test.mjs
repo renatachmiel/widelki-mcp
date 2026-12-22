@@ -3061,6 +3061,10 @@ test('a GUS group code is found with or without a place', async () => {
     const { envelope } = await callToolHttp('find_occupation', { query });
     assert.equal(envelope.data.matches[0]?.code, '251', query);
   }
+  for (const query of ['251 brutto', '251 gross', '251 brutto w Polsce']) {
+    const { envelope } = await callToolHttp('find_occupation', { query });
+    assert.deepEqual(envelope.data.matches, [], query);
+  }
 });
 
 test('unknown parameter errors stay short', () => {
