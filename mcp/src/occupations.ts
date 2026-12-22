@@ -1510,7 +1510,7 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
   };
 
   // Handle group codes directly.
-  const codeQuery = place ? occupationQuery : qNorm;
+  const codeQuery = place ? aggregateQuery.replace(/\s+/g, ' ').trim() : qNorm;
   if (/^\d{1,3}$/.test(codeQuery) && byCode.has(codeQuery)) {
     const g = byCode.get(codeQuery)!;
     pushMatch({
@@ -2015,10 +2015,12 @@ export function getOccupationSalaries(rawArgs: Record<string, unknown>): McpTool
       : '') +
     'GUS covers employment contracts in firms with at least 10 employees and excludes B2B and civil-law mandate contracts.';
 
-  const payrollGross = regionSlug === 'polska' ? medianGross : bandMid;
-  const payrollBasis = regionSlug === 'polska'
+  // The nationwide median covers all experience levels, so a requested level uses its own midpoint.
+  const usesMedian = regionSlug === 'polska' && levelKey === 'typical';
+  const payrollGross = usesMedian ? medianGross : bandMid;
+  const payrollBasis = usesMedian
     ? `the nationwide gross median of ${fmtPln(payrollGross)}`
-    : `the estimated gross midpoint of ${fmtPln(payrollGross)} in ${regionName}`;
+    : `the estimated gross midpoint of ${fmtPln(payrollGross)} ${levelKey === 'typical' ? '' : `for ${levelInfo.n.toLowerCase()} level `}in ${regionName}`;
   const nextSteps = [
     {
       tool: 'calculate_net_pay' as const,

@@ -137,6 +137,9 @@ function suggestAllowedKey(unknownKey: string, allowedKeys: readonly string[]): 
   return bestCandidate;
 }
 
+const MAX_NAMED_KEYS = 5;
+const MAX_KEY_LENGTH = 200;
+
 // Enforce additionalProperties: false for tool arguments.
 export function assertAllowedKeys(
   args: Record<string, unknown>,
@@ -144,12 +147,15 @@ export function assertAllowedKeys(
   toolName: string,
 ): void {
   const allowed = new Set(allowedKeys);
-  const unknownKeys = Object.keys(args).filter((key) => !allowed.has(key));
-  if (unknownKeys.length === 0) return;
+  const allUnknown = Object.keys(args).filter((key) => !allowed.has(key));
+  if (allUnknown.length === 0) return;
+  // Keep the error short: name the first few keys and count the rest.
+  const unknownKeys = allUnknown.slice(0, MAX_NAMED_KEYS).map((key) => key.slice(0, MAX_KEY_LENGTH));
+  const more = allUnknown.length > unknownKeys.length ? ` and ${allUnknown.length - unknownKeys.length} more` : '';
 
   const prefix = unknownKeys.length === 1
     ? `Unknown parameter "${unknownKeys[0]}" for ${toolName}.`
-    : `Unknown parameters ${unknownKeys.map((key) => `"${key}"`).join(', ')} for ${toolName}.`;
+    : `Unknown parameters ${unknownKeys.map((key) => `"${key}"`).join(', ')}${more} for ${toolName}.`;
 
   const suggestions = unknownKeys
     .map((key) => {

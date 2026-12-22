@@ -86,7 +86,7 @@ These are estimates for comparison, not tax or legal advice. They do not predict
 
 ## Usage, privacy and status
 
-Keep requests reasonable. The hosted service limits each IP address to **60 POST requests per minute per Cloudflare edge location**; each message of a JSON-RPC batch counts as one request. On HTTP `429`, wait for `Retry-After` (60 seconds) before retrying.
+Keep requests reasonable. The hosted service limits each IP address (each /64 network for IPv6) to **60 POST requests per minute per Cloudflare edge location**; each message of a JSON-RPC batch counts as one request. On HTTP `429`, wait for `Retry-After` (60 seconds) before retrying.
 
 The application does not log raw tool inputs or request bodies. No names, identifiers or payslips are needed; use an occupation or a hypothetical amount. The edge rate limiter uses the connecting IP. Hosting infrastructure and your MCP client may process or log request metadata separately. [Privacy policy](https://widelkiplacowe.pl/polityka-prywatnosci/).
 

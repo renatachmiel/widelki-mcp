@@ -86,7 +86,7 @@ Wyliczenia i szacunki służą do porównań. Nie są poradą podatkową ani pra
 
 ## Limit, prywatność i status
 
-Wysyłaj tylko potrzebne zapytania. Limit wynosi **60 żądań POST na minutę z jednego adresu IP**, liczonych osobno w każdej lokalizacji brzegowej Cloudflare. Po HTTP `429` odczekaj czas z nagłówka `Retry-After` (60 sekund).
+Wysyłaj tylko potrzebne zapytania. Limit wynosi **60 żądań POST na minutę z jednego adresu IP** (w IPv6 z jednej sieci /64), liczonych osobno w każdej lokalizacji brzegowej Cloudflare. Po HTTP `429` odczekaj czas z nagłówka `Retry-After` (60 sekund).
 
 Aplikacja nie zapisuje w logach surowych argumentów narzędzi ani treści żądań. Do wyliczenia wystarczy nazwa zawodu lub przykładowa kwota. Nie przesyłaj nazwisk, identyfikatorów ani pasków płacowych. Mechanizm limitowania używa adresu IP połączenia. Hosting i aplikacja, z której korzystasz, mogą oddzielnie przetwarzać lub rejestrować metadane żądań.
 
