@@ -3109,10 +3109,26 @@ test('GUS group codes resolve across phrased, seniority, nationwide, and compari
     );
   }
 
-  for (const query of ['pensja 15000', 'pensja 2026', 'senior w Warszawie', '999', 'pensja 999', '000', '251 zł']) {
+  for (const query of [
+    'pensja 15000', 'pensja 2026', 'senior w Warszawie', '999', 'pensja 999', '000', '251 zł',
+    'brutto 251', 'net 251',
+    '251 miesiecznie', 'miesiecznie 251',
+    '251 rocznie', 'rocznie 251',
+    '251 yearly', 'yearly 251',
+  ]) {
     const { envelope } = await callToolHttp('find_occupation', { query });
     assert.equal(envelope.data.intent, undefined, query);
     assert.deepEqual(envelope.data.matches, [], query);
+  }
+
+  for (const query of [
+    '251 monthly', 'monthly 251',
+    '251 na reke', 'na reke 251',
+    '251 na rece', 'na rece 251',
+  ]) {
+    const { envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(envelope.data.matches.some((m) => m.code === '251'), false, query);
+    assert.equal(envelope.data.matches.some((m) => m.matchQuality === 'exact'), false, query);
   }
 
   // Extra non-stripped words fall through to phrase search instead of direct code matching.

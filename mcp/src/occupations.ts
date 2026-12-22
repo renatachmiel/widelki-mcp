@@ -440,6 +440,8 @@ const LEVEL_RX: [LevelKey, RegExp][] = [
   ['mid', /\b(mid|regular|samodzielny|samodzielna)\b/],
 ];
 const LEVEL_STRIP_RX = new RegExp(LEVEL_RX.map(([, rx]) => rx.source).join('|'), 'g');
+const AMOUNT_WORD = '(?:brutto|netto|gross|net|na reke|na rece|miesieczn\\w*|monthly|per month|m-c|msc|roczn\\w*|yearly|annually|annual|per year)';
+const AMOUNT_LIKE_CODE_RX = new RegExp(`\\b(?:\\d{1,3}\\s+${AMOUNT_WORD}|${AMOUNT_WORD}\\s+\\d{1,3})\\b`);
 
 const CITIES: Record<string, string[]> = {
   warszawa: ['warszawa', 'warszawie', 'warszawy', 'warsaw', 'praga-polnoc', 'pradze-polnoc', 'praga-poludnie', 'pradze-poludnie', 'piaseczno', 'pruszkow', 'legionowo', 'otwock', 'grodzisk mazowiecki'],
@@ -1511,8 +1513,8 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
   };
 
   // Handle group codes directly.
-  // Reject amount-like expressions ("251 brutto" is an amount, not a code).
-  const codeQuery = /\b\d{1,3}\s+(?:brutto|netto|gross|net|na rece)\b/.test(qNorm)
+  // Reject amount-like expressions ("251 brutto", "brutto 251", "251 miesiecznie", etc. are amounts, not codes).
+  const codeQuery = AMOUNT_LIKE_CODE_RX.test(qNorm)
     ? ''
     : aggregateQuery
         .replace(LEVEL_STRIP_RX, ' ')
