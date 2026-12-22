@@ -697,7 +697,7 @@ const CAPITAL_REGION = /\b(?:region(?:ie|u|em)? (?:warszawsk\w* )?stoleczn\w*|wa
 const OUTSIDE_CAPITAL = new RegExp(`\\b(?:(?:mazowieckie|mazowsz[eu]|mazovia|masovia) )?(?:poza|z wykluczeniem|bez|outside(?: the)?|excluding) ${CAPITAL_REGION.source}`);
 const OUTSIDE_WARSAW = /\b(?:poza|z wykluczeniem|bez|outside(?: of)?|excluding|except|without) (?:warszaw(?:a|ie|y)|warsaw)\b/;
 const REGIONAL_PAY_WORDS = new RegExp(`\\b(?:${[
-  'jak(?:a|ie|i)?|jest|sa|ile|wynosi|wynosza|zarabia(?: sie)?|w|we|na rece|na|dla|z|i|calym|calego',
+  'jak(?:a|ie|i)?|jest|sa|ile|wynosi|wynosza|zarabia(?: sie)?|w|we|na reke|na rece|na|dla|z|i|calym|calego',
   'rok|roku|miescie|miasto|powiat\\w*|woj(?:ewodztw\\w*)?|\\d{4}|obecnie|aktualnie|dzis|krajow\\w*|ogolnopolsk\\w*|currently|today',
   'sredni\\w*|przecietn\\w*|miesieczn\\w*|roczn\\w*|pensj\\w*|wynagrodzen\\w*|zarobk\\w*|plac[aeoy]|brutto|netto|median\\w*',
   'what|is|the|of|for|in|average|mean|median|monthly|annual|pay|earnings|wages?|salar(?:y|ies)|gross|net|national|nationwide|city|region|province|voivodeship',
@@ -769,7 +769,7 @@ const NON_PLACE_CONTEXT = new RegExp('^(?:' + [
   'zdaln\\w*|hybryd\\w*|tryb\\w*|form\\w*|system\\w*|wymiar\\w*|godzin\\w*|miesiac\\w*|rok\\w*|czas\\w*',
   'stycz\\w*|lut\\w*|marcu|kwiet\\w*|maju|czerwc\\w*|lipcu|sierp\\w*|wrzes\\w*|pazdzier\\w*|listopad\\w*|grud\\w*',
   'nocy|dzien|weekend\\w*|okolic[ey]|zlot\\w*|zl|pln|euro|eur|usd|gbp|chf|czk|jpy|sek|nok|dkk|cad|aud|huf',
-  'dolar\\w*|funt\\w*|frank\\w*|waluc\\w*|brutto|netto|rece|godzine|skali',
+  'dolar\\w*|funt\\w*|frank\\w*|waluc\\w*|brutto|netto|reke|rece|godzine|skali',
   'january|february|march|april|may|june|july|august|september|october|november|december',
 ].join('|') + ')\\b');
 
