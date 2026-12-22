@@ -351,11 +351,6 @@ export function calculateNetPay(rawArgs: Record<string, unknown>): McpToolEnvelo
       firstMonthNet: result.months[0],
       lastMonthNet: result.months[11],
       months: result.months,
-      monthlyBreakdown: result.months.map((netVal, idx) => ({
-        month: idx + 1,
-        monthName: MONTH_NAMES[idx],
-        net: netVal,
-      })),
       deductionsAvgMonthly: {
         socialTotal: result.social,
         pensionAndDisabilityFirstMonth: firstMonthPensionAndDisability,
@@ -390,7 +385,6 @@ export function calculateNetPay(rawArgs: Record<string, unknown>): McpToolEnvelo
             hypotheticalNetIfEnacted: PIT_PENDING ? uop(gross, { ...uopOpts, t: T2027_NEW }).net : null,
           }
         : null,
-      canonicalUrl,
       calculatorUrl: CALCULATOR_URL,
     },
     explanation,
@@ -660,8 +654,6 @@ export function compareContracts(rawArgs: Record<string, unknown>): McpToolEnvel
     ratesYear: year,
     data: {
       type: 'calculation',
-      ratesYear: year,
-      disclaimer: CALC_DISCLAIMER,
       assumptions: {
         uop: {
           gross,

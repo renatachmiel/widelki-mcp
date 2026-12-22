@@ -25,27 +25,28 @@ registerHooks({
 
 const { default: worker } = await import('../mcp/src/index.ts');
 
-// Context-cost ceilings (UTF-8 bytes, ~20-25% headroom over v0.2.1 baseline) so tool descriptions
-// and responses do not silently bloat client context windows across releases.
+// Context-cost ceilings (UTF-8 bytes) so tool descriptions and canonical responses
+// do not silently bloat client context windows above the 50,000 B 4-tool target.
 const BUDGETS = {
   initialize: 6_500, // baseline ~5,234 B
   toolsList: 10_000, // baseline ~8,202 B (4 tools)
   maxToolCount: 6,
+  maxTotalToolCallBytes: 50_000, // canonical 4-tool baseline 48,390 B
   toolCalls: [
     {
       name: 'find_occupation',
       args: { query: 'programista' },
-      maxBytes: 8_200, // compact baseline ~6,503 B
+      maxBytes: 7_000, // compact baseline 6,503 B
     },
     {
       name: 'get_occupation_salary',
       args: { code: '251', level: 'typical' },
-      maxBytes: 18_000, // compact baseline ~14,573 B
+      maxBytes: 14_000, // compact baseline 13,191 B
     },
     {
       name: 'calculate_net_pay',
       args: { amount: 10_000, mode: 'gross', year: 2026 },
-      maxBytes: 13_000, // compact baseline ~10,253 B
+      maxBytes: 9_500, // compact baseline 8,897 B
     },
     {
       name: 'compare_contracts',
@@ -56,7 +57,7 @@ const BUDGETS = {
         b2bFlatRate: 0.12,
         b2bSocialInsurance: 'full',
       },
-      maxBytes: 22_500, // compact baseline ~18,263 B (content + structuredContent)
+      maxBytes: 20_500, // compact baseline 19,799 B (content + structuredContent)
     },
   ],
 };
@@ -133,3 +134,21 @@ for (const tc of BUDGETS.toolCalls) {
     );
   });
 }
+
+test('combined canonical 4-tool wire total stays within 50,000 B context budget', async () => {
+  let totalBytes = 0;
+  for (const tc of BUDGETS.toolCalls) {
+    const { bytes, json } = await mcpPost({
+      jsonrpc: '2.0',
+      id: 10,
+      method: 'tools/call',
+      params: { name: tc.name, arguments: tc.args },
+    });
+    assert.ok(json.result && !json.result.isError, `${tc.name} returned error`);
+    totalBytes += bytes;
+  }
+  assert.ok(
+    totalBytes <= BUDGETS.maxTotalToolCallBytes,
+    `combined canonical 4-tool wire total ${totalBytes} B exceeds budget ${BUDGETS.maxTotalToolCallBytes} B`,
+  );
+});

@@ -405,7 +405,8 @@ test('Rate year follows the selected ruleset, including on errors, independently
   }
   const autoCmp = (await callToolHttp('compare_contracts', { gross: 10_000 })).envelope;
   checkRates(autoCmp, year, { isComparison: true });
-  assert.equal(autoCmp.data.ratesYear, year);
+  assert.equal(autoCmp.ratesYear, year);
+  assert.equal(autoCmp.data.ratesYear, undefined);
   assert.equal(autoCmp.asOfDate, employment.asOfDate);
   for (const explicit of [2026, 2027]) {
     const netRes = (await net({ amount: 10_000, year: explicit })).envelope;
@@ -518,7 +519,7 @@ test('Penny-level parity across 20 amounts: 2026/2027 employment, PPK, youth rel
     assert.deepEqual(envCmp.data.mandate.variants.studentUnder26, expectedZlStudent);
     assert.match(envCmp.disclaimer, /calculation/i);
     assert.match(envCmp.disclaimer, /not tax or legal advice/i);
-    assert.equal(envCmp.data.disclaimer, envCmp.disclaimer);
+    assert.equal(envCmp.data.disclaimer, undefined);
     for (const urlVal of Object.values(envCmp.data.relatedUrls)) {
       assert.equal(new URL(urlVal).searchParams.get('utm_source'), 'mcp');
     }
@@ -530,7 +531,7 @@ test('Penny-level parity across 20 amounts: 2026/2027 employment, PPK, youth rel
     const { envelope: envCmp27 } = await callToolHttp('compare_contracts', { gross, year: 2027 });
     assertUnifiedEnvelope(envCmp27);
     assert.equal(envCmp27.ratesYear, 2027);
-    assert.equal(envCmp27.data.ratesYear, 2027);
+    assert.equal(envCmp27.data.ratesYear, undefined);
     assert.equal(envCmp27.data.uop.netAvgMonthly, expected27.net);
     assert.equal(envCmp27.data.uop.employerCostAvgMonthly, expected27.erCost);
     assert.equal(envCmp27.data.b2b.breakEvenInvoiceNet, expectedBe27);
@@ -1083,7 +1084,10 @@ test('Codex audit regression covers all 15 prompts through MCP tools/call', asyn
       assert.equal(result.data.assumptions.ppk, true);
       assert.equal(result.data.gross, 14_654);
       assert.equal(result.data.firstMonthNet, 9_999.82);
-      assert.equal(result.data.monthlyBreakdown[0].month, 1);
+      assert.equal(result.data.months.length, 12);
+      assert.equal(result.data.months[0], result.data.firstMonthNet);
+      assert.equal(result.data.monthlyBreakdown, undefined);
+      assert.equal(result.data.canonicalUrl, undefined);
       const compare = result.nextSteps.find(({ tool }) => tool === 'compare_contracts');
       assert.equal(compare.arguments.ppk, true);
       assert.match(compare.description, /2026 rates/);
@@ -1654,9 +1658,20 @@ test('Occupation pay handles conflicting identifiers, statutory roles, source da
     level: 'senior',
     region: 'warszawa',
   });
+  const decileList = (obj) => [obj.d1, obj.d2, obj.d3, obj.d4, obj.d5_median, obj.d6, obj.d7, obj.d8, obj.d9];
   assertUnifiedEnvelope(progPay);
-  assert.deepEqual(progPay.data.rawDeciles2024.values, expectedGus251.raw);
-  assert.deepEqual(progPay.data.decilesIndexed.values, expectedGus251.d);
+  assert.deepEqual(decileList(progPay.data.rawDeciles2024), expectedGus251.raw);
+  assert.equal(progPay.data.rawDeciles2024.values, undefined);
+  assert.deepEqual(decileList(progPay.data.decilesIndexed), expectedGus251.d);
+  assert.equal(progPay.data.decilesIndexed.values, undefined);
+  assert.equal(progPay.data.decilesIndexed.minWageFloorApplied, false);
+  assert.equal(progPay.data.decilesIndexed.unflooredValues, undefined);
+  assert.equal(progPay.data.bandEstimate.minWageFloorApplied, false);
+  assert.equal(progPay.data.bandEstimate.unflooredLowGross, undefined);
+  assert.equal(progPay.data.bandEstimate.unflooredMidGross, undefined);
+  assert.equal(progPay.data.bandEstimate.unflooredHighGross, undefined);
+  assert.equal(progPay.data.method, undefined);
+  assert.equal(progPay.data.canonicalUrl, undefined);
   assert.equal(progPay.data.netAndEmployerCostAtMedian.employerCostRounded10, employerCost(expectedGus251.median));
   assert.match(progPay.method, /October 2024/);
 
@@ -1676,6 +1691,14 @@ test('Occupation pay handles conflicting identifiers, statutory roles, source da
   assert.equal(lowBand.data.bandEstimate.minWageFloorApplied, true);
   assert.equal(lowBand.data.bandEstimate.lowGross, T2027.minWage);
   assert.ok(lowBand.data.bandEstimate.unflooredLowGross < T2027.minWage);
+  assert.equal(typeof lowBand.data.bandEstimate.unflooredMidGross, 'number');
+  assert.equal(typeof lowBand.data.bandEstimate.unflooredHighGross, 'number');
+  const flooredGroup = gusJson.groups.find((g) => Math.round((g.d[0] * INDEX.factor) / 10) * 10 < T2027.minWage);
+  if (flooredGroup) {
+    const { envelope: flooredPay } = await callToolHttp('get_occupation_salary', { code: flooredGroup.c });
+    assert.equal(flooredPay.data.decilesIndexed.minWageFloorApplied, true);
+    assert.equal(flooredPay.data.decilesIndexed.unflooredValues.length, 9);
+  }
 
   const r10 = (v) => Math.round(v / 10) * 10;
   const { envelope: progTypical } = await callToolHttp('get_occupation_salary', {
@@ -1786,7 +1809,9 @@ test('get_occupation_salary normalizes Polish slugs and suggests close matches o
     assert.notEqual(rawResult.isError, true, `Expected "${inputSlug}" to resolve to "${expectedSlug}"`);
     assertUnifiedEnvelope(envelope);
     assert.equal(envelope.data[slugField], expectedSlug);
-    assert.match(envelope.data.canonicalUrl, new RegExp(`/zarobki/${expectedSlug}/`));
+    assert.match(envelope.url, new RegExp(`/zarobki/${expectedSlug}/`));
+    assert.equal(envelope.data.canonicalUrl, undefined);
+    assert.equal(envelope.data.method, undefined);
   }
 
   for (const [typoSlug, expectedSuggestion] of [
@@ -2975,32 +3000,32 @@ test('MCP tools emit consistent utm_source=mcp URLs with deferred tagging and ho
   // get_occupation_salary: role slug, GUS code with query param, and statutory role
   {
     const { envelope } = await callToolHttp('get_occupation_salary', { slug: 'programista' });
-    assert.equal(envelope.data.canonicalUrl, `${SITE_ORIGIN}/zarobki/programista/?utm_source=mcp`);
-    assert.equal(envelope.url, envelope.data.canonicalUrl);
+    assert.equal(envelope.url, `${SITE_ORIGIN}/zarobki/programista/?utm_source=mcp`);
+    assert.equal(envelope.data.canonicalUrl, undefined);
   }
   {
     const { envelope } = await callToolHttp('get_occupation_salary', { code: '111' });
-    assert.match(envelope.data.canonicalUrl, /^https:\/\/widelkiplacowe\.pl\/widelki-dla-stanowiska\/\?q=.+&utm_source=mcp$/);
-    assert.equal(envelope.url, envelope.data.canonicalUrl);
+    assert.match(envelope.url, /^https:\/\/widelkiplacowe\.pl\/widelki-dla-stanowiska\/\?q=.+&utm_source=mcp$/);
+    assert.equal(envelope.data.canonicalUrl, undefined);
   }
   {
     const { envelope } = await callToolHttp('get_occupation_salary', { slug: 'policjant' });
-    assert.equal(envelope.data.canonicalUrl, `${SITE_ORIGIN}/zarobki/policjant/?utm_source=mcp`);
-    assert.equal(envelope.url, envelope.data.canonicalUrl);
+    assert.equal(envelope.url, `${SITE_ORIGIN}/zarobki/policjant/?utm_source=mcp`);
+    assert.equal(envelope.data.canonicalUrl, undefined);
   }
 
   // calculate_net_pay: canonical amount and non-canonical amount
   {
     const { envelope } = await callToolHttp('calculate_net_pay', { amount: 10_000, mode: 'gross' });
-    assert.equal(envelope.data.canonicalUrl, `${SITE_ORIGIN}/ile-na-reke/10000-brutto/?utm_source=mcp`);
+    assert.equal(envelope.url, `${SITE_ORIGIN}/ile-na-reke/10000-brutto/?utm_source=mcp`);
     assert.equal(envelope.data.calculatorUrl, `${SITE_ORIGIN}/kalkulator-wynagrodzen/?utm_source=mcp`);
-    assert.equal(envelope.url, envelope.data.canonicalUrl);
+    assert.equal(envelope.data.canonicalUrl, undefined);
   }
   {
     const { envelope } = await callToolHttp('calculate_net_pay', { amount: 12_345, mode: 'gross' });
-    assert.equal(envelope.data.canonicalUrl, `${SITE_ORIGIN}/kalkulator-wynagrodzen/?utm_source=mcp`);
+    assert.equal(envelope.url, `${SITE_ORIGIN}/kalkulator-wynagrodzen/?utm_source=mcp`);
     assert.equal(envelope.data.calculatorUrl, `${SITE_ORIGIN}/kalkulator-wynagrodzen/?utm_source=mcp`);
-    assert.equal(envelope.url, envelope.data.canonicalUrl);
+    assert.equal(envelope.data.canonicalUrl, undefined);
   }
 
   // compare_contracts: hoisted static relatedUrls and envelope url
