@@ -515,16 +515,8 @@ test('Penny-level parity across 20 amounts: 2026/2027 employment, PPK, youth rel
     assert.equal(envCmp.data.b2b.atSameNominalAmount.healthContribution, expectedB2bSame.health);
     assert.equal(envCmp.data.b2b.atEmployerBudget.netInPocketAvgMonthly, expectedB2bBudget.net);
     assert.deepEqual(envCmp.data.mandate.selected, expectedZlPit2);
-    assert.equal(envCmp.data.mandate.variants, undefined);
-    const { envelope: envCmpNoPit2 } = await callToolHttp('compare_contracts', { gross, year: 2026, mandatePit2: false });
-    assert.deepEqual(envCmpNoPit2.data.mandate.selected, expectedZlNoPit2);
-    const { envelope: envCmpStudent } = await callToolHttp('compare_contracts', {
-      gross,
-      year: 2026,
-      mandateStudent: true,
-      mandatePit2: false,
-    });
-    assert.deepEqual(envCmpStudent.data.mandate.selected, expectedZlStudent);
+    assert.deepEqual(envCmp.data.mandate.variants.standardWithoutPit2, expectedZlNoPit2);
+    assert.deepEqual(envCmp.data.mandate.variants.studentUnder26, expectedZlStudent);
     assert.match(envCmp.disclaimer, /calculation/i);
     assert.match(envCmp.disclaimer, /not tax or legal advice/i);
     assert.equal(envCmp.data.disclaimer, undefined);
