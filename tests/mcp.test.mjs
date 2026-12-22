@@ -3067,6 +3067,62 @@ test('a GUS group code is found with or without a place', async () => {
   }
 });
 
+test('GUS group codes resolve across phrased, seniority, nationwide, and comparison queries without false positives', async () => {
+  for (const [query, expectedRegion, expectedLevel] of [
+    ['pensja 251', 'polska', 'typical'],
+    ['salary 251', 'polska', 'typical'],
+    ['ile zarabia 251', 'polska', 'typical'],
+    ['ile zarabia 251 w Warszawie', 'warszawa', 'typical'],
+    ['senior 251', 'polska', 'senior'],
+    ['senior 251 w Warszawie', 'warszawa', 'senior'],
+    ['251 w Polsce', 'polska', 'typical'],
+  ]) {
+    const { envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(envelope.data.intent, undefined, query);
+    assert.equal(envelope.data.ambiguous, false, query);
+    assert.equal(envelope.data.matches[0]?.code, '251', query);
+    assert.equal(envelope.data.matches[0]?.matchQuality, 'exact', query);
+    assert.equal(envelope.data.detectedContext.region, expectedRegion, query);
+    assert.equal(envelope.data.detectedContext.level, expectedLevel, query);
+    assert.equal(envelope.nextSteps[0]?.tool, 'get_occupation_salary', query);
+    assert.equal(envelope.nextSteps[0]?.arguments?.code, '251', query);
+    if (expectedLevel !== 'typical') {
+      assert.equal(envelope.nextSteps[0]?.arguments?.level, expectedLevel, query);
+    }
+    if (expectedRegion !== 'polska') {
+      assert.equal(envelope.nextSteps[0]?.arguments?.region, expectedRegion, query);
+    }
+  }
+
+  {
+    const { envelope } = await callToolHttp('find_occupation', { query: '251 Warszawa vs Kraków' });
+    assert.equal(envelope.data.intent, 'compare_locations');
+    assert.equal(envelope.data.ambiguous, false);
+    assert.equal(envelope.data.matches[0]?.code, '251');
+    assert.equal(envelope.data.matches[0]?.matchQuality, 'exact');
+    assert.deepEqual(
+      envelope.nextSteps.map((step) => step.arguments),
+      [
+        { code: '251', region: 'warszawa' },
+        { code: '251', region: 'małopolskie' },
+      ],
+    );
+  }
+
+  for (const query of ['pensja 15000', 'pensja 2026', 'senior w Warszawie', '999', 'pensja 999', '000', '251 zł']) {
+    const { envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(envelope.data.intent, undefined, query);
+    assert.deepEqual(envelope.data.matches, [], query);
+  }
+
+  // Extra non-stripped words fall through to phrase search instead of direct code matching.
+  {
+    const { envelope } = await callToolHttp('find_occupation', { query: 'programista 251' });
+    assert.equal(envelope.data.matches[0]?.code, '251');
+    assert.equal(envelope.data.matches[0]?.roleSlug, 'programista');
+  }
+});
+
 test('unknown parameter errors stay short', () => {
   const args = Object.fromEntries(Array.from({ length: 5_000 }, (_, i) => [`unknown${i}`, 1]));
   assert.throws(() => assertAllowedKeys(args, ['gross'], 'compare_contracts'), (err) => {
