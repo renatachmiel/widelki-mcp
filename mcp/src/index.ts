@@ -27,7 +27,7 @@ const SERVICE_LINKS = [
 
 interface JsonRpcRequest {
   jsonrpc: '2.0';
-  id?: string | number | null;
+  id?: string | number;
   method: string;
   params?: Record<string, unknown>;
 }
@@ -150,7 +150,7 @@ function isJsonRpcMessage(msg: unknown): msg is JsonRpcRequest {
   if (typeof msg !== 'object' || msg === null || Array.isArray(msg)) return false;
   const m = msg as Record<string, unknown>;
   return m.jsonrpc === '2.0' && typeof m.method === 'string' && m.method.length > 0 &&
-    (m.id == null || typeof m.id === 'string' || (typeof m.id === 'number' && Number.isFinite(m.id)));
+    (!Object.prototype.hasOwnProperty.call(m, 'id') || typeof m.id === 'string' || (typeof m.id === 'number' && Number.isFinite(m.id)));
 }
 
 function handleSingleMessage(msg: unknown): { response: JsonRpcResponse | null; negotiatedVersion?: string } {
