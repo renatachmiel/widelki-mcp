@@ -86,6 +86,7 @@ export function norm(raw: string): string {
     .replace(/ł/g, 'l')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
+    .replace(/(?<=[a-z0-9])[\u2010-\u2015\u2212](?=[a-z0-9])/g, '-')
     .replace(/[^a-z0-9+#.&/ -]+/g, ' ')
     .replace(/\.(?=\s|$)/g, '')
     .replace(/\s+/g, ' ')
@@ -478,19 +479,27 @@ const ENGLISH_REGIONS = [
   ['silesia', 'śląskie'],
 ] as const; // More specific phrases precede their overlapping aliases.
 
+function withSpacedVariant([alias, slug]: readonly [string, string]): [string, string][] {
+  return alias.includes('-')
+    ? [[alias, slug], [alias.replace(/-/g, ' '), slug]]
+    : [[alias, slug]];
+}
+
 const VOIVODESHIPS = Object.keys(gus.regions).filter((slug) => slug.endsWith('ie'));
-const REGION_ALIASES = new Map([
-  ...Object.entries(CITIES).flatMap(([slug, aliases]) => aliases.map((alias) => [alias, slug] as const)),
-  ...ENGLISH_REGIONS,
-  ...VOIVODESHIPS.flatMap((slug) => {
-    const name = norm(slug);
-    const stem = name.slice(0, -1);
-    return [name, `${stem}m`, `${stem}ego`].map((alias) => [alias, slug] as const);
-  }),
-  ...['mazowsze', 'mazowszu', 'mazowsza', 'masovia', 'mazovia', 'masovian'].map((alias) => [alias, 'mazowieckie'] as const),
-  ['mazowieckie-reg', 'mazowieckie-reg'],
-  ...['polska', 'polsce', 'polski', 'poland'].map((alias) => [alias, 'polska'] as const),
-]);
+const REGION_ALIASES = new Map(
+  [
+    ...Object.entries(CITIES).flatMap(([slug, aliases]) => aliases.map((alias) => [alias, slug] as const)),
+    ...ENGLISH_REGIONS,
+    ...VOIVODESHIPS.flatMap((slug) => {
+      const name = norm(slug);
+      const stem = name.slice(0, -1);
+      return [name, `${stem}m`, `${stem}ego`].map((alias) => [alias, slug] as const);
+    }),
+    ...['mazowsze', 'mazowszu', 'mazowsza', 'masovia', 'mazovia', 'masovian'].map((alias) => [alias, 'mazowieckie'] as const),
+    ['mazowieckie-reg', 'mazowieckie-reg'] as const,
+    ...['polska', 'polsce', 'polski', 'poland'].map((alias) => [alias, 'polska'] as const),
+  ].flatMap(withSpacedVariant),
+);
 const WORD_CHAR = /[a-z0-9_]/;
 const REGION_TOKEN_G = /[a-z0-9]+/g;
 const REGION_BY_FIRST = new Map<string, string[]>();
@@ -726,11 +735,11 @@ function matchMazoviaScope(query: string) {
   return null;
 }
 
-function findRegion(query: string, locations = matchedLocations(query)): { slug: string | null; phrase: string } {
+function findRegion(query: string, locations = matchedLocations(query)): { slug: string | null; phrase: string; index: number } {
   const scope = matchMazoviaScope(query);
-  if (scope) return { slug: scope.region, phrase: scope.match[0] };
+  if (scope) return { slug: scope.region, phrase: scope.match[0], index: scope.match.index };
   const location = locations.find(({ region }) => region !== 'polska') ?? locations[0];
-  return { slug: location?.region ?? 'polska', phrase: location?.phrase ?? '' };
+  return { slug: location?.region ?? 'polska', phrase: location?.phrase ?? '', index: location?.index ?? -1 };
 }
 
 function regionalPayPath(place: string): string {
@@ -1241,6 +1250,9 @@ function suggestCodes(raw: string, maxCount = 5): string[] {
     .map(([c]) => c);
 }
 
+const LEADING_REGION_WRAPPER = /^(?:(?:w|we|in|na)(?: |$))?(?:(?:woj|wojewodztwo|wojewodztwie|wojewodztwa|miasto|miescie|region|regionie|voivodeship|province)(?: |$))?$/;
+const TRAILING_REGION_WRAPPER = /^(?:voivodeship|province|region)?(?: ?pl)?$/;
+
 function resolveRegionSlug(input: unknown): string {
   if (input === undefined) return 'polska';
   if (typeof input !== 'string') {
@@ -1275,7 +1287,19 @@ function resolveRegionSlug(input: unknown): string {
     new Set(locations.filter(({ region }) => region !== 'polska').map(({ name }) => name)).size > 1) {
     throw new ToolInputError('Use one region per call. Call get_occupation_salary separately for each supported data region.');
   }
-  if (detected.phrase) return detected.slug;
+  if (detected.phrase && detected.index >= 0) {
+    const rest = locations
+      .filter(({ index, region }) => index !== detected.index && region === 'polska')
+      .reduceRight(
+        (text, { index, phrase }) => text.slice(0, index) + ' '.repeat(phrase.length) + text.slice(index + phrase.length),
+        n,
+      );
+    const before = rest.slice(0, detected.index).trim();
+    const after = rest.slice(detected.index + detected.phrase.length).trim();
+    if (LEADING_REGION_WRAPPER.test(before) && TRAILING_REGION_WRAPPER.test(after)) {
+      return detected.slug;
+    }
+  }
   throw new ToolInputError(
     `Unknown region "${input}". Use "polska" for all of Poland, "warszawa", "mazowieckie-reg", or a voivodeship name such as "małopolskie".`,
   );
