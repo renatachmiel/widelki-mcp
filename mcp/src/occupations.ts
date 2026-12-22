@@ -488,7 +488,19 @@ const REGION_ALIASES = new Map([
   ['mazowieckie-reg', 'mazowieckie-reg'],
   ...['polska', 'polsce', 'polski', 'poland'].map((alias) => [alias, 'polska'] as const),
 ]);
-const REGION_PATTERN_G = new RegExp(`\\b(?:${[...REGION_ALIASES.keys()].sort((a, b) => b.length - a.length).join('|')})\\b`, 'g');
+const WORD_CHAR = /[a-z0-9_]/;
+const REGION_TOKEN_G = /[a-z0-9]+/g;
+const REGION_BY_FIRST = new Map<string, string[]>();
+for (const alias of REGION_ALIASES.keys()) {
+  const firstToken = FIRST_ALNUM_TOKEN.exec(alias)?.[0];
+  if (!firstToken) continue;
+  const bucket = REGION_BY_FIRST.get(firstToken);
+  if (bucket) bucket.push(alias);
+  else REGION_BY_FIRST.set(firstToken, [alias]);
+}
+for (const bucket of REGION_BY_FIRST.values()) {
+  bucket.sort((a, b) => b.length - a.length);
+}
 const MAX_REGION_WORDS = Math.max(...[...REGION_ALIASES.keys()].map((k) => k.split(' ').length));
 
 const LOCATION_NAMES = new Map(([
@@ -532,6 +544,10 @@ const FOREIGN_PLACES = [
   ['Outside Poland', /\b(?:zagranic(?:a|e|y)|za granic(?:a|e)|abroad|outside poland)\b/g],
 ] as const;
 
+const FOREIGN_PLACES_ANY = new RegExp(
+  FOREIGN_PLACES.map(([, pattern]) => `(?:${pattern.source})`).join('|'),
+);
+
 function isEmployerPlace(prefix: string): boolean {
   const trimmed = prefix.trimEnd();
   return /\b(?:firm(?:a|y|ie|e)|pracodawc(?:a|y|e)|klient(?:a|em|owi)?|company|employer|client) (?:z|ze|from|based in|z siedziba w)$/.test(trimmed)
@@ -540,6 +556,7 @@ function isEmployerPlace(prefix: string): boolean {
 }
 
 function findForeignPlaces(query: string): string[] {
+  if (!FOREIGN_PLACES_ANY.test(query)) return [];
   const hits = FOREIGN_PLACES.flatMap(([label, pattern]) => [...query.matchAll(pattern)].flatMap((match) => {
     const before = query.slice(0, match.index);
     const after = query.slice(match.index + match[0].length);
@@ -564,15 +581,33 @@ function matchedLocations(query: string) {
   const scope = matchMazoviaScope(query);
   const scopeStart = scope?.match.index ?? -1;
   const scopeEnd = scopeStart + (scope?.match[0].length ?? 0);
-  const locations = [...query.matchAll(REGION_PATTERN_G)]
-    .filter((match) => (match.index + match[0].length <= scopeStart || match.index >= scopeEnd)
-      && !isEmployerPlace(query.slice(0, match.index)))
-    .map((match) => ({
-      name: LOCATION_NAMES.get(match[0]) ?? match[0],
-      region: REGION_ALIASES.get(match[0])!,
-      phrase: match[0],
-      index: match.index,
-    }));
+  const locations: { name: string; region: string; phrase: string; index: number }[] = [];
+  let cursor = 0;
+  REGION_TOKEN_G.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = REGION_TOKEN_G.exec(query)) !== null) {
+    const index = match.index;
+    if (index < cursor) continue;
+    if (index > 0 && WORD_CHAR.test(query[index - 1])) continue;
+    const candidates = REGION_BY_FIRST.get(match[0]);
+    if (!candidates) continue;
+    for (let i = 0; i < candidates.length; i++) {
+      const phrase = candidates[i];
+      const end = index + phrase.length;
+      if (!query.startsWith(phrase, index)) continue;
+      if (end < query.length && WORD_CHAR.test(query[end])) continue;
+      cursor = end;
+      if ((end <= scopeStart || index >= scopeEnd) && !isEmployerPlace(query.slice(0, index))) {
+        locations.push({
+          name: LOCATION_NAMES.get(phrase) ?? phrase,
+          region: REGION_ALIASES.get(phrase)!,
+          phrase,
+          index,
+        });
+      }
+      break;
+    }
+  }
   if (scope?.region) {
     locations.push({ name: scope.name, region: scope.region, phrase: scope.match[0], index: scopeStart });
     locations.sort((a, b) => a.index - b.index);
