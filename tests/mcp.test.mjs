@@ -269,10 +269,20 @@ test('Streamable HTTP negotiation, JSON-RPC batches, protocol errors, and the 64
   const versionData = await assertRpcError(await mcpPost(ping, { 'MCP-Protocol-Version': '1999-01-01' }), 400, -32600, null);
   assert.deepEqual(versionData.supported, workerModule.SUPPORTED_PROTOCOL_VERSIONS);
 
-  for (const [method, path, status] of [['GET', '/mcp', 405], ['DELETE', '/mcp', 405], ['PUT', '/mcp', 405], ['GET', '/missing', 404]]) {
+  for (const [method, path, status, allow] of [
+    ['GET', '/mcp', 405, 'POST, OPTIONS'],
+    ['DELETE', '/mcp', 405, 'POST, OPTIONS'],
+    ['PUT', '/mcp', 405, 'POST, OPTIONS'],
+    ['DELETE', '/health', 405, 'GET, HEAD, OPTIONS'],
+    ['POST', '/health', 405, 'GET, HEAD, OPTIONS'],
+    ['PUT', '/health', 405, 'GET, HEAD, OPTIONS'],
+    ['DELETE', '/', 405, 'GET, HEAD, POST, OPTIONS'],
+    ['PUT', '/', 405, 'GET, HEAD, POST, OPTIONS'],
+    ['GET', '/missing', 404, null],
+  ]) {
     const res = await worker.fetch(new Request(`https://mcp.widelkiplacowe.pl${path}`, { method }));
     assert.equal(res.status, status);
-    if (status === 405) assert.equal(res.headers.get('Allow'), 'POST, OPTIONS');
+    assert.equal(res.headers.get('Allow'), allow);
     const body = await res.json();
     assert.equal(typeof body.error, 'string');
     assertProvenance(body, null);
@@ -280,9 +290,17 @@ test('Streamable HTTP negotiation, JSON-RPC batches, protocol errors, and the 64
   }
   const options = await worker.fetch(new Request('https://mcp.widelkiplacowe.pl/mcp', { method: 'OPTIONS' }));
   await assertEmptyResponse(options, 204);
-  for (const [path, status] of [['/mcp', 405], ['/missing', 404]]) {
+  for (const [path, status, allow, contentType] of [
+    ['/health', 200, null, 'application/json; charset=utf-8'],
+    ['/health/', 200, null, 'application/json; charset=utf-8'],
+    ['/', 200, null, 'application/json; charset=utf-8'],
+    ['/mcp', 405, 'POST, OPTIONS', null],
+    ['/missing', 404, null, null],
+  ]) {
     const head = await worker.fetch(new Request(`https://mcp.widelkiplacowe.pl${path}`, { method: 'HEAD' }));
     await assertEmptyResponse(head, status);
+    assert.equal(head.headers.get('Allow'), allow);
+    assert.equal(head.headers.get('Content-Type'), contentType);
   }
 
   const healthRes = await worker.fetch(new Request('https://mcp.widelkiplacowe.pl/health', { method: 'GET' }));
