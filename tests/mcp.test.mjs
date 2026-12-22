@@ -258,6 +258,9 @@ test('Streamable HTTP negotiation, JSON-RPC batches, protocol errors, and the 64
     [ping, { 'MCP-Protocol-Version': '' }, 400, -32600, null],
     [{ ...ping, jsonrpc: '1.0' }, {}, 200, -32600, null],
     [{ ...ping, id: [] }, {}, 200, -32600, null],
+    [{ ...ping, id: null }, {}, 200, -32600, null],
+    [{ jsonrpc: '2.0', id: null, method: 'initialize', params: { protocolVersion: '2025-11-25', capabilities: {} } }, {}, 200, -32600, null],
+    [{ jsonrpc: '2.0', id: null, method: 'tools/call', params: { name: 'calculate_net_pay', arguments: { amount: 10_000, year: 2027 } } }, {}, 200, -32600, null],
     [{ ...ping, params: [] }, {}, 200, -32602, 1],
     [{ ...ping, method: 'unknown/method' }, {}, 200, -32601, 1],
     [{ ...ping, method: 'tools/call', params: {} }, {}, 200, -32602, 1],
@@ -266,6 +269,25 @@ test('Streamable HTTP negotiation, JSON-RPC batches, protocol errors, and the 64
   ]) {
     await assertRpcError(await mcpPost(body, headers), status, code, id);
   }
+  for (const version of workerModule.SUPPORTED_PROTOCOL_VERSIONS) {
+    await assertRpcError(await mcpPost({ ...ping, id: null }, { 'MCP-Protocol-Version': version }), 200, -32600, null);
+  }
+  const batchWithNullId = await mcpPost([
+    { jsonrpc: '2.0', method: 'notifications/initialized' },
+    { jsonrpc: '2.0', id: 0, method: 'ping' },
+    { jsonrpc: '2.0', id: '', method: 'ping' },
+    { jsonrpc: '2.0', id: null, method: 'ping' },
+  ]);
+  assert.equal(batchWithNullId.status, 200);
+  const batchWithNullIdBody = await batchWithNullId.json();
+  assert.equal(batchWithNullIdBody.length, 3);
+  assert.deepEqual(batchWithNullIdBody[0], { jsonrpc: '2.0', id: 0, result: {} });
+  assert.deepEqual(batchWithNullIdBody[1], { jsonrpc: '2.0', id: '', result: {} });
+  assert.equal(batchWithNullIdBody[2].jsonrpc, '2.0');
+  assert.equal(batchWithNullIdBody[2].id, null);
+  assert.equal(batchWithNullIdBody[2].result, undefined);
+  assert.equal(batchWithNullIdBody[2].error.code, -32600);
+  assertProvenance(batchWithNullIdBody[2].error.data, null);
   const versionData = await assertRpcError(await mcpPost(ping, { 'MCP-Protocol-Version': '1999-01-01' }), 400, -32600, null);
   assert.deepEqual(versionData.supported, workerModule.SUPPORTED_PROTOCOL_VERSIONS);
 
