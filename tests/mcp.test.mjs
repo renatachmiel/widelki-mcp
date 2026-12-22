@@ -3039,3 +3039,41 @@ test('MCP tools emit consistent utm_source=mcp URLs with deferred tagging and ho
     assert.equal(envelope.url, `${SITE_ORIGIN}/kalkulator-b2b-uop/?utm_source=mcp`);
   }
 });
+
+test('nationwide follow-up calls keep the requested experience level', async () => {
+  const { envelope: junior } = await callToolHttp('get_occupation_salary', { slug: 'programista', level: 'junior' });
+  const amounts = (envelope) => envelope.nextSteps
+    .filter(({ tool }) => tool !== 'get_occupation_salary')
+    .map(({ arguments: args }) => args.amount ?? args.gross);
+  const { midGross } = junior.data.bandEstimate;
+  assert.deepEqual(amounts(junior), [midGross, midGross]);
+  assert.match(junior.nextSteps[0].description, /for junior level in Poland/);
+
+  const { envelope: typical } = await callToolHttp('get_occupation_salary', { slug: 'programista' });
+  const median = typical.data.netAndEmployerCostAtMedian.medianGross;
+  assert.deepEqual(amounts(typical), [median, median]);
+  assert.notEqual(median, midGross);
+});
+
+test('a GUS group code is found with or without a place', async () => {
+  for (const query of ['251', '251 w Polsce', '251 Poland', '251 w Warszawie',
+    '251 w całej Polsce', '251 all of Poland', '251 nationwide', '251 ogólnopolsko']) {
+    const { envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(envelope.data.matches[0]?.code, '251', query);
+  }
+  for (const query of ['251 brutto', '251 gross', '251 brutto w Polsce']) {
+    const { envelope } = await callToolHttp('find_occupation', { query });
+    assert.deepEqual(envelope.data.matches, [], query);
+  }
+});
+
+test('unknown parameter errors stay short', () => {
+  const args = Object.fromEntries(Array.from({ length: 5_000 }, (_, i) => [`unknown${i}`, 1]));
+  assert.throws(() => assertAllowedKeys(args, ['gross'], 'compare_contracts'), (err) => {
+    assert.match(err.message, /"unknown4" and 4995 more for compare_contracts\./);
+    assert.ok(err.message.length < 500);
+    return true;
+  });
+  assert.throws(() => assertAllowedKeys({ ['x'.repeat(5_000)]: 1 }, ['gross'], 'compare_contracts'),
+    (err) => /^Unknown parameter "x{200}" for/.test(err.message));
+});

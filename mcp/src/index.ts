@@ -45,6 +45,14 @@ interface JsonRpcResponse {
 
 class PayloadTooLargeError extends Error {}
 
+// One IPv6 client usually holds a whole /64 network, so its addresses share one limit.
+function clientKey(ip: string): string {
+  if (!ip.includes(':') || ip.includes('.')) return ip;
+  const [head, tail] = ip.toLowerCase().split('::').map((part) => (part ? part.split(':') : []));
+  const groups = tail ? [...head, ...Array(Math.max(0, 8 - head.length - tail.length)).fill('0'), ...tail] : head;
+  return `${groups.slice(0, 4).map((group) => group.replace(/^0+(?=.)/, '')).join(':')}::/64`;
+}
+
 async function readBodyLimited(request: Request, maxBytes: number): Promise<string> {
   const contentLength = request.headers.get('content-length');
   if (contentLength !== null) {
@@ -373,7 +381,7 @@ export default {
     }
 
     if (env.LIMITER) {
-      const ip = request.headers.get('cf-connecting-ip') ?? 'unknown';
+      const ip = clientKey(request.headers.get('cf-connecting-ip') ?? 'unknown');
       // Each message of a batch counts as one request against the limit.
       const units = Array.isArray(parsed) ? parsed.length : 1;
       let success = true;
@@ -386,7 +394,7 @@ export default {
       }
       if (!success) {
         return jsonResponse(
-          rpcError(null, -32000, `Too many requests: the limit is ${RATE_LIMIT_PER_MINUTE} requests per minute per IP address, and each message of a batch counts. Try again in one minute.`),
+          rpcError(null, -32000, `Too many requests: the limit is ${RATE_LIMIT_PER_MINUTE} requests per minute per IP address (per /64 network for IPv6), and each message of a batch counts. Try again in one minute.`),
           429,
           { 'Retry-After': '60' },
         );

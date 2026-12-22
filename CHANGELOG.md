@@ -6,6 +6,10 @@ This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Nationwide follow-up calls from `get_occupation_salary` use the estimated midpoint for the requested experience level. Without a level they still use the nationwide median.
+- `find_occupation` recognises a GUS group code next to a nationwide qualifier, such as “251 w Polsce”.
+- The rate limit counts IPv6 clients per /64 network.
+- Errors about unknown parameters name the first five and count the rest.
 - When an explicit work location cannot be resolved, `find_occupation` asks for clarification before offering pay. An unmapped Polish locality receives a scope explanation without a substitute estimate.
 - Links from occupation lookup use published titles instead of echoing the full query in the URL.
 

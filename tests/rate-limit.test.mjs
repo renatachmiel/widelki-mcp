@@ -43,3 +43,21 @@ test('rate limit counts each message of a JSON-RPC batch', async () => {
   assert.equal(toolCalls, 60,
     `the limit is 60 requests a minute per IP; one IP got ${toolCalls} calls answered`);
 });
+
+test('rate limit groups IPv6 clients by /64 and keeps IPv4 addresses apart', async () => {
+  const keyFor = async (ip) => {
+    let used;
+    await worker.fetch(new Request('https://mcp.widelkiplacowe.pl/mcp', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'cf-connecting-ip': ip },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+    }), { LIMITER: { async limit({ key }) { used = key; return { success: true }; } } });
+    return used;
+  };
+  const key = await keyFor('2001:db8:1:2::1');
+  assert.equal(await keyFor('2001:0db8:0001:0002:aaaa:bbbb:cccc:dddd'), key);
+  assert.notEqual(await keyFor('2001:db8:1:3::1'), key);
+  assert.equal(await keyFor('2001:db8::1'), await keyFor('2001:db8:0:0:5::1'));
+  assert.equal(await keyFor('198.51.100.9'), '198.51.100.9');
+  assert.notEqual(await keyFor('198.51.100.9'), await keyFor('198.51.100.10'));
+});
