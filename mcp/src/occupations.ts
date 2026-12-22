@@ -488,7 +488,19 @@ const REGION_ALIASES = new Map([
   ['mazowieckie-reg', 'mazowieckie-reg'],
   ...['polska', 'polsce', 'polski', 'poland'].map((alias) => [alias, 'polska'] as const),
 ]);
-const REGION_PATTERN_G = new RegExp(`\\b(?:${[...REGION_ALIASES.keys()].sort((a, b) => b.length - a.length).join('|')})\\b`, 'g');
+const WORD_CHAR = /[a-z0-9_]/;
+const REGION_TOKEN_G = /[a-z0-9]+/g;
+const REGION_BY_FIRST = new Map<string, string[]>();
+for (const alias of REGION_ALIASES.keys()) {
+  const firstToken = FIRST_ALNUM_TOKEN.exec(alias)?.[0];
+  if (!firstToken) continue;
+  const bucket = REGION_BY_FIRST.get(firstToken);
+  if (bucket) bucket.push(alias);
+  else REGION_BY_FIRST.set(firstToken, [alias]);
+}
+for (const bucket of REGION_BY_FIRST.values()) {
+  bucket.sort((a, b) => b.length - a.length);
+}
 const MAX_REGION_WORDS = Math.max(...[...REGION_ALIASES.keys()].map((k) => k.split(' ').length));
 
 const LOCATION_NAMES = new Map(([
@@ -532,6 +544,10 @@ const FOREIGN_PLACES = [
   ['Outside Poland', /\b(?:zagranic(?:a|e|y)|za granic(?:a|e)|abroad|outside poland)\b/g],
 ] as const;
 
+const FOREIGN_PLACES_ANY = new RegExp(
+  FOREIGN_PLACES.map(([, pattern]) => `(?:${pattern.source})`).join('|'),
+);
+
 function isEmployerPlace(prefix: string): boolean {
   const trimmed = prefix.trimEnd();
   return /\b(?:firm(?:a|y|ie|e)|pracodawc(?:a|y|e)|klient(?:a|em|owi)?|company|employer|client) (?:z|ze|from|based in|z siedziba w)$/.test(trimmed)
@@ -540,6 +556,7 @@ function isEmployerPlace(prefix: string): boolean {
 }
 
 function findForeignPlaces(query: string): string[] {
+  if (!FOREIGN_PLACES_ANY.test(query)) return [];
   const hits = FOREIGN_PLACES.flatMap(([label, pattern]) => [...query.matchAll(pattern)].flatMap((match) => {
     const before = query.slice(0, match.index);
     const after = query.slice(match.index + match[0].length);
@@ -564,15 +581,33 @@ function matchedLocations(query: string) {
   const scope = matchMazoviaScope(query);
   const scopeStart = scope?.match.index ?? -1;
   const scopeEnd = scopeStart + (scope?.match[0].length ?? 0);
-  const locations = [...query.matchAll(REGION_PATTERN_G)]
-    .filter((match) => (match.index + match[0].length <= scopeStart || match.index >= scopeEnd)
-      && !isEmployerPlace(query.slice(0, match.index)))
-    .map((match) => ({
-      name: LOCATION_NAMES.get(match[0]) ?? match[0],
-      region: REGION_ALIASES.get(match[0])!,
-      phrase: match[0],
-      index: match.index,
-    }));
+  const locations: { name: string; region: string; phrase: string; index: number }[] = [];
+  let cursor = 0;
+  REGION_TOKEN_G.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = REGION_TOKEN_G.exec(query)) !== null) {
+    const index = match.index;
+    if (index < cursor) continue;
+    if (index > 0 && WORD_CHAR.test(query[index - 1])) continue;
+    const candidates = REGION_BY_FIRST.get(match[0]);
+    if (!candidates) continue;
+    for (let i = 0; i < candidates.length; i++) {
+      const phrase = candidates[i];
+      const end = index + phrase.length;
+      if (!query.startsWith(phrase, index)) continue;
+      if (end < query.length && WORD_CHAR.test(query[end])) continue;
+      cursor = end;
+      if ((end <= scopeStart || index >= scopeEnd) && !isEmployerPlace(query.slice(0, index))) {
+        locations.push({
+          name: LOCATION_NAMES.get(phrase) ?? phrase,
+          region: REGION_ALIASES.get(phrase)!,
+          phrase,
+          index,
+        });
+      }
+      break;
+    }
+  }
   if (scope?.region) {
     locations.push({ name: scope.name, region: scope.region, phrase: scope.match[0], index: scopeStart });
     locations.sort((a, b) => a.index - b.index);
@@ -1303,6 +1338,7 @@ export interface SearchOccupationResult {
 const SEARCH_ALLOWED_KEYS = ['query', 'limit'] as const;
 const SALARY_ALLOWED_KEYS = ['slug', 'code', 'level', 'region'] as const;
 const GUS_TABLES = 'Table 13 (deciles by occupation group); Table 2 (regional wages in the private sector)';
+const SEARCH_FALLBACK_URL = withUtm('/widelki-dla-stanowiska/');
 
 export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnvelope<SearchOccupationResult> {
   assertAllowedKeys(rawArgs, SEARCH_ALLOWED_KEYS, 'find_occupation');
@@ -1485,7 +1521,7 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
       roleName: null,
       relatedCodes: [],
       matchQuality: 'exact',
-      url: withUtm(`/widelki-dla-stanowiska/?q=${encodeURIComponent(g.n)}`),
+      url: `/widelki-dla-stanowiska/?q=${encodeURIComponent(g.n)}`,
     });
   }
 
@@ -1506,7 +1542,7 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
         roleName: u.name,
         relatedCodes: [],
         matchQuality: 'statutory',
-        url: withUtm(`/zarobki/${u.slug}/`),
+        url: `/zarobki/${u.slug}/`,
       });
       continue;
     }
@@ -1522,7 +1558,7 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
         roleName: o.name,
         relatedCodes: hint ? [hint] : [],
         matchQuality: 'statutory',
-        url: withUtm(`/zarobki/${o.slug}/`),
+        url: `/zarobki/${o.slug}/`,
       });
       continue;
     }
@@ -1539,7 +1575,7 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
       roleName: role?.name ?? null,
       relatedCodes: role?.extra ?? [],
       matchQuality: isExact ? 'exact' : 'alias',
-      url: withUtm(role ? `/zarobki/${role.slug}/` : `/widelki-dla-stanowiska/?q=${encodeURIComponent(g.n)}`),
+      url: role ? `/zarobki/${role.slug}/` : `/widelki-dla-stanowiska/?q=${encodeURIComponent(g.n)}`,
     });
   }
 
@@ -1559,7 +1595,7 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
         roleName: null,
         relatedCodes: [],
         matchQuality: 'alias',
-        url: withUtm(`/widelki-dla-stanowiska/?q=${encodeURIComponent(rg.n)}`),
+        url: `/widelki-dla-stanowiska/?q=${encodeURIComponent(rg.n)}`,
       });
       if (firstMatch.kind === 'statutory_official' && allMatches.length > before) hintOnly.add(allMatches[allMatches.length - 1]);
     }
@@ -1578,7 +1614,7 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
         roleName: null,
         relatedCodes: [],
         matchQuality: 'fuzzy',
-        url: withUtm(`/widelki-dla-stanowiska/?q=${encodeURIComponent(g.n)}`),
+        url: `/widelki-dla-stanowiska/?q=${encodeURIComponent(g.n)}`,
       });
     }
   }
@@ -1590,6 +1626,9 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
   );
   const ambiguous = distinctTargets.size > 1 || (allMatches.length > 0 && allMatches[0].matchQuality === 'fuzzy');
   const matches = allMatches.slice(0, limit);
+  for (const match of matches) {
+    match.url = withUtm(match.url);
+  }
   const top = matches[0];
   const topArgKey = top
     ? top.roleSlug
@@ -1683,7 +1722,8 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
     primarySource: SOURCE.name,
     sources,
     asOfDate: UPDATED,
-    pathOrUrl: top ? top.url : '/widelki-dla-stanowiska/',
+    pathOrUrl: top ? top.url : SEARCH_FALLBACK_URL,
+    isTagged: true,
     disclaimer: withContact('An occupation match is not a pay calculation.'),
     method: 'Matches job titles to Statistics Poland (GUS) occupation groups in Poland’s Classification of Occupations and Specialisations (KZiS) and occupation pages on widelkiplacowe.pl. Longer matching phrases take precedence.',
   });
@@ -1734,6 +1774,8 @@ function buildStatutoryResponse(
     },
   ];
 
+  const canonicalUrl = withUtm(`/zarobki/${entry.slug}/`);
+
   return createEnvelope({
     ratesYear: 2026, // The statutory tables use 2026 rates regardless of request date.
     data: {
@@ -1754,7 +1796,8 @@ function buildStatutoryResponse(
     primarySource: entry.sources[0].name,
     sources,
     asOfDate: entry.checked,
-    pathOrUrl: `/zarobki/${entry.slug}/`,
+    pathOrUrl: canonicalUrl,
+    isTagged: true,
     disclaimer: withContact(
       'Figures are based on the cited legislation and official recruitment notices. Actual pay may depend on rank, duties and length of service. This is not tax or legal advice.',
     ),
@@ -1952,6 +1995,7 @@ export function getOccupationSalaries(rawArgs: Record<string, unknown>): McpTool
   const canonicalPath = matchedRole
     ? `/zarobki/${matchedRole.slug}/`
     : `/widelki-dla-stanowiska/?q=${encodeURIComponent(g0.name)}`;
+  const canonicalUrl = withUtm(canonicalPath);
 
   const labelTitle = matchedRole ? `${matchedRole.name} (GUS group ${code}: ${g0.name})` : `${g0.name} (GUS group ${code})`;
 
@@ -2082,7 +2126,8 @@ export function getOccupationSalaries(rawArgs: Record<string, unknown>): McpTool
     sources,
     // Report the dataset update date; each source has its own verification date.
     asOfDate: UPDATED,
-    pathOrUrl: canonicalPath,
+    pathOrUrl: canonicalUrl,
+    isTagged: true,
     disclaimer: SALARY_DISCLAIMER,
     method,
   });

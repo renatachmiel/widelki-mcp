@@ -70,6 +70,11 @@ const ALLOWED_FLAT_RATES = [0.02, 0.03, 0.055, 0.085, 0.1, 0.12, 0.125, 0.14, 0.
 const MAX_MONTHLY_GROSS = 1_000_000;
 const MAX_EMPLOYMENT_NET = 610_000;
 
+const CALCULATOR_URL = withUtm('/kalkulator-wynagrodzen/');
+const B2B_CALCULATOR_URL = withUtm('/kalkulator-b2b-uop/');
+const MANDATE_CALCULATOR_URL = withUtm('/umowa-zlecenie-ile-na-reke/');
+const GUIDE_B2B_VS_UOP_URL = withUtm('/b2b-czy-umowa-o-prace/');
+
 function parsePlnAmount(val: unknown, fieldLabel: string, min = 1, max = MAX_MONTHLY_GROSS): number {
   if (typeof val !== 'number' || !Number.isFinite(val) || val < min || val > max) {
     throw new ToolInputError(
@@ -259,7 +264,7 @@ export function calculateNetPay(rawArgs: Record<string, unknown>): McpToolEnvelo
   const firstMonthSicknessInsurance = zusContrib(gross, rates.eeChor);
 
   const isCanonicalAmount = mode === 'gross' && (AMOUNTS as readonly number[]).includes(gross);
-  const canonicalPath = isCanonicalAmount ? amountPath(gross) : '/kalkulator-wynagrodzen/';
+  const canonicalUrl = isCanonicalAmount ? withUtm(amountPath(gross)) : CALCULATOR_URL;
 
   const deductibleExpensesMonthly = higherDeductibleExpenses ? rates.kupFar : rates.kup;
   const method =
@@ -380,14 +385,15 @@ export function calculateNetPay(rawArgs: Record<string, unknown>): McpToolEnvelo
             hypotheticalNetIfEnacted: PIT_PENDING ? uop(gross, { ...uopOpts, t: T2027_NEW }).net : null,
           }
         : null,
-      calculatorUrl: withUtm('/kalkulator-wynagrodzen/'),
+      calculatorUrl: CALCULATOR_URL,
     },
     explanation,
     nextSteps,
     primarySource: S.pitAct.name,
     sources: netPaySources(year, ppk, under26),
     asOfDate: year === 2027 ? PIT2027.checked : undefined,
-    pathOrUrl: canonicalPath,
+    pathOrUrl: canonicalUrl,
+    isTagged: true,
     disclaimer: CALC_DISCLAIMER,
     method,
   });
@@ -746,9 +752,9 @@ export function compareContracts(rawArgs: Record<string, unknown>): McpToolEnvel
         employmentProtection: 'Employment contracts are governed by the Labour Code, including rules on notice periods, overtime and employment protection. B2B contracts are agreements between businesses governed by the Civil Code.',
       },
       relatedUrls: {
-        b2bCalculator: withUtm('/kalkulator-b2b-uop/'),
-        mandateCalculator: withUtm('/umowa-zlecenie-ile-na-reke/'),
-        guideB2bVsUop: withUtm('/b2b-czy-umowa-o-prace/'),
+        b2bCalculator: B2B_CALCULATOR_URL,
+        mandateCalculator: MANDATE_CALCULATOR_URL,
+        guideB2bVsUop: GUIDE_B2B_VS_UOP_URL,
       },
     },
     explanation,
@@ -756,7 +762,8 @@ export function compareContracts(rawArgs: Record<string, unknown>): McpToolEnvel
     primarySource: S.pitAct.name,
     sources: comparisonSources(year, under26 || effectiveMandateUnder26, ppk),
     asOfDate: year === 2027 ? PIT2027.checked : undefined,
-    pathOrUrl: '/kalkulator-b2b-uop/',
+    pathOrUrl: B2B_CALCULATOR_URL,
+    isTagged: true,
     disclaimer: CALC_DISCLAIMER,
     method,
   });
