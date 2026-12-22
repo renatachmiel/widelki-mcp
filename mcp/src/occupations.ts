@@ -86,7 +86,7 @@ export function norm(raw: string): string {
     .replace(/ł/g, 'l')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[\u2010-\u2015\u2212]/g, '-')
+    .replace(/(?<=[a-z0-9])[\u2010-\u2015\u2212](?=[a-z0-9])/g, '-')
     .replace(/[^a-z0-9+#.&/ -]+/g, ' ')
     .replace(/\.(?=\s|$)/g, '')
     .replace(/\s+/g, ' ')
@@ -1248,7 +1248,7 @@ function suggestCodes(raw: string, maxCount = 5): string[] {
 }
 
 const LEADING_REGION_WRAPPER = /^(?:(?:w|we|in|na)(?: |$))?(?:(?:woj|wojewodztwo|wojewodztwie|wojewodztwa|miasto|miescie|region|regionie|voivodeship|province)(?: |$))?$/;
-const TRAILING_REGION_WRAPPER = /^(?:voivodeship|province|region)?$/;
+const TRAILING_REGION_WRAPPER = /^(?:voivodeship|province|region)?(?: ?pl)?$/;
 
 function resolveRegionSlug(input: unknown): string {
   if (input === undefined) return 'polska';
@@ -1285,8 +1285,14 @@ function resolveRegionSlug(input: unknown): string {
     throw new ToolInputError('Use one region per call. Call get_occupation_salary separately for each supported data region.');
   }
   if (detected.phrase && detected.index >= 0) {
-    const before = n.slice(0, detected.index).trim();
-    const after = n.slice(detected.index + detected.phrase.length).trim();
+    const rest = locations
+      .filter(({ index, region }) => index !== detected.index && region === 'polska')
+      .reduceRight(
+        (text, { index, phrase }) => text.slice(0, index) + ' '.repeat(phrase.length) + text.slice(index + phrase.length),
+        n,
+      );
+    const before = rest.slice(0, detected.index).trim();
+    const after = rest.slice(detected.index + detected.phrase.length).trim();
     if (LEADING_REGION_WRAPPER.test(before) && TRAILING_REGION_WRAPPER.test(after)) {
       return detected.slug;
     }

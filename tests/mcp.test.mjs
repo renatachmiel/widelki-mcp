@@ -3318,6 +3318,13 @@ test('Region normalization resolves spaced, en-dashed, inflected, English, and q
     ['mazowieckie voivodeship', 'mazowieckie'],
     ['kuyavian pomeranian province', 'kujawsko-pomorskie'],
     ['na Mazowszu', 'mazowieckie'],
+    ['Warsaw, Poland', 'warszawa'],
+    ['Warszawa, Polska', 'warszawa'],
+    ['Kraków, Polska', 'małopolskie'],
+    ['Polska, Warszawa', 'warszawa'],
+    ['Masovian Voivodeship, Poland', 'mazowieckie'],
+    ['pomorskie, Polska', 'pomorskie'],
+    ['Warsaw, PL', 'warszawa'],
   ]) {
     const { rawResult, envelope } = await callToolHttp('get_occupation_salary', {
       slug: 'programista',
@@ -3325,6 +3332,15 @@ test('Region normalization resolves spaced, en-dashed, inflected, English, and q
     });
     assert.equal(rawResult.isError, undefined, region);
     assert.equal(envelope.data.bandEstimate.region, expectedSlug, region);
+  }
+
+  // En-dash used as a spaced separator does not interfere with exact GUS code + region lookup.
+  {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query: '251 \u2013 Warszawa' });
+    assert.equal(rawResult.isError, undefined);
+    assert.equal(envelope.data.matches[0]?.code, '251');
+    assert.equal(envelope.data.matches[0]?.matchQuality, 'exact');
+    assert.equal(envelope.data.detectedContext.region, 'warszawa');
   }
 
   // Unrecognized extra tokens around a valid region return ToolInputError instead of silent partial matches.
