@@ -1272,6 +1272,11 @@ test('MCP resolves pay words, tech stacks, specialisations and workplaces withou
     ['pielegniarka wynagrodzenie', '222'],
     ['programista widelki', '251'],
     ['programista stawka', '251'],
+    ['ile zarabia programista na rękę', '251'],
+    ['programista na reke', '251'],
+    ['programista na ręce', '251'],
+    ['ile zarabia programista w Polsce na rękę', '251'],
+    ['księgowa na rękę', '331'],
     // Tech stacks
     ['programista Rust', '251'],
     ['programista PHP', '251'],
@@ -1305,6 +1310,35 @@ test('MCP resolves pay words, tech stacks, specialisations and workplaces withou
     assert.equal(envelope.data.detectedContext.region, 'polska', query);
     assert.equal(envelope.data.matches[0]?.code, code, query);
     assert.ok(envelope.nextSteps.length > 0, query);
+  }
+
+  for (const [query, code, region] of [
+    ['programista w Warszawie na rękę', '251', 'warszawa'],
+    ['programista w Warszawie na reke', '251', 'warszawa'],
+  ]) {
+    const { rawResult, envelope } = await callRegionalTool('find_occupation', { query });
+    assert.notEqual(rawResult.isError, true, query);
+    assert.equal(envelope.data.intent, undefined, query);
+    assert.equal(envelope.data.detectedContext.region, region, query);
+    assert.equal(envelope.data.matches[0]?.code, code, query);
+    assert.ok(envelope.nextSteps.length > 0, query);
+  }
+
+  for (const [query, intent, expectedPath] of [
+    ['średnia krajowa na rękę', 'regional_pay', '/srednia-krajowa/'],
+    ['srednia krajowa na reke', 'regional_pay', '/srednia-krajowa/'],
+    ['średnia krajowa na ręce', 'regional_pay', '/srednia-krajowa/'],
+    ['średnia pensja w Warszawie na rękę', 'regional_pay', '/zarobki-w-regionie/warszawa/'],
+    ['mediana zarobków w Polsce na rękę', 'median_pay', '/srednia-krajowa/#mediana'],
+    ['mediana zarobkow w Polsce na reke', 'median_pay', '/srednia-krajowa/#mediana'],
+    ['mediana zarobków w Polsce na ręce', 'median_pay', '/srednia-krajowa/#mediana'],
+  ]) {
+    const { rawResult, envelope } = await callRegionalTool('find_occupation', { query });
+    assert.notEqual(rawResult.isError, true, query);
+    assert.equal(envelope.data.intent, intent, query);
+    assert.equal(envelope.data.ambiguous, false, query);
+    const parsedUrl = new URL(envelope.url);
+    assert.equal(parsedUrl.pathname + parsedUrl.hash, expectedPath, query);
   }
 
   for (const query of ['lekarz USA', 'nurse UK']) {
