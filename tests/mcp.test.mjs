@@ -411,12 +411,16 @@ test('Rate year follows the selected ruleset, including on errors, independently
   for (const explicit of [2026, 2027]) {
     const netRes = (await net({ amount: 10_000, year: explicit })).envelope;
     checkRates(netRes, explicit);
+    const minNetChecked = netRes.source.sources.map((s) => s.checked).sort()[0];
+    assert.equal(netRes.asOfDate, minNetChecked);
     const { rawResult, envelope } = await net({ amount: -1, year: explicit });
     assert.equal(rawResult.isError, true);
     assert.equal(envelope.data, undefined);
     checkRates(envelope, explicit);
     const cmpRes = (await callToolHttp('compare_contracts', { gross: 10_000, year: explicit })).envelope;
     checkRates(cmpRes, explicit, { isComparison: true });
+    const minCmpChecked = cmpRes.source.sources.map((s) => s.checked).sort()[0];
+    assert.equal(cmpRes.asOfDate, minCmpChecked);
     if (explicit === 2027) assert.equal(cmpRes.asOfDate, netRes.asOfDate);
     const cmpErr = await callToolHttp('compare_contracts', { gross: -1, year: explicit });
     assert.equal(cmpErr.rawResult.isError, true);
