@@ -167,8 +167,31 @@ export function assertAllowedKeys(
   );
 }
 
+const SITE_ORIGIN_PREFIX = `${SITE_ORIGIN}/`;
+const CLEAN_REL_PATH_RE = /^\/?(?!\/)[A-Za-z0-9\-_~/]*$/;
+const CLEAN_SITE_PATH_RE = /^\/(?!\/)[A-Za-z0-9\-_~/]*$/;
+const CLEAN_TAGGED_SITE_URL_RE = /^\/(?!\/)[A-Za-z0-9\-_~/]*\?utm_source=mcp(?:#[A-Za-z0-9\-_~]+)?$/;
+
 // Tag links to the source site for attribution.
 export function withUtm(pathOrUrl: string): string {
+  if (pathOrUrl.charCodeAt(0) === 47) {
+    if (CLEAN_SITE_PATH_RE.test(pathOrUrl)) {
+      return `${SITE_ORIGIN}${pathOrUrl}?utm_source=mcp`;
+    }
+  } else if (pathOrUrl === SITE_ORIGIN) {
+    return `${SITE_ORIGIN}/?utm_source=mcp`;
+  } else if (pathOrUrl.startsWith(SITE_ORIGIN_PREFIX)) {
+    const rest = pathOrUrl.slice(SITE_ORIGIN.length);
+    if (CLEAN_SITE_PATH_RE.test(rest)) {
+      return `${pathOrUrl}?utm_source=mcp`;
+    }
+    if (CLEAN_TAGGED_SITE_URL_RE.test(rest)) {
+      return pathOrUrl;
+    }
+  } else if (!pathOrUrl.startsWith('http://') && !pathOrUrl.startsWith('https://') && CLEAN_REL_PATH_RE.test(pathOrUrl)) {
+    return `${SITE_ORIGIN}/${pathOrUrl}?utm_source=mcp`;
+  }
+
   const u = pathOrUrl.startsWith('http://') || pathOrUrl.startsWith('https://')
     ? new URL(pathOrUrl)
     : new URL(pathOrUrl.startsWith('/') ? pathOrUrl : `/${pathOrUrl}`, SITE_ORIGIN);
@@ -176,15 +199,17 @@ export function withUtm(pathOrUrl: string): string {
   return u.href;
 }
 
+const TERMS_URL = withUtm('/regulamin/');
+
 export function provenance(
-  pathOrUrl: string, ratesYear: RatesYear | null, primary: string, sources: SourceItem[],
+  pathOrUrl: string, ratesYear: RatesYear | null, primary: string, sources: SourceItem[], isTagged = false,
 ): Provenance {
-  return { url: withUtm(pathOrUrl), ratesYear, source: { primary, sources } };
+  return { url: isTagged ? pathOrUrl : withUtm(pathOrUrl), ratesYear, source: { primary, sources } };
 }
 
 // A response without a result cites the service terms, not payroll legislation.
 export function serviceProvenance(path = '/'): Provenance {
-  const terms = { name: 'widelkiplacowe.pl Terms of Service', url: withUtm('/regulamin/'), checked: LEGAL_UPDATED };
+  const terms = { name: 'widelkiplacowe.pl Terms of Service', url: TERMS_URL, checked: LEGAL_UPDATED };
   return provenance(path, null, terms.name, [terms]);
 }
 
@@ -203,6 +228,7 @@ export function createEnvelope<T>(params: {
   sources: SourceItem[];
   asOfDate?: string;
   pathOrUrl: string;
+  isTagged?: boolean;
   disclaimer: string;
   method: string;
 }): McpToolEnvelope<T> {
@@ -211,7 +237,7 @@ export function createEnvelope<T>(params: {
     data: params.data,
     explanation: params.explanation,
     nextSteps: params.nextSteps,
-    ...provenance(params.pathOrUrl, params.ratesYear, params.primarySource, params.sources),
+    ...provenance(params.pathOrUrl, params.ratesYear, params.primarySource, params.sources, params.isTagged),
     asOfDate,
     disclaimer: params.disclaimer,
     method: params.method,

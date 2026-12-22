@@ -51,7 +51,7 @@ const { T2027, T2027_NEW, uop2027 } = await import('../src/lib/pay2027.ts');
 const { PIT2027 } = await import('../src/lib/y2027.ts');
 const { group, employerCost, INDEX, UPDATED } = await import('../src/lib/pay.ts');
 const { zlecenie } = await import('../src/lib/zlecenie.ts');
-const { assertAllowedKeys, ToolInputError } = await import('../mcp/src/envelope.ts');
+const { assertAllowedKeys, createEnvelope, provenance, SITE_ORIGIN, ToolInputError, withUtm } = await import('../mcp/src/envelope.ts');
 const { ALIASES } = await import('../mcp/src/occupations.ts');
 const { describeRole, describeStatutory, roleCopyRevision, statutoryCopyRevision } = await import('../mcp/src/occupation-copy.ts');
 const { reviewedRoleCopy, reviewedStatutoryCopy } = await import('../mcp/src/occupation-copy-revisions.ts');
@@ -2891,5 +2891,126 @@ test('Indexed foreign place and Polish region lookups preserve parity across cit
     });
     assert.equal(rawResult.isError, true, invalidRegion);
     assert.match(envelope.error, /Unknown region/i, invalidRegion);
+  }
+});
+
+test('withUtm fast path matches WHATWG URL serialization across clean paths and edge cases', () => {
+  const referenceWithUtm = (pathOrUrl) => {
+    const u = pathOrUrl.startsWith('http://') || pathOrUrl.startsWith('https://')
+      ? new URL(pathOrUrl)
+      : new URL(pathOrUrl.startsWith('/') ? pathOrUrl : `/${pathOrUrl}`, SITE_ORIGIN);
+    u.searchParams.set('utm_source', 'mcp');
+    return u.href;
+  };
+
+  const cases = [
+    '/',
+    '',
+    '/zarobki/programista/',
+    '/kalkulator-wynagrodzen/',
+    'zarobki/programista/',
+    'kalkulator-wynagrodzen/',
+    SITE_ORIGIN,
+    `${SITE_ORIGIN}/`,
+    `${SITE_ORIGIN}/zarobki/programista/`,
+    `${SITE_ORIGIN}/zarobki/programista/?utm_source=mcp`,
+    `${SITE_ORIGIN}/srednia-krajowa/?utm_source=mcp#mediana`,
+    '/widelki-dla-stanowiska/?q=Specjalista%20IT',
+    `${SITE_ORIGIN}/widelki-dla-stanowiska/?q=Specjalista%20IT&utm_source=mcp`,
+    '/srednia-krajowa/#mediana',
+    `${SITE_ORIGIN}/srednia-krajowa/#mediana`,
+    `${SITE_ORIGIN}/zarobki/programista/?utm_source=google`,
+    `${SITE_ORIGIN}/zarobki/programista/?utm_source=mcp&utm_source=other`,
+    '/zarobki/programista/?utm_source=other&foo=bar%20baz',
+    '/a/../b/',
+    '/a/./b/',
+    '//example.com/foo',
+    '/zarobki/żółć/',
+    'https://widelkiplacowe.pl.evil.example/foo',
+    'http://widelkiplacowe.pl/foo',
+    `${SITE_ORIGIN}?foo=1`,
+    `${SITE_ORIGIN}#sec`,
+    `${SITE_ORIGIN}//evil`,
+    `${SITE_ORIGIN}/foo?utm_source=mcp#`,
+  ];
+
+  for (const input of cases) {
+    assert.equal(withUtm(input), referenceWithUtm(input), `Mismatch for input: ${JSON.stringify(input)}`);
+  }
+
+  // Already-tagged URLs passed through provenance/createEnvelope with isTagged: true stay byte-identical.
+  const queryTagged = withUtm('/widelki-dla-stanowiska/?q=Specjalista%20IT');
+  assert.equal(queryTagged, `${SITE_ORIGIN}/widelki-dla-stanowiska/?q=Specjalista+IT&utm_source=mcp`);
+  const prov = provenance(queryTagged, null, 'Primary', [], true);
+  assert.equal(prov.url, queryTagged);
+  const env = createEnvelope({
+    data: { ok: true },
+    ratesYear: null,
+    explanation: 'ok',
+    nextSteps: [],
+    primarySource: 'Primary',
+    sources: [],
+    pathOrUrl: queryTagged,
+    isTagged: true,
+    disclaimer: 'd',
+    method: 'm',
+  });
+  assert.equal(env.url, queryTagged);
+});
+
+test('MCP tools emit consistent utm_source=mcp URLs with deferred tagging and hoisted static links', async () => {
+  // find_occupation: sliced results and zero-match fallback
+  {
+    const { envelope } = await callToolHttp('find_occupation', { query: 'programista', limit: 1 });
+    assert.equal(envelope.data.matches.length, 1);
+    assert.equal(envelope.data.matches[0].url, `${SITE_ORIGIN}/zarobki/programista/?utm_source=mcp`);
+    assert.equal(envelope.url, envelope.data.matches[0].url);
+  }
+  {
+    const { envelope } = await callToolHttp('find_occupation', { query: 'zzzznonexistentoccupation12345' });
+    assert.equal(envelope.data.matches.length, 0);
+    assert.equal(envelope.url, `${SITE_ORIGIN}/widelki-dla-stanowiska/?utm_source=mcp`);
+  }
+
+  // get_occupation_salary: role slug, GUS code with query param, and statutory role
+  {
+    const { envelope } = await callToolHttp('get_occupation_salary', { slug: 'programista' });
+    assert.equal(envelope.data.canonicalUrl, `${SITE_ORIGIN}/zarobki/programista/?utm_source=mcp`);
+    assert.equal(envelope.url, envelope.data.canonicalUrl);
+  }
+  {
+    const { envelope } = await callToolHttp('get_occupation_salary', { code: '111' });
+    assert.match(envelope.data.canonicalUrl, /^https:\/\/widelkiplacowe\.pl\/widelki-dla-stanowiska\/\?q=.+&utm_source=mcp$/);
+    assert.equal(envelope.url, envelope.data.canonicalUrl);
+  }
+  {
+    const { envelope } = await callToolHttp('get_occupation_salary', { slug: 'policjant' });
+    assert.equal(envelope.data.canonicalUrl, `${SITE_ORIGIN}/zarobki/policjant/?utm_source=mcp`);
+    assert.equal(envelope.url, envelope.data.canonicalUrl);
+  }
+
+  // calculate_net_pay: canonical amount and non-canonical amount
+  {
+    const { envelope } = await callToolHttp('calculate_net_pay', { amount: 10_000, mode: 'gross' });
+    assert.equal(envelope.data.canonicalUrl, `${SITE_ORIGIN}/ile-na-reke/10000-brutto/?utm_source=mcp`);
+    assert.equal(envelope.data.calculatorUrl, `${SITE_ORIGIN}/kalkulator-wynagrodzen/?utm_source=mcp`);
+    assert.equal(envelope.url, envelope.data.canonicalUrl);
+  }
+  {
+    const { envelope } = await callToolHttp('calculate_net_pay', { amount: 12_345, mode: 'gross' });
+    assert.equal(envelope.data.canonicalUrl, `${SITE_ORIGIN}/kalkulator-wynagrodzen/?utm_source=mcp`);
+    assert.equal(envelope.data.calculatorUrl, `${SITE_ORIGIN}/kalkulator-wynagrodzen/?utm_source=mcp`);
+    assert.equal(envelope.url, envelope.data.canonicalUrl);
+  }
+
+  // compare_contracts: hoisted static relatedUrls and envelope url
+  {
+    const { envelope } = await callToolHttp('compare_contracts', { gross: 10_000 });
+    assert.deepEqual(envelope.data.relatedUrls, {
+      b2bCalculator: `${SITE_ORIGIN}/kalkulator-b2b-uop/?utm_source=mcp`,
+      mandateCalculator: `${SITE_ORIGIN}/umowa-zlecenie-ile-na-reke/?utm_source=mcp`,
+      guideB2bVsUop: `${SITE_ORIGIN}/b2b-czy-umowa-o-prace/?utm_source=mcp`,
+    });
+    assert.equal(envelope.url, `${SITE_ORIGIN}/kalkulator-b2b-uop/?utm_source=mcp`);
   }
 });
