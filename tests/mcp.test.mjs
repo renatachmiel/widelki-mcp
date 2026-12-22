@@ -457,6 +457,9 @@ test('Rate year follows the selected ruleset, including on errors, independently
     checkRates(envelope, explicit);
     const cmpRes = (await callToolHttp('compare_contracts', { gross: 10_000, year: explicit })).envelope;
     checkRates(cmpRes, explicit, { isComparison: true });
+    const expectedAsOf = explicit === 2027 ? PIT2027.checked : netRes.source.sources.map((s) => s.checked).sort()[0];
+    assert.equal(netRes.asOfDate, expectedAsOf);
+    assert.equal(cmpRes.asOfDate, expectedAsOf);
     if (explicit === 2027) assert.equal(cmpRes.asOfDate, netRes.asOfDate);
     const cmpErr = await callToolHttp('compare_contracts', { gross: -1, year: explicit });
     assert.equal(cmpErr.rawResult.isError, true);
@@ -3208,6 +3211,89 @@ test('a GUS group code is found with or without a place', async () => {
   for (const query of ['251 brutto', '251 gross', '251 brutto w Polsce']) {
     const { envelope } = await callToolHttp('find_occupation', { query });
     assert.deepEqual(envelope.data.matches, [], query);
+  }
+});
+
+test('GUS group codes resolve across phrased, seniority, nationwide, and comparison queries without false positives', async () => {
+  for (const [query, expectedCode, expectedRegion, expectedLevel] of [
+    ['13', '13', 'polska', 'typical'],
+    ['13 w Warszawie', '13', 'warszawa', 'typical'],
+    ['senior 13', '13', 'polska', 'senior'],
+    ['pensja 251', '251', 'polska', 'typical'],
+    ['pay 251', '251', 'polska', 'typical'],
+    ['salary 251', '251', 'polska', 'typical'],
+    ['ile zarabia 251', '251', 'polska', 'typical'],
+    ['ile zarabia 251 w Warszawie', '251', 'warszawa', 'typical'],
+    ['senior 251', '251', 'polska', 'senior'],
+    ['senior 251 w Warszawie', '251', 'warszawa', 'senior'],
+    ['251 w Polsce', '251', 'polska', 'typical'],
+  ]) {
+    const { envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(envelope.data.intent, undefined, query);
+    assert.equal(envelope.data.ambiguous, false, query);
+    assert.equal(envelope.data.matches[0]?.code, expectedCode, query);
+    assert.equal(envelope.data.matches[0]?.matchQuality, 'exact', query);
+    assert.equal(envelope.data.detectedContext.region, expectedRegion, query);
+    assert.equal(envelope.data.detectedContext.level, expectedLevel, query);
+    assert.equal(envelope.nextSteps[0]?.tool, 'get_occupation_salary', query);
+    assert.equal(envelope.nextSteps[0]?.arguments?.code, expectedCode, query);
+    if (expectedLevel !== 'typical') {
+      assert.equal(envelope.nextSteps[0]?.arguments?.level, expectedLevel, query);
+    }
+    if (expectedRegion !== 'polska') {
+      assert.equal(envelope.nextSteps[0]?.arguments?.region, expectedRegion, query);
+    }
+  }
+
+  {
+    const { envelope } = await callToolHttp('find_occupation', { query: '251 Warszawa vs Kraków' });
+    assert.equal(envelope.data.intent, 'compare_locations');
+    assert.equal(envelope.data.ambiguous, false);
+    assert.equal(envelope.data.matches[0]?.code, '251');
+    assert.equal(envelope.data.matches[0]?.matchQuality, 'exact');
+    assert.deepEqual(
+      envelope.nextSteps.map((step) => step.arguments),
+      [
+        { code: '251', region: 'warszawa' },
+        { code: '251', region: 'małopolskie' },
+      ],
+    );
+  }
+
+  for (const query of [
+    'pensja 15000', 'pensja 2026', 'senior w Warszawie', '999', 'pensja 999', '000', '251 zł',
+    'brutto 251', 'net 251', 'net pay 251', '251 pensja brutto', '251 na rok',
+    '13 pensja', 'pensja 12', '2 pensje',
+    '251 miesiecznie', 'miesiecznie 251',
+    '251 rocznie', 'rocznie 251',
+    '251 yearly', 'yearly 251',
+  ]) {
+    const { envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(envelope.data.intent, undefined, query);
+    assert.deepEqual(envelope.data.matches, [], query);
+  }
+
+  {
+    const { envelope } = await callToolHttp('find_occupation', { query: '251 Warszawa vs Kraków brutto' });
+    assert.deepEqual(envelope.data.matches, []);
+  }
+
+  for (const [query, blockedCode] of [
+    ['251 monthly', '251'], ['monthly 251', '251'],
+    ['251 na reke', '251'], ['na reke 251', '251'],
+    ['251 na rece', '251'], ['na rece 251', '251'],
+    ['płaca 3', '3'],
+  ]) {
+    const { envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(envelope.data.matches.some((m) => m.code === blockedCode), false, query);
+    assert.equal(envelope.data.matches.some((m) => m.matchQuality === 'exact'), false, query);
+  }
+
+  // Extra non-stripped words fall through to phrase search instead of direct code matching.
+  {
+    const { envelope } = await callToolHttp('find_occupation', { query: 'programista 251' });
+    assert.equal(envelope.data.matches[0]?.code, '251');
+    assert.equal(envelope.data.matches[0]?.roleSlug, 'programista');
   }
 });
 
