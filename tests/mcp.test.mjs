@@ -3301,6 +3301,8 @@ test('GUS group codes resolve across phrased, seniority, nationwide, and compari
     '251 miesiecznie', 'miesiecznie 251',
     '251 rocznie', 'rocznie 251',
     '251 yearly', 'yearly 251',
+    '251 na rękę', 'na rękę 251',
+    '251 w Polsce na rękę', 'na rękę w Warszawie 251',
   ]) {
     const { envelope } = await callToolHttp('find_occupation', { query });
     assert.equal(envelope.data.intent, undefined, query);
