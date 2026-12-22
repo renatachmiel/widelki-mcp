@@ -3077,3 +3077,93 @@ test('unknown parameter errors stay short', () => {
   assert.throws(() => assertAllowedKeys({ ['x'.repeat(5_000)]: 1 }, ['gross'], 'compare_contracts'),
     (err) => /^Unknown parameter "x{200}" for/.test(err.message));
 });
+
+test('Region normalization resolves spaced, en-dashed, inflected, English, and qualified forms while rejecting extra tokens', async () => {
+  // Spaced, en-dashed, and inflected forms resolve to the exact canonical region and pay band.
+  for (const [region, expectedSlug, expectedMidGross] of [
+    ['kujawsko pomorskie', 'kujawsko-pomorskie', 13_330],
+    ['kujawsko\u2013pomorskie', 'kujawsko-pomorskie', 13_330],
+    ['kujawsko\u2014pomorskie', 'kujawsko-pomorskie', 13_330],
+    ['kujawsko\u2212pomorskie', 'kujawsko-pomorskie', 13_330],
+    ['kujawsko pomorskim', 'kujawsko-pomorskie', 13_330],
+    ['kujawsko pomorskiego', 'kujawsko-pomorskie', 13_330],
+    ['mazowieckie reg', 'mazowieckie-reg', 14_420],
+    ['mazowieckie\u2013reg', 'mazowieckie-reg', 14_420],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', {
+      slug: 'programista',
+      region,
+    });
+    assert.equal(rawResult.isError, undefined, region);
+    assert.equal(envelope.data.bandEstimate.region, expectedSlug, region);
+    assert.equal(envelope.data.bandEstimate.midGross, expectedMidGross, region);
+  }
+
+  // Other spaced compound Polish/English regions and valid qualified wrappers resolve cleanly.
+  for (const [region, expectedSlug] of [
+    ['warmińsko mazurskie', 'warmińsko-mazurskie'],
+    ['warmińsko\u2013mazurskie', 'warmińsko-mazurskie'],
+    ['warmińsko mazurskim', 'warmińsko-mazurskie'],
+    ['kuyavian pomeranian', 'kujawsko-pomorskie'],
+    ['warmian masurian', 'warmińsko-mazurskie'],
+    ['Praga Północ', 'warszawa'],
+    ['Praga Południe', 'warszawa'],
+    ['Bielsko Biała', 'śląskie'],
+    ['woj. małopolskie', 'małopolskie'],
+    ['województwo mazowieckie', 'mazowieckie'],
+    ['w województwie kujawsko-pomorskim', 'kujawsko-pomorskie'],
+    ['woj. kujawsko pomorskie', 'kujawsko-pomorskie'],
+    ['poza regionem stołecznym', 'mazowieckie-reg'],
+    ['region warszawski stołeczny', 'warszawa'],
+    ['miasto Warszawa', 'warszawa'],
+    ['w mieście Krakowie', 'małopolskie'],
+    ['mazowieckie voivodeship', 'mazowieckie'],
+    ['kuyavian pomeranian province', 'kujawsko-pomorskie'],
+    ['na Mazowszu', 'mazowieckie'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', {
+      slug: 'programista',
+      region,
+    });
+    assert.equal(rawResult.isError, undefined, region);
+    assert.equal(envelope.data.bandEstimate.region, expectedSlug, region);
+  }
+
+  // Unrecognized extra tokens around a valid region return ToolInputError instead of silent partial matches.
+  for (const invalidRegion of [
+    'Warszawa, UnknownTown',
+    'invalid warszawa',
+    'warszawa warszawa',
+    'warszawa w',
+    '- warszawa',
+    'kujawsko pomorskie extra',
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', {
+      slug: 'programista',
+      region: invalidRegion,
+    });
+    assert.equal(rawResult.isError, true, invalidRegion);
+    assert.match(envelope.error, /Unknown region/i, invalidRegion);
+  }
+
+  // Natural-language find_occupation queries with spaced/en-dashed/inflected compound regions resolve to kujawsko-pomorskie.
+  for (const query of [
+    'ile zarabia księgowa kujawsko pomorskie',
+    'ile zarabia księgowa w kujawsko pomorskim',
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.detectedContext.region, 'kujawsko-pomorskie', query);
+    assert.notEqual(envelope.data.intent, 'clarify_region', query);
+    assert.ok(envelope.data.matches.length > 0, query);
+  }
+  for (const query of [
+    'średnia pensja w kujawsko pomorskim',
+    'kujawsko\u2013pomorskie',
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, 'regional_pay', query);
+    assert.deepEqual(envelope.data.locations.map(({ region }) => region), ['kujawsko-pomorskie'], query);
+  }
+});
