@@ -440,8 +440,8 @@ const LEVEL_RX: [LevelKey, RegExp][] = [
   ['mid', /\b(mid|regular|samodzielny|samodzielna)\b/],
 ];
 const LEVEL_STRIP_RX = new RegExp(LEVEL_RX.map(([, rx]) => rx.source).join('|'), 'g');
-const AMOUNT_WORD = '(?:brutto|netto|gross|net|na reke|na rece|miesieczn\\w*|monthly|per month|m-c|msc|roczn\\w*|yearly|annually|annual|per year)';
-const AMOUNT_LIKE_CODE_RX = new RegExp(`\\b(?:\\d{1,3}\\s+${AMOUNT_WORD}|${AMOUNT_WORD}\\s+\\d{1,3})\\b`);
+const AMOUNT_CUE_RX = /\b(?:brutto|netto|gross|net|na rek[ei]|na rece|na rok|miesieczn\w*|monthly|per month|m-c|msc|roczn\w*|yearly|annually|annual|per year)\b/;
+const PAY_WORDING_RX = /\b(?:pensj\w*|wynagrodzen\w*|zarobk\w*|plac[aeoy]|zarabia|sredni\w*|przecietn\w*|median\w*|pay|earnings|wages?|salar(?:y|ies)|average|mean)\b/;
 
 const CITIES: Record<string, string[]> = {
   warszawa: ['warszawa', 'warszawie', 'warszawy', 'warsaw', 'praga-polnoc', 'pradze-polnoc', 'praga-poludnie', 'pradze-poludnie', 'piaseczno', 'pruszkow', 'legionowo', 'otwock', 'grodzisk mazowiecki'],
@@ -1517,14 +1517,15 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
   };
 
   // Handle group codes directly.
-  // Reject amount-like expressions ("251 brutto", "brutto 251", "251 miesiecznie", etc. are amounts, not codes).
-  const codeQuery = AMOUNT_LIKE_CODE_RX.test(qNorm)
+  // Reject amount cues anywhere in the query and require 3-digit codes when pay wording is present.
+  const strippedCode = AMOUNT_CUE_RX.test(qNorm)
     ? ''
     : aggregateQuery
         .replace(LEVEL_STRIP_RX, ' ')
         .replace(/\b(?:cala|calej|all)\b/g, ' ')
         .replace(/\s+/g, ' ')
         .trim();
+  const codeQuery = strippedCode.length < 3 && PAY_WORDING_RX.test(qNorm) ? '' : strippedCode;
   if (/^\d{1,3}$/.test(codeQuery) && byCode.has(codeQuery)) {
     const g = byCode.get(codeQuery)!;
     pushMatch({
