@@ -35,7 +35,7 @@ Od wersji 0.2.0 nazwy narzędzi, parametry, opisy i komunikaty serwera są po an
 | `find_occupation` | Znajduje zawód i zwraca jego identyfikator (`slug`) lub kod grupy GUS. | Do której grupy GUS należy programista? |
 | `get_occupation_salary` | Pokazuje decyle GUS, szacunki płac i – dla wybranych stanowisk – stawki z przepisów. | Jaka była mediana w znalezionym zawodzie? Jakie widełki szacujecie dla seniora w Warszawie? |
 | `calculate_net_pay` | Liczy wypłaty na etacie miesiąc po miesiącu i koszt firmy w 2026 lub 2027 roku. Działa też w drugą stronę, od styczniowej wypłaty na rękę. | Ile brutto na umowie da mi 7 000 zł na rękę w styczniu 2027 roku bez PPK? |
-| `compare_contracts` | Porównuje etat, B2B i umowę zlecenie według stawek na 2026 lub 2027 rok (domyślnie 2027). Liczy też, ile trzeba zafakturować na B2B, żeby zostało tyle samo co na etacie. | Porównaj 10 000 zł brutto na etacie z fakturą na 13 000 zł netto bez VAT miesięcznie. |
+| `compare_contracts` | Porównuje etat, B2B i umowę zlecenie według stawek na 2026 lub 2027 rok. Liczy też, ile trzeba zafakturować na B2B, żeby zostało tyle samo co na etacie. | Porównaj 10 000 zł brutto na etacie z fakturą na 13 000 zł netto bez VAT miesięcznie. |
 
 Przy pytaniu o zawód najpierw wywołaj `find_occupation`, a otrzymany `slug` lub `code` przekaż do `get_occupation_salary`. Gdy pasują dwa stanowiska, dopytaj użytkownika, o które chodzi.
 
@@ -46,9 +46,9 @@ Przykładowe argumenty `tools/call`:
 - `find_occupation`: `{"query":"software engineer"}`
 - `get_occupation_salary`: `{"code":"251","level":"typical"}`
 - `calculate_net_pay`: `{"amount":7000,"mode":"net","year":2027,"ppk":false}`. Jeśli podajesz kwotę brutto, użyj `"mode":"gross"`.
-- `compare_contracts`: `{"gross":10000,"b2bRate":13000,"b2bForm":"flat_rate","b2bFlatRate":0.12,"b2bSocialInsurance":"full","mandateGross":9000}`
+- `compare_contracts`: `{"year":2027,"gross":10000,"b2bRate":13000,"b2bForm":"flat_rate","b2bFlatRate":0.12,"b2bSocialInsurance":"full","mandateGross":9000}`
 
-Porównanie umów obsługuje stawki na 2026 i 2027 rok (domyślnie 2027). Dodatkowe pole `uop.netAvgMonthly2027` dotyczy wyłącznie etatu. W `compare_contracts` zamiast kwoty brutto (`gross`) możesz podać styczniową wypłatę na rękę (`employmentNet`). Pozostałe wartości `b2bForm` to `flat_tax` (podatek liniowy) i `progressive` (skala). W `b2bSocialInsurance` możesz też wybrać `reduced` (preferencyjny ZUS) albo `start_relief` (ulga na start). Opcje umowy zlecenia ustawisz przez `mandateSick`, `mandatePit2`, `mandateStudent` i `mandateUnder26`. W obu kalkulatorach włączysz podwyższone koszty uzyskania przychodu na etacie przez `higherDeductibleExpenses`.
+Porównanie umów obsługuje parametr `year` (`2026` lub `2027`) i domyślnie przyjmuje `2027`, gdy `year` zostanie pominięty. Dla ryczałtu B2B (`flat_rate`) w 2027 roku składka zdrowotna jest szacowana na podstawie przeciętnego wynagrodzenia z IV kwartału 2025 (9 228,64 zł), dopóki GUS nie ogłosi danych za IV kwartał 2026 pod koniec stycznia 2027. Dodatkowe pole `uop.netAvgMonthly2027` dotyczy wyłącznie etatu. W `compare_contracts` zamiast kwoty brutto (`gross`) możesz podać styczniową wypłatę na rękę (`employmentNet`). Pozostałe wartości `b2bForm` to `flat_tax` (podatek liniowy) i `progressive` (skala). W `b2bSocialInsurance` możesz też wybrać `reduced` (preferencyjny ZUS) albo `start_relief` (ulga na start). Opcje umowy zlecenia ustawisz przez `mandateSick`, `mandatePit2`, `mandateStudent` i `mandateUnder26`. W obu kalkulatorach włączysz podwyższone koszty uzyskania przychodu na etacie przez `higherDeductibleExpenses`.
 
 Przechodzisz z wersji 0.1.0? Odśwież listę narzędzi w aplikacji i popraw zapisane wywołania oraz kod, który odczytuje wyniki. Serwer nie przyjmuje starych nazw ani zastąpionych wartości. Szczegóły znajdziesz w [historii zmian](CHANGELOG.md#020).
 

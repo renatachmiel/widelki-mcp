@@ -1079,11 +1079,15 @@ for (const g of gusGroups) {
 }
 
 function hasWord(text: string, phrase: string): boolean {
-  const i = text.indexOf(phrase);
-  if (i < 0) return false;
-  const before = i === 0 ? ' ' : text[i - 1];
-  const after = text[i + phrase.length] || ' ';
-  return !/[a-z0-9]/.test(before) && !/[a-z0-9]/.test(after);
+  if (!phrase) return false;
+  for (let start = 0; ;) {
+    const i = text.indexOf(phrase, start);
+    if (i < 0) return false;
+    const before = i === 0 ? ' ' : text[i - 1];
+    const after = text[i + phrase.length] || ' ';
+    if (!/[a-z0-9]/.test(before) && !/[a-z0-9]/.test(after)) return true;
+    start = i + 1;
+  }
 }
 
 function eqSuffix(a: string, ai: number, b: string, bi: number): boolean {
