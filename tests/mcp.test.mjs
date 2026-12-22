@@ -51,7 +51,7 @@ const { T2027, T2027_NEW, uop2027 } = await import('../src/lib/pay2027.ts');
 const { PIT2027 } = await import('../src/lib/y2027.ts');
 const { group, employerCost, INDEX, UPDATED } = await import('../src/lib/pay.ts');
 const { zlecenie } = await import('../src/lib/zlecenie.ts');
-const { assertAllowedKeys, createEnvelope, provenance, SITE_ORIGIN, ToolInputError, withUtm } = await import('../mcp/src/envelope.ts');
+const { assertAllowedKeys, createEnvelope, getCurrentRatesYear, provenance, SITE_ORIGIN, ToolInputError, withUtm } = await import('../mcp/src/envelope.ts');
 const { ALIASES } = await import('../mcp/src/occupations.ts');
 const { describeRole, describeStatutory, roleCopyRevision, statutoryCopyRevision } = await import('../mcp/src/occupation-copy.ts');
 const { reviewedRoleCopy, reviewedStatutoryCopy } = await import('../mcp/src/occupation-copy-revisions.ts');
@@ -258,6 +258,9 @@ test('Streamable HTTP negotiation, JSON-RPC batches, protocol errors, and the 64
     [ping, { 'MCP-Protocol-Version': '' }, 400, -32600, null],
     [{ ...ping, jsonrpc: '1.0' }, {}, 200, -32600, null],
     [{ ...ping, id: [] }, {}, 200, -32600, null],
+    [{ ...ping, id: null }, {}, 200, -32600, null],
+    [{ jsonrpc: '2.0', id: null, method: 'initialize', params: { protocolVersion: '2025-11-25', capabilities: {} } }, {}, 200, -32600, null],
+    [{ jsonrpc: '2.0', id: null, method: 'tools/call', params: { name: 'calculate_net_pay', arguments: { amount: 10_000, year: 2027 } } }, {}, 200, -32600, null],
     [{ ...ping, params: [] }, {}, 200, -32602, 1],
     [{ ...ping, method: 'unknown/method' }, {}, 200, -32601, 1],
     [{ ...ping, method: 'tools/call', params: {} }, {}, 200, -32602, 1],
@@ -266,13 +269,42 @@ test('Streamable HTTP negotiation, JSON-RPC batches, protocol errors, and the 64
   ]) {
     await assertRpcError(await mcpPost(body, headers), status, code, id);
   }
+  for (const version of workerModule.SUPPORTED_PROTOCOL_VERSIONS) {
+    await assertRpcError(await mcpPost({ ...ping, id: null }, { 'MCP-Protocol-Version': version }), 200, -32600, null);
+  }
+  const batchWithNullId = await mcpPost([
+    { jsonrpc: '2.0', method: 'notifications/initialized' },
+    { jsonrpc: '2.0', id: 0, method: 'ping' },
+    { jsonrpc: '2.0', id: '', method: 'ping' },
+    { jsonrpc: '2.0', id: null, method: 'ping' },
+  ]);
+  assert.equal(batchWithNullId.status, 200);
+  const batchWithNullIdBody = await batchWithNullId.json();
+  assert.equal(batchWithNullIdBody.length, 3);
+  assert.deepEqual(batchWithNullIdBody[0], { jsonrpc: '2.0', id: 0, result: {} });
+  assert.deepEqual(batchWithNullIdBody[1], { jsonrpc: '2.0', id: '', result: {} });
+  assert.equal(batchWithNullIdBody[2].jsonrpc, '2.0');
+  assert.equal(batchWithNullIdBody[2].id, null);
+  assert.equal(batchWithNullIdBody[2].result, undefined);
+  assert.equal(batchWithNullIdBody[2].error.code, -32600);
+  assertProvenance(batchWithNullIdBody[2].error.data, null);
   const versionData = await assertRpcError(await mcpPost(ping, { 'MCP-Protocol-Version': '1999-01-01' }), 400, -32600, null);
   assert.deepEqual(versionData.supported, workerModule.SUPPORTED_PROTOCOL_VERSIONS);
 
-  for (const [method, path, status] of [['GET', '/mcp', 405], ['DELETE', '/mcp', 405], ['PUT', '/mcp', 405], ['GET', '/missing', 404]]) {
+  for (const [method, path, status, allow] of [
+    ['GET', '/mcp', 405, 'POST, OPTIONS'],
+    ['DELETE', '/mcp', 405, 'POST, OPTIONS'],
+    ['PUT', '/mcp', 405, 'POST, OPTIONS'],
+    ['DELETE', '/health', 405, 'GET, HEAD, OPTIONS'],
+    ['POST', '/health', 405, 'GET, HEAD, OPTIONS'],
+    ['PUT', '/health', 405, 'GET, HEAD, OPTIONS'],
+    ['DELETE', '/', 405, 'GET, HEAD, POST, OPTIONS'],
+    ['PUT', '/', 405, 'GET, HEAD, POST, OPTIONS'],
+    ['GET', '/missing', 404, null],
+  ]) {
     const res = await worker.fetch(new Request(`https://mcp.widelkiplacowe.pl${path}`, { method }));
     assert.equal(res.status, status);
-    if (status === 405) assert.equal(res.headers.get('Allow'), 'POST, OPTIONS');
+    assert.equal(res.headers.get('Allow'), allow);
     const body = await res.json();
     assert.equal(typeof body.error, 'string');
     assertProvenance(body, null);
@@ -280,9 +312,17 @@ test('Streamable HTTP negotiation, JSON-RPC batches, protocol errors, and the 64
   }
   const options = await worker.fetch(new Request('https://mcp.widelkiplacowe.pl/mcp', { method: 'OPTIONS' }));
   await assertEmptyResponse(options, 204);
-  for (const [path, status] of [['/mcp', 405], ['/missing', 404]]) {
+  for (const [path, status, allow, contentType] of [
+    ['/health', 200, null, 'application/json; charset=utf-8'],
+    ['/health/', 200, null, 'application/json; charset=utf-8'],
+    ['/', 200, null, 'application/json; charset=utf-8'],
+    ['/mcp', 405, 'POST, OPTIONS', null],
+    ['/missing', 404, null, null],
+  ]) {
     const head = await worker.fetch(new Request(`https://mcp.widelkiplacowe.pl${path}`, { method: 'HEAD' }));
     await assertEmptyResponse(head, status);
+    assert.equal(head.headers.get('Allow'), allow);
+    assert.equal(head.headers.get('Content-Type'), contentType);
   }
 
   const healthRes = await worker.fetch(new Request('https://mcp.widelkiplacowe.pl/health', { method: 'GET' }));
@@ -500,7 +540,7 @@ test('Penny-level parity across 20 amounts: 2026/2027 employment, PPK, youth rel
 
     const expectedZlPit2 = zlecenie(gross, { sick: false, pit2: true });
     const expectedZlNoPit2 = zlecenie(gross, { sick: false, pit2: false });
-    const expectedZlStudent = zlecenie(gross, { student: true });
+    const expectedZlStudent = zlecenie(gross, { student: true, pit2: true });
     const expectedBe = breakEven(expected26.net);
     const expectedB2bSame = b2b(gross);
     const expectedB2bBudget = b2b(expected26.erCost);
@@ -576,6 +616,60 @@ test('2027 compare_contracts matches website figures for 15,000 PLN across all B
   assert.doesNotMatch(mandate26.explanation, estimateRe);
   const { envelope: mandate27 } = await callToolHttp('compare_contracts', { gross: 4_850, year: 2027 });
   assert.equal(Math.round((mandate26.data.mandate.selected.erCost - mandate27.data.mandate.selected.erCost) * 100) / 100, 118.83);
+});
+
+test('compare_contracts aligns under-26 mandate variants with mandatePit2 in 2026 and 2027', async () => {
+  for (const [year, rates] of [[2026, T], [2027, T2027]]) {
+    for (const mandatePit2 of [true, false]) {
+      const expectedStudent = zlecenie(10_000, { student: true, pit2: mandatePit2 }, rates);
+      const { envelope: envStudent } = await callToolHttp('compare_contracts', {
+        gross: 10_000,
+        year,
+        mandateStudent: true,
+        mandatePit2,
+      });
+      assert.deepEqual(envStudent.data.mandate.selected, expectedStudent);
+      assert.deepEqual(envStudent.data.mandate.variants.studentUnder26, envStudent.data.mandate.selected);
+      assert.equal(envStudent.data.mandate.variants.studentUnder26.net, envStudent.data.mandate.selected.net);
+      assert.equal(envStudent.data.mandate.variants.studentUnder26.pit, envStudent.data.mandate.selected.pit);
+
+      const expectedUnder26 = zlecenie(10_000, { under26: true, sick: false, pit2: mandatePit2 }, rates);
+      const { envelope: envUnder26 } = await callToolHttp('compare_contracts', {
+        gross: 10_000,
+        year,
+        mandateUnder26: true,
+        mandatePit2,
+      });
+      assert.deepEqual(envUnder26.data.mandate.selected, expectedUnder26);
+      assert.deepEqual(envUnder26.data.mandate.variants.under26NoSchool, envUnder26.data.mandate.selected);
+      assert.equal(envUnder26.data.mandate.variants.under26NoSchool.net, envUnder26.data.mandate.selected.net);
+      assert.equal(envUnder26.data.mandate.variants.under26NoSchool.pit, envUnder26.data.mandate.selected.pit);
+
+      if (year === 2027) {
+        assert.equal(envStudent.data.mandate.variants.studentUnder26.net, mandatePit2 ? 9_824.25 : 9_724.25);
+        assert.equal(envUnder26.data.mandate.variants.under26NoSchool.net, mandatePit2 ? 7_930.59 : 7_830.59);
+      }
+    }
+
+    // Below the 85,528 PLN annual youth cap, PIT is 0 regardless of mandatePit2
+    const { envelope: belowCapStudent } = await callToolHttp('compare_contracts', {
+      gross: 6_000,
+      year,
+      mandateStudent: true,
+      mandatePit2: true,
+    });
+    assert.deepEqual(belowCapStudent.data.mandate.variants.studentUnder26, belowCapStudent.data.mandate.selected);
+    assert.equal(belowCapStudent.data.mandate.variants.studentUnder26.pit, 0);
+
+    const { envelope: belowCapUnder26 } = await callToolHttp('compare_contracts', {
+      gross: 6_000,
+      year,
+      mandateUnder26: true,
+      mandatePit2: true,
+    });
+    assert.deepEqual(belowCapUnder26.data.mandate.variants.under26NoSchool, belowCapUnder26.data.mandate.selected);
+    assert.equal(belowCapUnder26.data.mandate.variants.under26NoSchool.pit, 0);
+  }
 });
 
 test('Contract comparison preserves options and detects unreachable break-even', async () => {
@@ -2010,6 +2104,56 @@ test('Both bilingual READMEs show the same current error envelope', async () => 
   }
 });
 
+test('Both bilingual READMEs match compare_contracts supported years and default rate year', async () => {
+  const listRes = await mcpPost({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
+  const { result: { tools } } = await listRes.json();
+  const compareTool = tools.find(({ name }) => name === 'compare_contracts');
+  assert.ok(compareTool, 'Missing compare_contracts tool definition');
+
+  const currentYear = getCurrentRatesYear();
+  const yearProp = compareTool.inputSchema.properties.year;
+  assert.ok(Array.isArray(yearProp.enum) && yearProp.enum.length > 0, 'Missing year enum on compare_contracts');
+  assert.ok(yearProp.enum.includes(currentYear), `Default year ${currentYear} must be in compare_contracts year enum`);
+  assert.match(yearProp.description, new RegExp(`Defaults to ${currentYear}\\.`));
+
+  const readmeChecks = [
+    {
+      file: 'README.md',
+      defaultPattern: new RegExp(`defaults to \`?${currentYear}\`?`, 'i'),
+      stalePatterns: [/A 2026 comparison of employment/i, /The contract comparison covers 2026\./i],
+    },
+    {
+      file: 'README.pl.md',
+      defaultPattern: new RegExp(`domyślnie[^.\n]*\`?${currentYear}\`?`, 'i'),
+      stalePatterns: [/według stawek na 2026 rok\./i, /Porównanie umów dotyczy 2026 roku\./i],
+    },
+  ];
+
+  for (const { file, defaultPattern, stalePatterns } of readmeChecks) {
+    const contents = fs.readFileSync(path.join(repoRoot, file), 'utf8');
+
+    const tableRow = contents.match(/^\| `compare_contracts` \|.*$/m);
+    assert.ok(tableRow, `Missing compare_contracts table row in ${file}`);
+    for (const year of yearProp.enum) {
+      assert.ok(tableRow[0].includes(String(year)), `${file} table row must mention supported year ${year}`);
+    }
+
+    const exampleMatch = contents.match(/^- `compare_contracts`: `(\{[^`\n]+\})`/m);
+    assert.ok(exampleMatch, `Missing compare_contracts tools/call example in ${file}`);
+    const exampleArgs = JSON.parse(exampleMatch[1]);
+    assert.equal(exampleArgs.year, currentYear, `${file} compare_contracts example should set year to ${currentYear}`);
+    const { rawResult, envelope } = await callToolHttp('compare_contracts', exampleArgs);
+    assert.notEqual(rawResult.isError, true, `${file} compare_contracts example returned an error`);
+    assert.equal(envelope.ratesYear, currentYear, `${file} compare_contracts example should return ratesYear ${currentYear}`);
+
+    assert.match(contents, defaultPattern, `${file} must document default rate year ${currentYear} for compare_contracts`);
+    assert.match(contents, /`uop\.netAvgMonthly2027`/, `${file} must preserve the uop.netAvgMonthly2027 note`);
+    for (const stalePattern of stalePatterns) {
+      assert.doesNotMatch(contents, stalePattern, `${file} must not claim compare_contracts covers 2026 only`);
+    }
+  }
+});
+
 test('Worker and tool results reference only the public service and official sources', async () => {
   const allowed = /^(?:widelkiplacowe\.pl|(?:[\w-]+\.)*(?:gov\.pl|zus\.pl|mojeppk\.pl))$/;
   const checkLinks = (text) => {
@@ -3076,6 +3220,60 @@ test('unknown parameter errors stay short', () => {
   });
   assert.throws(() => assertAllowedKeys({ ['x'.repeat(5_000)]: 1 }, ['gross'], 'compare_contracts'),
     (err) => /^Unknown parameter "x{200}" for/.test(err.message));
+});
+
+test('find_occupation scans past earlier substring occurrences to match standalone aliases', async () => {
+  // Standalone aliases still match their expected alias or statutory targets.
+  const { envelope: basePr } = await callToolHttp('find_occupation', { query: 'pr' });
+  assert.equal(basePr.data.matches[0]?.code, '243');
+  assert.equal(basePr.data.matches[0]?.matchQuality, 'alias');
+
+  const { envelope: baseHr } = await callToolHttp('find_occupation', { query: 'hr' });
+  assert.equal(baseHr.data.matches[0]?.code, '242');
+  assert.equal(baseHr.data.matches[0]?.matchQuality, 'alias');
+
+  const { envelope: baseMp } = await callToolHttp('find_occupation', { query: 'mp' });
+  assert.equal(baseMp.data.matches[0]?.roleSlug, 'posel');
+  assert.equal(baseMp.data.matches[0]?.matchQuality, 'statutory');
+  assert.ok(baseMp.data.matches.some((m) => m.code === '111'));
+
+  // Queries whose earlier words contain the alias as a substring still match the standalone alias.
+  for (const query of ['praca w pr', 'pracownik pr']) {
+    const { envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(envelope.data.matches[0]?.code, '243', query);
+    assert.equal(envelope.data.matches[0]?.matchQuality, 'alias', query);
+  }
+
+  const { envelope: ochronaHr } = await callToolHttp('find_occupation', { query: 'ochrona hr' });
+  assert.equal(ochronaHr.data.matches[0]?.code, '242');
+  assert.equal(ochronaHr.data.matches[0]?.matchQuality, 'alias');
+
+  const { envelope: employmentMp } = await callToolHttp('find_occupation', { query: 'employment mp' });
+  assert.equal(employmentMp.data.matches[0]?.roleSlug, 'posel');
+  assert.equal(employmentMp.data.matches[0]?.matchQuality, 'statutory');
+  assert.ok(employmentMp.data.matches.some((m) => m.code === '111'));
+
+  // Overlapping/repeated partial occurrences before a standalone alias still resolve.
+  for (const [query, expected] of [
+    ['prpr pr', { code: '243', matchQuality: 'alias' }],
+    ['hhr hr', { code: '242', matchQuality: 'alias' }],
+    ['mpmp mp', { roleSlug: 'posel', matchQuality: 'statutory' }],
+  ]) {
+    const { envelope } = await callToolHttp('find_occupation', { query });
+    if (expected.code) assert.equal(envelope.data.matches[0]?.code, expected.code, query);
+    if (expected.roleSlug) assert.equal(envelope.data.matches[0]?.roleSlug, expected.roleSlug, query);
+    assert.equal(envelope.data.matches[0]?.matchQuality, expected.matchQuality, query);
+  }
+
+  // Substring-only queries without a standalone alias do not match as aliases.
+  for (const query of ['prpr', 'hhr', 'mpmp', 'praca', 'pracownik']) {
+    const { envelope } = await callToolHttp('find_occupation', { query });
+    assert.deepEqual(envelope.data.matches, [], query);
+  }
+  const { envelope: ochronaOnly } = await callToolHttp('find_occupation', { query: 'ochrona' });
+  assert.equal(ochronaOnly.data.matches.some((m) => m.code === '242' && m.matchQuality === 'alias'), false);
+  const { envelope: employmentOnly } = await callToolHttp('find_occupation', { query: 'employment' });
+  assert.equal(employmentOnly.data.matches.some((m) => m.roleSlug === 'posel'), false);
 });
 
 test('Region normalization resolves spaced, en-dashed, inflected, English, and qualified forms while rejecting extra tokens', async () => {

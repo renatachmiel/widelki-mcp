@@ -27,7 +27,7 @@ const SERVICE_LINKS = [
 
 interface JsonRpcRequest {
   jsonrpc: '2.0';
-  id?: string | number | null;
+  id?: string | number;
   method: string;
   params?: Record<string, unknown>;
 }
@@ -150,7 +150,7 @@ function isJsonRpcMessage(msg: unknown): msg is JsonRpcRequest {
   if (typeof msg !== 'object' || msg === null || Array.isArray(msg)) return false;
   const m = msg as Record<string, unknown>;
   return m.jsonrpc === '2.0' && typeof m.method === 'string' && m.method.length > 0 &&
-    (m.id == null || typeof m.id === 'string' || (typeof m.id === 'number' && Number.isFinite(m.id)));
+    (!Object.prototype.hasOwnProperty.call(m, 'id') || typeof m.id === 'string' || (typeof m.id === 'number' && Number.isFinite(m.id)));
 }
 
 function handleSingleMessage(msg: unknown): { response: JsonRpcResponse | null; negotiatedVersion?: string } {
@@ -287,7 +287,11 @@ export default {
       return emptyResponse(204);
     }
 
-    if (method === 'GET' && (path === '/' || path === '/health')) {
+    const isMetadataPath = path === '/' || path === '/health';
+    if (isMetadataPath && (method === 'GET' || method === 'HEAD')) {
+      if (method === 'HEAD') {
+        return emptyResponse(200, undefined, { 'Content-Type': 'application/json; charset=utf-8' });
+      }
       return jsonResponse({
         ...SERVICE,
         name: SERVER_INFO.name,
@@ -306,9 +310,14 @@ export default {
       });
     }
 
+    if (path === '/health') {
+      return httpError('Method not allowed.', 405, { Allow: 'GET, HEAD, OPTIONS' });
+    }
+
     const isEndpoint = path === '/mcp' || path === '/';
+    const endpointAllow = path === '/' ? 'GET, HEAD, POST, OPTIONS' : 'POST, OPTIONS';
     if (method === 'HEAD') {
-      return isEndpoint ? emptyResponse(405, undefined, { Allow: 'POST, OPTIONS' }) : emptyResponse(404);
+      return isEndpoint ? emptyResponse(405, undefined, { Allow: endpointAllow }) : emptyResponse(404);
     }
 
     if (!isEndpoint) {
@@ -320,12 +329,12 @@ export default {
       return httpError(
         'The server is stateless. Send a JSON-RPC 2.0 request using POST /mcp.',
         405,
-        { Allow: 'POST, OPTIONS' },
+        { Allow: endpointAllow },
       );
     }
 
     if (method !== 'POST') {
-      return httpError('Method not allowed.', 405, { Allow: 'POST, OPTIONS' });
+      return httpError('Method not allowed.', 405, { Allow: endpointAllow });
     }
 
     const headerProtocol = request.headers.get('mcp-protocol-version');
