@@ -439,6 +439,9 @@ const LEVEL_RX: [LevelKey, RegExp][] = [
   ['junior', /\b(junior|jr|mlodszy|mlodsza|poczatkujacy|poczatkujaca|entry[ -]level|stazysta|stazystka|staz|intern|internship|trainee|praktykant|asystent|absolwent)\b/],
   ['mid', /\b(mid|regular|samodzielny|samodzielna)\b/],
 ];
+const LEVEL_STRIP_RX = new RegExp(LEVEL_RX.map(([, rx]) => rx.source).join('|'), 'g');
+const AMOUNT_CUE_RX = /\b(?:brutto|netto|gross|net|na rek[ei]|na rece|na rok|miesieczn\w*|monthly|per month|m-c|msc|roczn\w*|yearly|annually|annual|per year)\b/;
+const PAY_WORDING_RX = /\b(?:pensj\w*|wynagrodzen\w*|zarobk\w*|plac[aeoy]|zarabia|sredni\w*|przecietn\w*|median\w*|pay|earnings|wages?|salar(?:y|ies)|average|mean)\b/;
 
 const CITIES: Record<string, string[]> = {
   warszawa: ['warszawa', 'warszawie', 'warszawy', 'warsaw', 'praga-polnoc', 'pradze-polnoc', 'praga-poludnie', 'pradze-poludnie', 'piaseczno', 'pruszkow', 'legionowo', 'otwock', 'grodzisk mazowiecki'],
@@ -685,7 +688,7 @@ const CAPITAL_REGION = /\b(?:region(?:ie|u|em)? (?:warszawsk\w* )?stoleczn\w*|wa
 const OUTSIDE_CAPITAL = new RegExp(`\\b(?:(?:mazowieckie|mazowsz[eu]|mazovia|masovia) )?(?:poza|z wykluczeniem|bez|outside(?: the)?|excluding) ${CAPITAL_REGION.source}`);
 const OUTSIDE_WARSAW = /\b(?:poza|z wykluczeniem|bez|outside(?: of)?|excluding|except|without) (?:warszaw(?:a|ie|y)|warsaw)\b/;
 const REGIONAL_PAY_WORDS = new RegExp(`\\b(?:${[
-  'jak(?:a|ie|i)?|jest|sa|ile|wynosi|wynosza|zarabia sie|w|we|na rece|na|dla|z|i|calym|calego',
+  'jak(?:a|ie|i)?|jest|sa|ile|wynosi|wynosza|zarabia(?: sie)?|w|we|na rece|na|dla|z|i|calym|calego',
   'rok|roku|miescie|miasto|powiat\\w*|woj(?:ewodztw\\w*)?|\\d{4}|obecnie|aktualnie|dzis|krajow\\w*|ogolnopolsk\\w*|currently|today',
   'sredni\\w*|przecietn\\w*|miesieczn\\w*|roczn\\w*|pensj\\w*|wynagrodzen\\w*|zarobk\\w*|plac[aeoy]|brutto|netto|median\\w*',
   'what|is|the|of|for|in|average|mean|median|monthly|annual|pay|earnings|wages?|salar(?:y|ies)|gross|net|national|nationwide|city|region|province|voivodeship',
@@ -1514,11 +1517,15 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
   };
 
   // Handle group codes directly.
-  // Drop only nationwide wording: "251 brutto" is an amount, not a code.
-  const codeQuery = (place && detectedRegion !== 'polska' ? occupationQuery
-    : (place ? qNorm.replace(place, ' ') : qNorm)
-      .replace(/\b(?:w|we|in|cala|calej|all|of|nationwide|ogolnopolsk\w*)\b/g, ' '))
-    .replace(/\s+/g, ' ').trim();
+  // Reject amount cues anywhere in the query and require 3-digit codes when pay wording is present.
+  const strippedCode = AMOUNT_CUE_RX.test(qNorm)
+    ? ''
+    : aggregateQuery
+        .replace(LEVEL_STRIP_RX, ' ')
+        .replace(/\b(?:cala|calej|all)\b/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+  const codeQuery = strippedCode.length < 3 && PAY_WORDING_RX.test(qNorm) ? '' : strippedCode;
   if (/^\d{1,3}$/.test(codeQuery) && byCode.has(codeQuery)) {
     const g = byCode.get(codeQuery)!;
     pushMatch({
