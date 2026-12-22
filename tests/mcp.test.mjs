@@ -457,6 +457,9 @@ test('Rate year follows the selected ruleset, including on errors, independently
     checkRates(envelope, explicit);
     const cmpRes = (await callToolHttp('compare_contracts', { gross: 10_000, year: explicit })).envelope;
     checkRates(cmpRes, explicit, { isComparison: true });
+    const expectedAsOf = explicit === 2027 ? PIT2027.checked : netRes.source.sources.map((s) => s.checked).sort()[0];
+    assert.equal(netRes.asOfDate, expectedAsOf);
+    assert.equal(cmpRes.asOfDate, expectedAsOf);
     if (explicit === 2027) assert.equal(cmpRes.asOfDate, netRes.asOfDate);
     const cmpErr = await callToolHttp('compare_contracts', { gross: -1, year: explicit });
     assert.equal(cmpErr.rawResult.isError, true);
@@ -3211,6 +3214,89 @@ test('a GUS group code is found with or without a place', async () => {
   }
 });
 
+test('GUS group codes resolve across phrased, seniority, nationwide, and comparison queries without false positives', async () => {
+  for (const [query, expectedCode, expectedRegion, expectedLevel] of [
+    ['13', '13', 'polska', 'typical'],
+    ['13 w Warszawie', '13', 'warszawa', 'typical'],
+    ['senior 13', '13', 'polska', 'senior'],
+    ['pensja 251', '251', 'polska', 'typical'],
+    ['pay 251', '251', 'polska', 'typical'],
+    ['salary 251', '251', 'polska', 'typical'],
+    ['ile zarabia 251', '251', 'polska', 'typical'],
+    ['ile zarabia 251 w Warszawie', '251', 'warszawa', 'typical'],
+    ['senior 251', '251', 'polska', 'senior'],
+    ['senior 251 w Warszawie', '251', 'warszawa', 'senior'],
+    ['251 w Polsce', '251', 'polska', 'typical'],
+  ]) {
+    const { envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(envelope.data.intent, undefined, query);
+    assert.equal(envelope.data.ambiguous, false, query);
+    assert.equal(envelope.data.matches[0]?.code, expectedCode, query);
+    assert.equal(envelope.data.matches[0]?.matchQuality, 'exact', query);
+    assert.equal(envelope.data.detectedContext.region, expectedRegion, query);
+    assert.equal(envelope.data.detectedContext.level, expectedLevel, query);
+    assert.equal(envelope.nextSteps[0]?.tool, 'get_occupation_salary', query);
+    assert.equal(envelope.nextSteps[0]?.arguments?.code, expectedCode, query);
+    if (expectedLevel !== 'typical') {
+      assert.equal(envelope.nextSteps[0]?.arguments?.level, expectedLevel, query);
+    }
+    if (expectedRegion !== 'polska') {
+      assert.equal(envelope.nextSteps[0]?.arguments?.region, expectedRegion, query);
+    }
+  }
+
+  {
+    const { envelope } = await callToolHttp('find_occupation', { query: '251 Warszawa vs Kraków' });
+    assert.equal(envelope.data.intent, 'compare_locations');
+    assert.equal(envelope.data.ambiguous, false);
+    assert.equal(envelope.data.matches[0]?.code, '251');
+    assert.equal(envelope.data.matches[0]?.matchQuality, 'exact');
+    assert.deepEqual(
+      envelope.nextSteps.map((step) => step.arguments),
+      [
+        { code: '251', region: 'warszawa' },
+        { code: '251', region: 'małopolskie' },
+      ],
+    );
+  }
+
+  for (const query of [
+    'pensja 15000', 'pensja 2026', 'senior w Warszawie', '999', 'pensja 999', '000', '251 zł',
+    'brutto 251', 'net 251', 'net pay 251', '251 pensja brutto', '251 na rok',
+    '13 pensja', 'pensja 12', '2 pensje',
+    '251 miesiecznie', 'miesiecznie 251',
+    '251 rocznie', 'rocznie 251',
+    '251 yearly', 'yearly 251',
+  ]) {
+    const { envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(envelope.data.intent, undefined, query);
+    assert.deepEqual(envelope.data.matches, [], query);
+  }
+
+  {
+    const { envelope } = await callToolHttp('find_occupation', { query: '251 Warszawa vs Kraków brutto' });
+    assert.deepEqual(envelope.data.matches, []);
+  }
+
+  for (const [query, blockedCode] of [
+    ['251 monthly', '251'], ['monthly 251', '251'],
+    ['251 na reke', '251'], ['na reke 251', '251'],
+    ['251 na rece', '251'], ['na rece 251', '251'],
+    ['płaca 3', '3'],
+  ]) {
+    const { envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(envelope.data.matches.some((m) => m.code === blockedCode), false, query);
+    assert.equal(envelope.data.matches.some((m) => m.matchQuality === 'exact'), false, query);
+  }
+
+  // Extra non-stripped words fall through to phrase search instead of direct code matching.
+  {
+    const { envelope } = await callToolHttp('find_occupation', { query: 'programista 251' });
+    assert.equal(envelope.data.matches[0]?.code, '251');
+    assert.equal(envelope.data.matches[0]?.roleSlug, 'programista');
+  }
+});
+
 test('unknown parameter errors stay short', () => {
   const args = Object.fromEntries(Array.from({ length: 5_000 }, (_, i) => [`unknown${i}`, 1]));
   assert.throws(() => assertAllowedKeys(args, ['gross'], 'compare_contracts'), (err) => {
@@ -3274,4 +3360,110 @@ test('find_occupation scans past earlier substring occurrences to match standalo
   assert.equal(ochronaOnly.data.matches.some((m) => m.code === '242' && m.matchQuality === 'alias'), false);
   const { envelope: employmentOnly } = await callToolHttp('find_occupation', { query: 'employment' });
   assert.equal(employmentOnly.data.matches.some((m) => m.roleSlug === 'posel'), false);
+});
+
+test('Region normalization resolves spaced, en-dashed, inflected, English, and qualified forms while rejecting extra tokens', async () => {
+  // Spaced, en-dashed, and inflected forms resolve to the exact canonical region and pay band.
+  for (const [region, expectedSlug, expectedMidGross] of [
+    ['kujawsko pomorskie', 'kujawsko-pomorskie', 13_330],
+    ['kujawsko\u2013pomorskie', 'kujawsko-pomorskie', 13_330],
+    ['kujawsko\u2014pomorskie', 'kujawsko-pomorskie', 13_330],
+    ['kujawsko\u2212pomorskie', 'kujawsko-pomorskie', 13_330],
+    ['kujawsko pomorskim', 'kujawsko-pomorskie', 13_330],
+    ['kujawsko pomorskiego', 'kujawsko-pomorskie', 13_330],
+    ['mazowieckie reg', 'mazowieckie-reg', 14_420],
+    ['mazowieckie\u2013reg', 'mazowieckie-reg', 14_420],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', {
+      slug: 'programista',
+      region,
+    });
+    assert.equal(rawResult.isError, undefined, region);
+    assert.equal(envelope.data.bandEstimate.region, expectedSlug, region);
+    assert.equal(envelope.data.bandEstimate.midGross, expectedMidGross, region);
+  }
+
+  // Other spaced compound Polish/English regions and valid qualified wrappers resolve cleanly.
+  for (const [region, expectedSlug] of [
+    ['warmińsko mazurskie', 'warmińsko-mazurskie'],
+    ['warmińsko\u2013mazurskie', 'warmińsko-mazurskie'],
+    ['warmińsko mazurskim', 'warmińsko-mazurskie'],
+    ['kuyavian pomeranian', 'kujawsko-pomorskie'],
+    ['warmian masurian', 'warmińsko-mazurskie'],
+    ['Praga Północ', 'warszawa'],
+    ['Praga Południe', 'warszawa'],
+    ['Bielsko Biała', 'śląskie'],
+    ['woj. małopolskie', 'małopolskie'],
+    ['województwo mazowieckie', 'mazowieckie'],
+    ['w województwie kujawsko-pomorskim', 'kujawsko-pomorskie'],
+    ['woj. kujawsko pomorskie', 'kujawsko-pomorskie'],
+    ['poza regionem stołecznym', 'mazowieckie-reg'],
+    ['region warszawski stołeczny', 'warszawa'],
+    ['miasto Warszawa', 'warszawa'],
+    ['w mieście Krakowie', 'małopolskie'],
+    ['mazowieckie voivodeship', 'mazowieckie'],
+    ['kuyavian pomeranian province', 'kujawsko-pomorskie'],
+    ['na Mazowszu', 'mazowieckie'],
+    ['Warsaw, Poland', 'warszawa'],
+    ['Warszawa, Polska', 'warszawa'],
+    ['Kraków, Polska', 'małopolskie'],
+    ['Polska, Warszawa', 'warszawa'],
+    ['Masovian Voivodeship, Poland', 'mazowieckie'],
+    ['pomorskie, Polska', 'pomorskie'],
+    ['Warsaw, PL', 'warszawa'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', {
+      slug: 'programista',
+      region,
+    });
+    assert.equal(rawResult.isError, undefined, region);
+    assert.equal(envelope.data.bandEstimate.region, expectedSlug, region);
+  }
+
+  // En-dash used as a spaced separator does not interfere with exact GUS code + region lookup.
+  {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query: '251 \u2013 Warszawa' });
+    assert.equal(rawResult.isError, undefined);
+    assert.equal(envelope.data.matches[0]?.code, '251');
+    assert.equal(envelope.data.matches[0]?.matchQuality, 'exact');
+    assert.equal(envelope.data.detectedContext.region, 'warszawa');
+  }
+
+  // Unrecognized extra tokens around a valid region return ToolInputError instead of silent partial matches.
+  for (const invalidRegion of [
+    'Warszawa, UnknownTown',
+    'invalid warszawa',
+    'warszawa warszawa',
+    'warszawa w',
+    '- warszawa',
+    'kujawsko pomorskie extra',
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', {
+      slug: 'programista',
+      region: invalidRegion,
+    });
+    assert.equal(rawResult.isError, true, invalidRegion);
+    assert.match(envelope.error, /Unknown region/i, invalidRegion);
+  }
+
+  // Natural-language find_occupation queries with spaced/en-dashed/inflected compound regions resolve to kujawsko-pomorskie.
+  for (const query of [
+    'ile zarabia księgowa kujawsko pomorskie',
+    'ile zarabia księgowa w kujawsko pomorskim',
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.detectedContext.region, 'kujawsko-pomorskie', query);
+    assert.notEqual(envelope.data.intent, 'clarify_region', query);
+    assert.ok(envelope.data.matches.length > 0, query);
+  }
+  for (const query of [
+    'średnia pensja w kujawsko pomorskim',
+    'kujawsko\u2013pomorskie',
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, 'regional_pay', query);
+    assert.deepEqual(envelope.data.locations.map(({ region }) => region), ['kujawsko-pomorskie'], query);
+  }
 });
