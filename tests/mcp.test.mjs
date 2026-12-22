@@ -51,7 +51,7 @@ const { T2027, T2027_NEW, uop2027 } = await import('../src/lib/pay2027.ts');
 const { PIT2027 } = await import('../src/lib/y2027.ts');
 const { group, employerCost, INDEX, UPDATED } = await import('../src/lib/pay.ts');
 const { zlecenie } = await import('../src/lib/zlecenie.ts');
-const { assertAllowedKeys, createEnvelope, provenance, SITE_ORIGIN, ToolInputError, withUtm } = await import('../mcp/src/envelope.ts');
+const { assertAllowedKeys, createEnvelope, getCurrentRatesYear, provenance, SITE_ORIGIN, ToolInputError, withUtm } = await import('../mcp/src/envelope.ts');
 const { ALIASES } = await import('../mcp/src/occupations.ts');
 const { describeRole, describeStatutory, roleCopyRevision, statutoryCopyRevision } = await import('../mcp/src/occupation-copy.ts');
 const { reviewedRoleCopy, reviewedStatutoryCopy } = await import('../mcp/src/occupation-copy-revisions.ts');
@@ -2029,6 +2029,56 @@ test('Both bilingual READMEs show the same current error envelope', async () => 
     const example = contents.match(/```json\s*(\{\s*"error":[\s\S]*?)```/);
     assert.ok(example, `Missing error example: ${readme}`);
     assert.deepEqual(JSON.parse(example[1]), envelope, readme);
+  }
+});
+
+test('Both bilingual READMEs match compare_contracts supported years and default rate year', async () => {
+  const listRes = await mcpPost({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
+  const { result: { tools } } = await listRes.json();
+  const compareTool = tools.find(({ name }) => name === 'compare_contracts');
+  assert.ok(compareTool, 'Missing compare_contracts tool definition');
+
+  const currentYear = getCurrentRatesYear();
+  const yearProp = compareTool.inputSchema.properties.year;
+  assert.ok(Array.isArray(yearProp.enum) && yearProp.enum.length > 0, 'Missing year enum on compare_contracts');
+  assert.ok(yearProp.enum.includes(currentYear), `Default year ${currentYear} must be in compare_contracts year enum`);
+  assert.match(yearProp.description, new RegExp(`Defaults to ${currentYear}\\.`));
+
+  const readmeChecks = [
+    {
+      file: 'README.md',
+      defaultPattern: new RegExp(`defaults to \`?${currentYear}\`?`, 'i'),
+      stalePatterns: [/A 2026 comparison of employment/i, /The contract comparison covers 2026\./i],
+    },
+    {
+      file: 'README.pl.md',
+      defaultPattern: new RegExp(`domyślnie[^.\n]*\`?${currentYear}\`?`, 'i'),
+      stalePatterns: [/według stawek na 2026 rok\./i, /Porównanie umów dotyczy 2026 roku\./i],
+    },
+  ];
+
+  for (const { file, defaultPattern, stalePatterns } of readmeChecks) {
+    const contents = fs.readFileSync(path.join(repoRoot, file), 'utf8');
+
+    const tableRow = contents.match(/^\| `compare_contracts` \|.*$/m);
+    assert.ok(tableRow, `Missing compare_contracts table row in ${file}`);
+    for (const year of yearProp.enum) {
+      assert.ok(tableRow[0].includes(String(year)), `${file} table row must mention supported year ${year}`);
+    }
+
+    const exampleMatch = contents.match(/^- `compare_contracts`: `(\{[^`\n]+\})`/m);
+    assert.ok(exampleMatch, `Missing compare_contracts tools/call example in ${file}`);
+    const exampleArgs = JSON.parse(exampleMatch[1]);
+    assert.equal(exampleArgs.year, currentYear, `${file} compare_contracts example should set year to ${currentYear}`);
+    const { rawResult, envelope } = await callToolHttp('compare_contracts', exampleArgs);
+    assert.notEqual(rawResult.isError, true, `${file} compare_contracts example returned an error`);
+    assert.equal(envelope.ratesYear, currentYear, `${file} compare_contracts example should return ratesYear ${currentYear}`);
+
+    assert.match(contents, defaultPattern, `${file} must document default rate year ${currentYear} for compare_contracts`);
+    assert.match(contents, /`uop\.netAvgMonthly2027`/, `${file} must preserve the uop.netAvgMonthly2027 note`);
+    for (const stalePattern of stalePatterns) {
+      assert.doesNotMatch(contents, stalePattern, `${file} must not claim compare_contracts covers 2026 only`);
+    }
   }
 });
 
