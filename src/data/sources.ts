@@ -57,7 +57,7 @@ export const S = {
   "pit2027": {
     "name": "Sejm RP: projekt ustawy o zmianie ustawy o PIT, CIT i ryczałcie (druk nr 3293), przebieg procesu legislacyjnego",
     "url": "https://www.sejm.gov.pl/sejm10.nsf/PrzebiegProc.xsp?nr=3293",
-    "checked": "2026-12-03",
+    "checked": "2026-12-21",
     "note": "skala od 2027 r.: 12% do 130 000 zł, 24% do 150 000 zł, 32% powyżej; Sejm 5.11.2026, Senat 6.11.2026 bez poprawek, Prezydent zawetował ustawę 27.11.2026"
   },
   "ppkWho": {
@@ -82,7 +82,7 @@ export const S = {
     "name": "ZUS: Składki przedsiębiorców w 2026 roku (analiza, luty 2026)",
     "url": "https://www.zus.pl/documents/10182/13364587/Sk%C5%82adki+przedsi%C4%99biorc%C3%B3w+w+2026+roku_DFF.pdf/c8d4e1dc-c80b-91d6-7453-02309976f713",
     "checked": "2026-11-03",
-    "note": "podstawy 1441,80 zł i 5652 zł, mały ZUS plus od 456,18 do 1788,29 zł"
+    "note": "pełny ZUS: podstawa 5652 zł, składki 1788,29 zł, z Funduszem Pracy 1926,76 zł; preferencyjny ZUS: podstawa 1441,80 zł, składki 456,18 zł"
   },
   "zusHealth": {
     "name": "ZUS: podstawa i kwota składki zdrowotnej w 2026 r.",
