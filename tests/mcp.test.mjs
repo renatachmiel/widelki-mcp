@@ -3586,4 +3586,94 @@ test('calculate_net_pay explanation reports under-26 relief expiry without dupli
     /Under-26 tax relief \(85,528 PLN annual limit\) ends in September, and take-home pay changes from 7,852\.39 PLN in January to 7,147\.39 PLN in December\./,
   );
   assert.equal(envNet.explanation.match(/take-home pay changes from/g)?.length, 1);
+
+  // Relief-end month follows cumulative eligible revenue even when PIT withholding starts a month later (or not at all).
+  const { envelope: env7850 } = await callToolHttp('calculate_net_pay', {
+    amount: 7_850,
+    mode: 'gross',
+    year: 2027,
+    under26: true,
+  });
+  assert.equal(env7850.data.youthMonth, 12);
+  assert.match(
+    env7850.explanation,
+    /Under-26 tax relief \(85,528 PLN annual limit\) ends in November, and take-home pay changes from 6,164\.12 PLN in January to 5,681\.12 PLN in December\./,
+  );
+
+  const { envelope: env11k } = await callToolHttp('calculate_net_pay', {
+    amount: 11_000,
+    mode: 'gross',
+    year: 2027,
+    under26: true,
+  });
+  assert.equal(env11k.data.youthMonth, 9);
+  assert.match(
+    env11k.explanation,
+    /Under-26 tax relief \(85,528 PLN annual limit\) ends in August, and take-home pay changes from 8,637\.63 PLN in January to 7,828\.63 PLN in December\./,
+  );
+
+  const { envelope: env7200 } = await callToolHttp('calculate_net_pay', {
+    amount: 7_200,
+    mode: 'gross',
+    year: 2027,
+    under26: true,
+  });
+  assert.equal(env7200.data.youthMonth, null);
+  assert.equal(env7200.data.deductionsAvgMonthly.pit, 0);
+  assert.match(
+    env7200.explanation,
+    /Under-26 tax relief \(85,528 PLN annual limit\) ends in December\./,
+  );
+  assert.doesNotMatch(env7200.explanation, /take-home pay changes from/);
+
+  // Employer PPK (1.5% of gross) counts toward cumulative eligible revenue for the under-26 relief limit.
+  const { envelope: env7100NoPpk } = await callToolHttp('calculate_net_pay', {
+    amount: 7_100,
+    mode: 'gross',
+    year: 2027,
+    under26: true,
+    ppk: false,
+  });
+  assert.equal(env7100NoPpk.data.youthMonth, null);
+  assert.doesNotMatch(env7100NoPpk.explanation, /Under-26 tax relief .* ends in/);
+
+  const { envelope: env7100Ppk } = await callToolHttp('calculate_net_pay', {
+    amount: 7_100,
+    mode: 'gross',
+    year: 2027,
+    under26: true,
+    ppk: true,
+  });
+  assert.equal(env7100Ppk.data.youthMonth, null);
+  assert.match(
+    env7100Ppk.explanation,
+    /Under-26 tax relief \(85,528 PLN annual limit\) ends in December\./,
+  );
+  assert.doesNotMatch(env7100Ppk.explanation, /take-home pay changes from/);
+
+  const { envelope: env7700NoPpk } = await callToolHttp('calculate_net_pay', {
+    amount: 7_700,
+    mode: 'gross',
+    year: 2027,
+    under26: true,
+    ppk: false,
+  });
+  assert.equal(env7700NoPpk.data.youthMonth, 12);
+  assert.match(
+    env7700NoPpk.explanation,
+    /Under-26 tax relief \(85,528 PLN annual limit\) ends in December, and take-home pay changes from/,
+  );
+
+  const { envelope: env7700Ppk } = await callToolHttp('calculate_net_pay', {
+    amount: 7_700,
+    mode: 'gross',
+    year: 2027,
+    under26: true,
+    ppk: true,
+  });
+  assert.equal(env7700Ppk.data.youthMonth, 12);
+  assert.match(
+    env7700Ppk.explanation,
+    /Under-26 tax relief \(85,528 PLN annual limit\) ends in November, and take-home pay changes from/,
+  );
 });
