@@ -445,23 +445,23 @@ const AMOUNT_CUE_RX = /\b(?:brutto|netto|gross|net|na rek[ei]|na rece|na rok|mie
 const PAY_WORDING_RX = /\b(?:pensj\w*|wynagrodzen\w*|zarobk\w*|plac[aeoy]|zarabia|sredni\w*|przecietn\w*|median\w*|pay|earnings|wages?|salar(?:y|ies)|average|mean)\b/;
 
 const CITIES: Record<string, string[]> = {
-  warszawa: ['warszawa', 'warszawie', 'warszawy', 'warsaw', 'praga-polnoc', 'pradze-polnoc', 'praga-poludnie', 'pradze-poludnie', 'piaseczno', 'pruszkow', 'legionowo', 'otwock', 'grodzisk mazowiecki'],
-  'mazowieckie-reg': ['radom', 'radomiu', 'plock', 'plocku', 'siedlce', 'ostroleka', 'ciechanow'],
-  'małopolskie': ['krakow', 'krakowie', 'krakowa', 'cracow', 'tarnow', 'nowy sacz', 'malopolska', 'malopolskie'],
-  'dolnośląskie': ['wroclaw', 'wroclawiu', 'legnica', 'walbrzych', 'jelenia gora', 'dolnoslaskie', 'dolny slask'],
-  wielkopolskie: ['poznan', 'poznaniu', 'kalisz', 'konin', 'pila', 'leszno', 'wielkopolska', 'wielkopolskie'],
-  pomorskie: ['gdansk', 'gdansku', 'gdynia', 'gdyni', 'sopot', 'trojmiasto', 'trojmiescie', 'slupsk', 'pomorskie'],
-  'łódzkie': ['lodz', 'lodzi', 'piotrkow', 'pabianice', 'lodzkie'],
-  'śląskie': ['katowice', 'katowicach', 'gliwice', 'gliwicach', 'zabrze', 'bytom', 'sosnowiec', 'tychy', 'bielsko-biala', 'bielsko', 'rybnik', 'czestochowa', 'slask', 'slaskie'],
-  lubelskie: ['lublin', 'lublinie', 'zamosc', 'chelm', 'lubelskie'],
-  podlaskie: ['bialystok', 'bialymstoku', 'suwalki', 'lomza', 'podlaskie'],
-  podkarpackie: ['rzeszow', 'rzeszowie', 'przemysl', 'krosno', 'mielec', 'podkarpackie'],
-  zachodniopomorskie: ['szczecin', 'szczecinie', 'koszalin', 'zachodniopomorskie'],
-  'kujawsko-pomorskie': ['bydgoszcz', 'bydgoszczy', 'torun', 'toruniu', 'wloclawek', 'grudziadz', 'kujawsko-pomorskie'],
+  warszawa: ['warszawa', 'warszawie', 'warszawy', 'warsaw', 'praga-polnoc', 'pradze-polnoc', 'praga-poludnie', 'pradze-poludnie', 'piaseczno', 'piasecznie', 'pruszkow', 'pruszkowie', 'legionowo', 'legionowie', 'otwock', 'otwocku', 'grodzisk mazowiecki', 'grodzisku mazowieckim'],
+  'mazowieckie-reg': ['radom', 'radomiu', 'plock', 'plocku', 'siedlce', 'siedlcach', 'ostroleka', 'ostrolece', 'ciechanow', 'ciechanowie'],
+  'małopolskie': ['krakow', 'krakowie', 'krakowa', 'cracow', 'tarnow', 'tarnowie', 'nowy sacz', 'nowym saczu', 'malopolska', 'malopolsce', 'malopolskie'],
+  'dolnośląskie': ['wroclaw', 'wroclawiu', 'legnica', 'legnicy', 'walbrzych', 'walbrzychu', 'jelenia gora', 'jeleniej gorze', 'dolnoslaskie', 'dolny slask', 'dolnym slasku'],
+  wielkopolskie: ['poznan', 'poznaniu', 'kalisz', 'kaliszu', 'konin', 'koninie', 'pila', 'pile', 'leszno', 'lesznie', 'tarnowo podgorne', 'tarnowie podgornym', 'wielkopolska', 'wielkopolsce', 'wielkopolskie'],
+  pomorskie: ['gdansk', 'gdansku', 'gdynia', 'gdyni', 'sopot', 'sopocie', 'trojmiasto', 'trojmiescie', 'slupsk', 'slupsku', 'pomorze', 'pomorzu', 'pomorskie'],
+  'łódzkie': ['lodz', 'lodzi', 'piotrkow', 'piotrkowie', 'pabianice', 'pabianicach', 'lodzkie'],
+  'śląskie': ['katowice', 'katowicach', 'gliwice', 'gliwicach', 'zabrze', 'zabrzu', 'bytom', 'bytomiu', 'sosnowiec', 'sosnowcu', 'tychy', 'tychach', 'bielsko-biala', 'bielsku-bialej', 'bielsko', 'bielsku', 'rybnik', 'rybniku', 'czestochowa', 'czestochowie', 'slask', 'slasku', 'slaskie'],
+  lubelskie: ['lublin', 'lublinie', 'zamosc', 'zamosciu', 'chelm', 'chelmie', 'opole lubelskie', 'opolu lubelskim', 'lubelszczyzna', 'lubelszczyznie', 'lubelskie'],
+  podlaskie: ['bialystok', 'bialymstoku', 'suwalki', 'suwalkach', 'lomza', 'lomzy', 'bielsk podlaski', 'bielsku podlaskim', 'podlasie', 'podlasiu', 'podlaskie'],
+  podkarpackie: ['rzeszow', 'rzeszowie', 'przemysl', 'przemyslu', 'krosno', 'krosnie', 'mielec', 'mielcu', 'podkarpacie', 'podkarpaciu', 'podkarpackie'],
+  zachodniopomorskie: ['szczecin', 'szczecinie', 'koszalin', 'koszalinie', 'pomorze zachodnie', 'pomorzu zachodnim', 'kalisz pomorski', 'kaliszu pomorskim', 'zachodniopomorskie'],
+  'kujawsko-pomorskie': ['bydgoszcz', 'bydgoszczy', 'torun', 'toruniu', 'wloclawek', 'wloclawku', 'grudziadz', 'grudziadzu', 'piotrkow kujawski', 'piotrkowie kujawskim', 'kujawsko-pomorskie'],
   'świętokrzyskie': ['kielce', 'kielcach', 'swietokrzyskie'],
-  'warmińsko-mazurskie': ['olsztyn', 'olsztynie', 'elblag', 'warminsko-mazurskie'],
-  opolskie: ['opole', 'opolu', 'opolskie'],
-  lubuskie: ['zielona gora', 'gorzow', 'gorzow wielkopolski', 'lubuskie'],
+  'warmińsko-mazurskie': ['olsztyn', 'olsztynie', 'elblag', 'elblagu', 'warminsko-mazurskie'],
+  opolskie: ['opole', 'opolu', 'slask opolski', 'slasku opolskim', 'opolskie'],
+  lubuskie: ['zielona gora', 'zielonej gorze', 'gorzow', 'gorzowie', 'gorzow wielkopolski', 'gorzowie wielkopolskim', 'krosno odrzanskie', 'krosnie odrzanskim', 'bytom odrzanski', 'bytomiu odrzanskim', 'lubuskie'],
 };
 
 const ENGLISH_REGIONS = [
@@ -625,6 +625,7 @@ function matchedLocations(query: string) {
       const end = index + phrase.length;
       if (!query.startsWith(phrase, index)) continue;
       if (end < query.length && WORD_CHAR.test(query[end])) continue;
+      if ((phrase === 'pile' || phrase === 'krosnie') && /(?:^|\s)(?:na|przy)\s$/.test(query.slice(0, index))) continue;
       cursor = end;
       if ((end <= scopeStart || index >= scopeEnd) && !isEmployerPlace(query.slice(0, index))) {
         locations.push({
