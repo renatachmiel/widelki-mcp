@@ -51,7 +51,8 @@ const { T2027, T2027_NEW, uop2027 } = await import('../src/lib/pay2027.ts');
 const { PIT2027 } = await import('../src/lib/y2027.ts');
 const { group, employerCost, INDEX, UPDATED } = await import('../src/lib/pay.ts');
 const { zlecenie } = await import('../src/lib/zlecenie.ts');
-const { assertAllowedKeys, createEnvelope, getCurrentRatesYear, provenance, SITE_ORIGIN, ToolInputError, withUtm } = await import('../mcp/src/envelope.ts');
+const { assertAllowedKeys, createEnvelope, getCurrentRatesYear, MAX_KEY_LENGTH, provenance, SITE_ORIGIN, ToolInputError, withUtm } = await import('../mcp/src/envelope.ts');
+const { callMcpTool } = await import('../mcp/src/tools.ts');
 const { ALIASES } = await import('../mcp/src/occupations.ts');
 const { describeRole, describeStatutory, roleCopyRevision, statutoryCopyRevision } = await import('../mcp/src/occupation-copy.ts');
 const { reviewedRoleCopy, reviewedStatutoryCopy } = await import('../mcp/src/occupation-copy-revisions.ts');
@@ -2142,7 +2143,10 @@ test('English 0.2 tool contract rejects old names and validates follow-up calls'
   for (const name of ['szukaj_zawodu', 'sprawdz_zarobki_zawodu', 'policz_netto', 'porownaj_umowy']) {
     const r = await mcpPost({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: {} } });
     const body = await r.clone().json();
-    assert.equal(body.error.message, `Unknown tool: ${name}`);
+    assert.equal(
+      body.error.message,
+      `Unknown tool: ${name}. Available tools: find_occupation, get_occupation_salary, calculate_net_pay, compare_contracts.`,
+    );
     await assertRpcError(r, 200, -32602, 1);
   }
   for (const [name, args] of [
@@ -3626,5 +3630,94 @@ test('Region normalization resolves spaced, en-dashed, inflected, English, and q
     assert.equal(rawResult.isError, undefined, query);
     assert.equal(envelope.data.intent, 'regional_pay', query);
     assert.deepEqual(envelope.data.locations.map(({ region }) => region), ['kujawsko-pomorskie'], query);
+  }
+});
+
+test('unknown tool and method errors suggest close matches, bound echoed input, and validate params.name type', async () => {
+  const validTools = 'find_occupation, get_occupation_salary, calculate_net_pay, compare_contracts';
+
+  // Close-match typos and separator/case variants receive a suggestion and the full valid tool list.
+  for (const [mistyped, expectedSuggestion] of [
+    ['calculate_netpay', 'calculate_net_pay'],
+    ['find_ocupation', 'find_occupation'],
+    ['Compare-Contracts', 'compare_contracts'],
+    ['get_occupation_salry', 'get_occupation_salary'],
+  ]) {
+    const res = await mcpPost({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: mistyped, arguments: {} } });
+    const body = await res.clone().json();
+    assert.equal(
+      body.error.message,
+      `Unknown tool: ${mistyped}. Did you mean "${expectedSuggestion}"? Available tools: ${validTools}.`,
+    );
+    await assertRpcError(res, 200, -32602, 1);
+  }
+
+  // Unrelated / Polish tool names omit false suggestions while listing all valid tools.
+  for (const unrelated of ['policz_netto', 'completely_unrelated_tool']) {
+    const res = await mcpPost({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: unrelated, arguments: {} } });
+    const body = await res.clone().json();
+    assert.equal(
+      body.error.message,
+      `Unknown tool: ${unrelated}. Available tools: ${validTools}.`,
+    );
+    await assertRpcError(res, 200, -32602, 1);
+  }
+
+  // Direct callMcpTool throws -32602 with the same enriched and bounded message.
+  assert.throws(() => callMcpTool('calculate_netpay', {}), (err) => {
+    assert.equal(err.code, -32602);
+    assert.equal(
+      err.message,
+      `Unknown tool: calculate_netpay. Did you mean "calculate_net_pay"? Available tools: ${validTools}.`,
+    );
+    return true;
+  });
+
+  // Oversized tool names are capped at MAX_KEY_LENGTH (200) echoed characters.
+  const longToolName = 'x'.repeat(5_000);
+  const longToolRes = await mcpPost({
+    jsonrpc: '2.0',
+    id: 1,
+    method: 'tools/call',
+    params: { name: longToolName, arguments: {} },
+  });
+  const longToolBody = await longToolRes.clone().json();
+  assert.equal(
+    longToolBody.error.message,
+    `Unknown tool: ${'x'.repeat(MAX_KEY_LENGTH)}. Available tools: ${validTools}.`,
+  );
+  assert.ok(longToolBody.error.message.length < 400);
+  await assertRpcError(longToolRes, 200, -32602, 1);
+
+  // Oversized unknown JSON-RPC methods are capped at MAX_KEY_LENGTH (200) echoed characters.
+  const longMethod = 'm'.repeat(5_000);
+  const longMethodRes = await mcpPost({ jsonrpc: '2.0', id: 1, method: longMethod, params: {} });
+  const longMethodBody = await longMethodRes.clone().json();
+  assert.equal(longMethodBody.error.message, `Unsupported MCP method: ${'m'.repeat(MAX_KEY_LENGTH)}`);
+  await assertRpcError(longMethodRes, 200, -32601, 1);
+
+  // Non-string params.name values return a clear string-type error instead of a missing-name error.
+  for (const invalidName of [123, null, true, {}, []]) {
+    const res = await mcpPost({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'tools/call',
+      params: { name: invalidName, arguments: {} },
+    });
+    const body = await res.clone().json();
+    assert.equal(body.error.message, 'The params.name field must be a string.');
+    await assertRpcError(res, 200, -32602, 1);
+  }
+
+  // Absent params, params: {}, and params: { name: '' } still report a missing tool name.
+  for (const msg of [
+    { jsonrpc: '2.0', id: 1, method: 'tools/call' },
+    { jsonrpc: '2.0', id: 1, method: 'tools/call', params: {} },
+    { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: '' } },
+  ]) {
+    const res = await mcpPost(msg);
+    const body = await res.clone().json();
+    assert.equal(body.error.message, 'Missing tool name in params.name.');
+    await assertRpcError(res, 200, -32602, 1);
   }
 });

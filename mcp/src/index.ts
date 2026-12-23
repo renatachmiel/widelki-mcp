@@ -2,7 +2,7 @@
 
 import { SERVER_INSTRUCTIONS } from './instructions.ts';
 import { TOOLS, callMcpTool, toolInputFailure } from './tools.ts';
-import { ERROR_DISCLAIMER, ToolInputError, serviceProvenance, withUtm } from './envelope.ts';
+import { ERROR_DISCLAIMER, MAX_KEY_LENGTH, ToolInputError, serviceProvenance, withUtm } from './envelope.ts';
 
 export const SERVER_INFO = {
   name: 'widelkiplacowe-mcp',
@@ -195,10 +195,14 @@ function handleSingleMessage(msg: unknown): { response: JsonRpcResponse | null; 
       return { response: controlResult(id, { tools: TOOLS }) };
 
     case 'tools/call': {
-      const toolName = typeof params?.name === 'string' ? params.name : '';
-      if (!toolName) {
+      const rawToolName = params?.name;
+      if (rawToolName === undefined || rawToolName === '') {
         return { response: rpcError(id, -32602, 'Missing tool name in params.name.') };
       }
+      if (typeof rawToolName !== 'string') {
+        return { response: rpcError(id, -32602, 'The params.name field must be a string.') };
+      }
+      const toolName = rawToolName;
       try {
         const outcome = callMcpTool(toolName, params?.arguments);
         return {
@@ -220,8 +224,8 @@ function handleSingleMessage(msg: unknown): { response: JsonRpcResponse | null; 
         }
         const isUnknownTool = (err as { code?: unknown })?.code === -32602;
         return {
-          response: isUnknownTool
-            ? rpcError(id, -32602, `Unknown tool: ${toolName}`)
+          response: isUnknownTool && err instanceof Error
+            ? rpcError(id, -32602, err.message)
             : rpcError(id, -32603, 'Internal MCP server error.'),
         };
       }
@@ -234,7 +238,7 @@ function handleSingleMessage(msg: unknown): { response: JsonRpcResponse | null; 
       return { response: controlResult(id, { prompts: [] }) };
 
     default:
-      return { response: rpcError(id, -32601, `Unsupported MCP method: ${msg.method}`) };
+      return { response: rpcError(id, -32601, `Unsupported MCP method: ${msg.method.slice(0, MAX_KEY_LENGTH)}`) };
   }
 }
 
