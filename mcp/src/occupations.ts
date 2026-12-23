@@ -171,10 +171,35 @@ const RAW_PHRASE_CANDIDATES: PhraseCandidate[] = [];
 
 // Uniformed services.
 const UNIFORMED_PHRASES: Record<string, string[]> = {
-  policjant: ['policjant', 'policjantka', 'policja', 'funkcjonariusz policji', 'police officer', 'policeman', 'policewoman'],
-  strazak: ['strazak', 'straz pozarna', 'panstwowa straz pozarna', 'psp', 'firefighter', 'fire fighter'],
-  zolnierz: ['zolnierz', 'zolnierz zawodowy', 'wojsko', 'wojsko polskie', 'szeregowy', 'soldier', 'professional soldier', 'polish army'],
-  'straznik-graniczny': ['straznik graniczny', 'straz graniczna', 'funkcjonariusz strazy granicznej', 'border guard', 'border guard officer'],
+  policjant: [
+    'policjant', 'policjanta', 'policjantow',
+    'policjantka', 'policjantki', 'policjantek',
+    'policja', 'policji',
+    'funkcjonariusz policji', 'funkcjonariusza policji', 'funkcjonariuszy policji',
+    'police officer', 'policeman', 'policewoman',
+  ],
+  strazak: [
+    'strazak', 'strazaka', 'strazakow',
+    'strazaczka', 'strazaczki', 'strazaczek',
+    'straz pozarna', 'strazy pozarnej',
+    'panstwowa straz pozarna', 'panstwowej strazy pozarnej',
+    'psp', 'firefighter', 'fire fighter',
+  ],
+  zolnierz: [
+    'zolnierz', 'zolnierza', 'zolnierzy',
+    'zolnierka', 'zolnierki', 'zolnierek',
+    'zolnierz zawodowy', 'zolnierza zawodowego', 'zolnierzy zawodowych',
+    'wojsko', 'wojska', 'wojsko polskie', 'wojska polskiego',
+    'szeregowy', 'szeregowego', 'szeregowych',
+    'soldier', 'professional soldier', 'polish army',
+  ],
+  'straznik-graniczny': [
+    'straznik graniczny', 'straznika granicznego', 'straznikow granicznych',
+    'strazniczka graniczna', 'strazniczki granicznej', 'strazniczek granicznych',
+    'straz graniczna', 'strazy granicznej',
+    'funkcjonariusz strazy granicznej', 'funkcjonariusza strazy granicznej', 'funkcjonariuszy strazy granicznej',
+    'border guard', 'border guard officer',
+  ],
 };
 for (const u of UNIFORMED) {
   for (const p of [u.slug, norm(u.name), ...(UNIFORMED_PHRASES[u.slug] ?? [])]) {
@@ -184,17 +209,72 @@ for (const u of UNIFORMED) {
 
 // Public and judicial offices.
 const OFFICIAL_PHRASES: Record<string, string[]> = {
-  prezydent: ['prezydent polski', 'prezydent rp', 'prezydent', 'president of poland', 'polish president', 'president'],
-  premier: ['premier', 'prezes rady ministrow', 'prime minister'],
-  minister: ['minister', 'wiceminister', 'podsekretarz stanu', 'deputy minister', 'undersecretary of state'],
-  posel: ['posel', 'poslanka', 'posel na sejm', 'member of parliament', 'member of the sejm', 'mp'],
-  senator: ['senator'],
-  wojewoda: ['wojewoda', 'wicewojewoda', 'voivode', 'provincial governor'],
-  wojt: ['wojt', 'wojt gminy', 'rural mayor', 'head of a rural municipality'],
-  burmistrz: ['burmistrz', 'prezydent miasta', 'mayor', 'city mayor'],
-  sedzia: ['sedzia', 'sedzia sadu', 'judge'],
-  prokurator: ['prokurator', 'prosecutor'],
-  'kurator-sadowy': ['kurator sadowy', 'kurator zawodowy', 'probation officer', 'court probation officer'],
+  prezydent: [
+    'prezydent polski', 'prezydenta polski',
+    'prezydent rp', 'prezydenta rp',
+    'prezydent', 'prezydenta', 'prezydentow',
+    'prezydentka', 'prezydentki', 'prezydentek',
+    'president of poland', 'polish president', 'president',
+  ],
+  premier: [
+    'premier', 'premiera', 'premierow',
+    'premierka', 'premierki', 'premierek',
+    'prezes rady ministrow', 'prezesa rady ministrow',
+    'prime minister',
+  ],
+  minister: [
+    'minister', 'ministra', 'ministrow',
+    'ministerka', 'ministerki', 'ministerek',
+    'wiceminister', 'wiceministra', 'wiceministrow',
+    'wiceministerka', 'wiceministerki', 'wiceministerek',
+    'podsekretarz stanu', 'podsekretarza stanu', 'podsekretarzy stanu',
+    'deputy minister', 'undersecretary of state',
+  ],
+  posel: [
+    'posel', 'posla', 'poslow',
+    'poslanka', 'poslanki', 'poslanek',
+    'posel na sejm', 'posla na sejm', 'poslow na sejm',
+    'member of parliament', 'member of the sejm', 'mp',
+  ],
+  senator: [
+    'senator', 'senatora', 'senatorow',
+    'senatorka', 'senatorki', 'senatorek',
+  ],
+  wojewoda: [
+    'wojewoda', 'wojewody', 'wojewodow',
+    'wicewojewoda', 'wicewojewody', 'wicewojewodow',
+    'voivode', 'provincial governor',
+  ],
+  wojt: [
+    'wojt', 'wojta', 'wojtow',
+    'wojt gminy', 'wojta gminy', 'wojtow gminy',
+    'wojcina', 'wojciny',
+    'rural mayor', 'head of a rural municipality',
+  ],
+  burmistrz: [
+    'burmistrz', 'burmistrza', 'burmistrzow',
+    'burmistrzyni', 'burmistrzyn',
+    'prezydent miasta', 'prezydenta miasta', 'prezydentow miast',
+    'mayor', 'city mayor',
+  ],
+  sedzia: [
+    'sedzia', 'sedziego', 'sedziow',
+    'sedzi', 'sedzina', 'sedziny',
+    'sedzia sadu', 'sedziego sadu', 'sedziow sadu',
+    'judge',
+  ],
+  prokurator: [
+    'prokurator', 'prokuratora', 'prokuratorow',
+    'prokuratorka', 'prokuratorki', 'prokuratorek',
+    'prosecutor',
+  ],
+  'kurator-sadowy': [
+    'kurator sadowy', 'kuratora sadowego', 'kuratorow sadowych',
+    'kuratorka sadowa', 'kuratorki sadowej', 'kuratorek sadowych',
+    'kurator zawodowy', 'kuratora zawodowego', 'kuratorow zawodowych',
+    'kuratorka zawodowa', 'kuratorki zawodowej', 'kuratorek zawodowych',
+    'probation officer', 'court probation officer',
+  ],
 };
 for (const o of OFFICIALS_LIVE) {
   for (const p of [o.slug, norm(o.name), ...(OFFICIAL_PHRASES[o.slug] ?? [])]) {
@@ -355,14 +435,16 @@ function startsWithPhrase(text: string): boolean {
   return false;
 }
 
-function endsWithPhrase(text: string): boolean {
+function endsWithPhrase(text: string, followingText = ''): boolean {
   if (!text) return false;
+  const disqualifiesStatutory = Boolean(followingText && STATUTORY_FOLLOWING_QUALIFIER_RX.test(followingText));
   let start = text.length;
   for (let count = 0; count < MAX_PHRASE_WORDS; count++) {
     if (start <= 0) return false;
     start = text.lastIndexOf(' ', start - 1);
-    if (start < 0) return PHRASE_SET.has(text);
-    if (PHRASE_SET.has(text.slice(start + 1))) return true;
+    const suffix = start < 0 ? text : text.slice(start + 1);
+    if (PHRASE_SET.has(suffix) && (!disqualifiesStatutory || PHRASE_CODES.has(suffix))) return true;
+    if (start < 0) return false;
   }
   return false;
 }
@@ -714,8 +796,8 @@ function comparisonLocations(query: string, matches: ReturnType<typeof matchedLo
 const CAPITAL_REGION = /\b(?:region(?:ie|u|em)? (?:warszawsk\w* )?stoleczn\w*|warszawsk\w* region(?:ie|u|em)? stoleczn\w*|warsaw capital region|warszawa i okolic\w*)\b/;
 const OUTSIDE_CAPITAL = new RegExp(`\\b(?:(?:mazowieckie|mazowsz[eu]|mazovia|masovia) )?(?:poza|z wykluczeniem|bez|outside(?: the)?|excluding) ${CAPITAL_REGION.source}`);
 const OUTSIDE_WARSAW = /\b(?:poza|z wykluczeniem|bez|outside(?: of)?|excluding|except|without) (?:warszaw(?:a|ie|y)|warsaw)\b/;
-const REGIONAL_PAY_WORDS = new RegExp(`\\b(?:${[
-  'jak(?:a|ie|i)?|jest|sa|ile|wynosi|wynosza|zarabia(?: sie)?|w|we|na reke|na rece|na|dla|z|i|calym|calego',
+const REGIONAL_PAY_WORDS = new RegExp(`(?<!\\.)\\b(?:${[
+  'jak(?:a|ie|i)?|jest|sa|ile|wynosi|wynosza|(?:sie )?zarabia(?: sie)?|w|we|na reke|na rece|na|dla|z|i|calym|calego',
   'rok|roku|miescie|miasto|powiat\\w*|woj(?:ewodztw\\w*)?|\\d{4}|obecnie|aktualnie|dzis|krajow\\w*|ogolnopolsk\\w*|currently|today',
   'sredni\\w*|przecietn\\w*|miesieczn\\w*|roczn\\w*|pensj\\w*|wynagrodzen\\w*|zarobk\\w*|plac[aeoy]|brutto|netto|median\\w*',
   'what|is|the|of|for|in|average|mean|median|monthly|annual|pay|earnings|wages?|salar(?:y|ies)|gross|net|national|nationwide|city|region|province|voivodeship',
@@ -854,7 +936,10 @@ function matchedOccupationCodes(text: string): Set<string> {
 
 const STOP = new Set([
   'praca', 'pracownik', 'specjalista', 'specjalistka', 'osoba', 'oferta',
-  'stanowisko', 'firma', 'zarobki', 'ile', 'zarabia', 'widelki', 'pensja',
+  'stanowisko', 'firma', 'zarobki', 'zarobkow', 'ile', 'zarabia', 'zarabiaja',
+  'widelki', 'pensja', 'pensji', 'pensje',
+  'wynagrodzenie', 'wynagrodzenia', 'wynagrodzen',
+  'uposazenie', 'uposazenia', 'uposazen',
 ]);
 
 const REGIONAL_PAY_TOKEN = new RegExp(`^${REGIONAL_PAY_WORDS.source}$`);
@@ -1029,7 +1114,7 @@ function unresolvedWorkPlaces(query: string) {
     if (!startsWithLocation(right)
       || isEmployerPlace(employerTail(left, left.length - barePlace.length))) continue;
     const key = norm(barePlace);
-    const roleBefore = prefix.endsWith(' ' + key) && endsWithPhrase(prefix.slice(0, -(key.length + 1)));
+    const roleBefore = prefix.endsWith(' ' + key) && endsWithPhrase(prefix.slice(0, -(key.length + 1)), key);
     if ((roleBefore || /^\p{Lu}/u.test(barePlace)) && !isNonPlaceContext(key, barePlace) && !isPayOrQueryWord(key)
       && !LEVEL_RX.some(([, pattern]) => pattern.test(key))
       && !endsWithPhrase(prefix)
@@ -1044,7 +1129,7 @@ function unresolvedWorkPlaces(query: string) {
     if (tail) {
       const prefix = norm(shortQuery.slice(0, -tail.length));
       const key = norm(tail);
-      const roleBefore = endsWithPhrase(prefix);
+      const roleBefore = endsWithPhrase(prefix, key);
       if (roleBefore) {
         const roleCodes = endsWithPhraseCodes(prefix);
         const keyCodes = PHRASE_CODES.get(key);
@@ -1130,23 +1215,60 @@ function workLocationQuestion(query: string, unknown: string[], known: Requested
     : 'Which city and country do you mean by the work location ' + labels + '?');
 }
 
-const CITY_WORDS = new Set(Object.values(CITIES).flat().join(' ').split(' '));
+const CITY_WORDS = new Set([
+  ...Object.values(CITIES).flat().join(' ').split(' '),
+  'polska', 'polsce', 'polski', 'polskie', 'polskiego', 'poland', 'polish',
+]);
 
 interface FuzzyCandidate {
-  code: string;
+  kind: 'gus' | 'statutory_uniformed' | 'statutory_official';
+  key: string;
+  code: string | null;
+  roleSlug: string | null;
   tokens: string[];
   bonus: number;
 }
 
 const FUZZY_CANDIDATES: FuzzyCandidate[] = [];
+for (const cand of PHRASE_CANDIDATES) {
+  if (
+    (cand.kind === 'statutory_uniformed' || cand.kind === 'statutory_official') &&
+    cand.roleSlug &&
+    !cand.phrase.includes(' ') &&
+    cand.phrase !== 'mayor'
+  ) {
+    FUZZY_CANDIDATES.push({
+      kind: cand.kind,
+      key: `${cand.kind}:${cand.roleSlug}`,
+      code: null,
+      roleSlug: cand.roleSlug,
+      tokens: [cand.phrase],
+      bonus: 0.75,
+    });
+  }
+}
 for (const x of ALIAS_LIST) {
   if (byCode.has(x.code)) {
-    FUZZY_CANDIDATES.push({ code: x.code, tokens: x.a.split(' '), bonus: 0.5 });
+    FUZZY_CANDIDATES.push({
+      kind: 'gus',
+      key: `gus:${x.code}`,
+      code: x.code,
+      roleSlug: null,
+      tokens: x.a.split(' '),
+      bonus: 0.5,
+    });
   }
 }
 for (const g of gusGroups) {
   if (g.c.length === 3 && byCode.has(g.c)) {
-    FUZZY_CANDIDATES.push({ code: g.c, tokens: norm(g.n).split(' '), bonus: 0 });
+    FUZZY_CANDIDATES.push({
+      kind: 'gus',
+      key: `gus:${g.c}`,
+      code: g.c,
+      roleSlug: null,
+      tokens: norm(g.n).split(' '),
+      bonus: 0,
+    });
   }
 }
 
@@ -1275,23 +1397,90 @@ function suggestSlug(normalizedSlug: string, rawCode = ''): string | null {
   return bestSlug;
 }
 
-function suggestCodes(raw: string, maxCount = 5): string[] {
-  const words = norm(raw)
+interface FuzzySuggestion {
+  kind: 'gus' | 'statutory_uniformed' | 'statutory_official';
+  code: string | null;
+  roleSlug: string | null;
+}
+
+const STATUTORY_INFLECTION_ENDING_RX =
+  /^(?:[aeiouy]|em|om|ow|ie|ej|im|ym|iu|ia|io|iem|owi|ami|ach|ego|emu|ich|ych|ymi|imi|iom|iow|iej)$/;
+// English institution noun that is edit-distance 1 from Polish genitive "ministra".
+const STATUTORY_FUZZY_BLOCK = new Set(['ministry']);
+// Different words one edit away from a statutory title (e.g. rezydent vs prezydent, premie vs premier).
+const STATUTORY_FUZZY_BLOCK_RX = /^(?:rezydent\w*|premi(?:e|i|om|ami|ach))$/;
+const STATUTORY_FOLLOWING_QUALIFIER_RX =
+  /^(?:of (?:a |the )?)?(?:firm[ayie]?|spolk[aiye]|spolek|korporacj[ai]|przedsiebiorstw[ao]|zarzad[u]?|grup[ay]|bank[u]?|holding[u]?|fundacj[ai]|stowarzyszeni[ae]|klub[u]?|uczelni|uniwersytet[u]?|company|corp|corporation|enterprise|group|board|foundation|association|university|film(?:u|ow[aej])?|gr[ay]|ksiazk[ai]|serial[u]?|spektakl[u]?|sztuk[ai]|teatraln[aej]|plyt[ay]|album[u]?|utwor[u]?|produkt[u]?|telefon[u]?|aut[ao]|samochod[u]?|model[u]?|kolekcj[ai]|sezon[u]?|odcink[au]|aplikacj[ai]|uslug[ai]|wydarzeni[ae]|mark[ai]|kinow[aej]|movie|game|book|series|show|product|launch|release|season|episode|app)\b/;
+
+function isFollowedByStatutoryDisqualifier(text: string, phrase: string): boolean {
+  if (!phrase) return false;
+  let foundAny = false;
+  for (let start = 0; ;) {
+    const i = text.indexOf(phrase, start);
+    if (i < 0) return foundAny;
+    const before = i === 0 ? ' ' : text[i - 1];
+    const afterIdx = i + phrase.length;
+    const after = text[afterIdx] || ' ';
+    if (!/[a-z0-9]/.test(before) && !/[a-z0-9]/.test(after)) {
+      foundAny = true;
+      const tail = text.slice(afterIdx).trimStart();
+      if (!STATUTORY_FOLLOWING_QUALIFIER_RX.test(tail)) return false;
+    }
+    start = i + 1;
+  }
+}
+
+function isEditDistanceOne(a: string, b: string): boolean {
+  const lenA = a.length;
+  const lenB = b.length;
+  const diff = lenA - lenB;
+  if (diff < -1 || diff > 1) return false;
+  const minLen = lenA < lenB ? lenA : lenB;
+  let i = 0;
+  while (i < minLen && a.charCodeAt(i) === b.charCodeAt(i)) i++;
+  if (diff === 0) return i < lenA && eqSuffix(a, i + 1, b, i + 1);
+  if (diff === -1) return eqSuffix(a, i, b, i + 1);
+  return eqSuffix(a, i + 1, b, i);
+}
+
+function nearStatutory(word: string, token: string): number {
+  if (word === token) return 2;
+  if (STATUTORY_FUZZY_BLOCK.has(word) || STATUTORY_FUZZY_BLOCK_RX.test(word)) return 0;
+  const minLen = word.length < token.length ? word.length : token.length;
+  if (minLen < 4) return 0;
+  if (
+    token.length >= 5 &&
+    word.length > token.length &&
+    word.length <= token.length + 3 &&
+    word.startsWith(token) &&
+    STATUTORY_INFLECTION_ENDING_RX.test(word.slice(token.length))
+  ) {
+    return 1;
+  }
+  if (isEditDistanceOne(word, token)) return 1;
+  return 0;
+}
+
+function suggestCodes(raw: string, maxCount = 5): FuzzySuggestion[] {
+  const normalized = norm(raw);
+  const words = normalized
     .split(' ')
     .filter((w) => w.length > 2 && !STOP.has(w) && !CITY_WORDS.has(w) && !LEVEL_RX.some(([, rx]) => rx.test(w)));
   if (!words.length) return [];
-  const best: Record<string, number> = {};
+  const best = new Map<string, { candidate: FuzzyCandidate; score: number }>();
   const wordCount = words.length;
   for (let c = 0; c < FUZZY_CANDIDATES.length; c++) {
     const candidate = FUZZY_CANDIDATES[c];
+    const isStatutory = candidate.kind !== 'gus';
     const tokens = candidate.tokens;
     const tokenCount = tokens.length;
     let sc = 0;
     for (let wi = 0; wi < wordCount; wi++) {
       const w = words[wi];
+      if (isStatutory && isFollowedByStatutoryDisqualifier(normalized, w)) continue;
       let bestWordScore = 0;
       for (let ti = 0; ti < tokenCount; ti++) {
-        const s = near(w, tokens[ti]);
+        const s = isStatutory ? nearStatutory(w, tokens[ti]) : near(w, tokens[ti]);
         if (s > bestWordScore) {
           bestWordScore = s;
           if (s === 2) break;
@@ -1301,13 +1490,13 @@ function suggestCodes(raw: string, maxCount = 5): string[] {
     }
     if (!sc) continue;
     const v = sc + candidate.bonus - 0.05 * tokenCount;
-    const prev = best[candidate.code];
-    if (!prev || v > prev) best[candidate.code] = v;
+    const prev = best.get(candidate.key);
+    if (!prev || v > prev.score) best.set(candidate.key, { candidate, score: v });
   }
-  return Object.entries(best)
-    .sort((a, b) => b[1] - a[1])
+  return [...best.values()]
+    .sort((a, b) => b.score - a.score || a.candidate.key.localeCompare(b.candidate.key))
     .slice(0, maxCount)
-    .map(([c]) => c);
+    .map(({ candidate }) => ({ kind: candidate.kind, code: candidate.code, roleSlug: candidate.roleSlug }));
 }
 
 const LEADING_REGION_WRAPPER = /^(?:(?:w|we|in|na)(?: |$))?(?:(?:woj|wojewodztwo|wojewodztwie|wojewodztwa|miasto|miescie|region|regionie|voivodeship|province)(?: |$))?$/;
@@ -1498,7 +1687,7 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
     }
   }
   const locations = matchedLocations(qNorm);
-  const { slug: detectedRegion, phrase: place } = findRegion(qNorm, locations);
+  const { slug: detectedRegion, phrase: place, index: placeIndex } = findRegion(qNorm, locations);
   const foreignPlaces = findForeignPlaces(qNorm);
   const declaredCountry = /(?:^|[\s,(])(?:kraj|country)\s*:\s*([\p{L}][\p{L}\p{M} -]*)(?=[,;!?.)]|$)/iu.exec(query)?.[1]?.trim();
   if (declaredCountry && !['polska', 'poland', 'nie wiem', 'brak', 'unknown'].includes(norm(declaredCountry)) && !foreignPlaces.length) {
@@ -1528,7 +1717,9 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
   const withoutKnownPlace = compared.length > 1
     ? [...locations].reverse().reduce((remaining, { index, phrase }) =>
         remaining.slice(0, index) + ' ' + remaining.slice(index + phrase.length), qNorm)
-    : place && detectedRegion !== 'polska' ? qNorm.replace(place, ' ') : qNorm;
+    : place && placeIndex >= 0 && detectedRegion !== 'polska'
+      ? qNorm.slice(0, placeIndex) + ' ' + qNorm.slice(placeIndex + place.length)
+      : qNorm;
   const withoutPlace = explicitBroaderScope ? withoutKnownPlace.replace(norm(unknownPlaces[0]), ' ') : withoutKnownPlace;
   const occupationQuery = withoutPlace.replace(REGIONAL_PAY_WORDS, ' ').replace(/\s+/g, ' ').trim();
 
@@ -1536,7 +1727,12 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
   const average = /\b(?:sredni\w*|przecietn\w*|average|mean)\b/.test(qNorm);
   const aggregateQuery = compared.length > 1
     ? occupationQuery.replace(/\b(?:czy|albo|lub|oraz|porownaj|porownanie|compare|vs|versus|and|or|a|kontra)\b/g, ' ')
-    : place && detectedRegion === 'polska' ? occupationQuery.replace(place, ' ') : occupationQuery;
+    : place && placeIndex >= 0 && detectedRegion === 'polska'
+      ? (qNorm.slice(0, placeIndex) + ' ' + qNorm.slice(placeIndex + place.length))
+          .replace(REGIONAL_PAY_WORDS, ' ')
+          .replace(/\s+/g, ' ')
+          .trim()
+      : occupationQuery;
   const aggregateOnly = (average || median) && !/[a-z0-9]/.test(aggregateQuery);
   const national = detectedRegion === 'polska' && compared.length < 2;
 
@@ -1585,7 +1781,7 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
       source: NATIONAL_MEDIAN_SOURCE,
       path: NATIONAL_MEDIAN_SOURCE.url,
     };
-  } else if (aggregateOnly || (place && detectedRegion !== 'polska' && !occupationQuery)) {
+  } else if (aggregateOnly || (place && !/[a-z0-9]/.test(aggregateQuery))) {
     special = {
       intent: 'regional_pay',
       explanation: national
@@ -1653,41 +1849,58 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
     });
   }
 
-  // Keep the existing precedence and avoid adding a less specific English
-  // result inside an established title (e.g. architect in software architect).
-  const phraseMatches = matchingPhraseCandidates(withoutPlace);
-  for (const cand of phraseMatches) {
-    if (cand.addedEnglish && phraseMatches.some((known) =>
-      !known.addedEnglish && known.phrase.length > cand.phrase.length && hasWord(known.phrase, cand.phrase))) continue;
-
-    if (cand.kind === 'statutory_uniformed') {
-      const u = uniformedBySlug.get(cand.roleSlug!)!;
-      pushMatch({
+  const buildStatutoryMatch = (
+    kind: 'statutory_uniformed' | 'statutory_official',
+    roleSlug: string,
+    matchQuality: 'statutory' | 'fuzzy',
+  ): OccupationMatch | null => {
+    if (kind === 'statutory_uniformed') {
+      const u = uniformedBySlug.get(roleSlug);
+      if (!u) return null;
+      return {
         kind: 'statutory_uniformed',
         code: null,
         groupName: `${u.name} (uniformed service outside the GUS survey)`,
         roleSlug: u.slug,
         roleName: u.name,
         relatedCodes: [],
-        matchQuality: 'statutory',
+        matchQuality,
         url: `/zarobki/${u.slug}/`,
-      });
-      continue;
+      };
     }
+    const o = officialsBySlug.get(roleSlug);
+    if (!o) return null;
+    const hint = OFFICIAL_GUS_HINTS[o.slug];
+    return {
+      kind: 'statutory_official',
+      code: null,
+      groupName: `${o.name} (pay set by legislation)`,
+      roleSlug: o.slug,
+      roleName: o.name,
+      relatedCodes: hint ? [hint] : [],
+      matchQuality,
+      url: `/zarobki/${o.slug}/`,
+    };
+  };
 
-    if (cand.kind === 'statutory_official') {
-      const o = officialsBySlug.get(cand.roleSlug!)!;
-      const hint = OFFICIAL_GUS_HINTS[o.slug];
-      pushMatch({
-        kind: 'statutory_official',
-        code: null,
-        groupName: `${o.name} (pay set by legislation)`,
-        roleSlug: o.slug,
-        roleName: o.name,
-        relatedCodes: hint ? [hint] : [],
-        matchQuality: 'statutory',
-        url: `/zarobki/${o.slug}/`,
-      });
+  // Keep the existing precedence and avoid adding a less specific English
+  // result inside an established title (e.g. architect in software architect),
+  // or a shorter statutory phrase contained within a longer statutory title
+  // (e.g. ministrow in prezesa rady ministrow, prezydenta in prezydenta miasta).
+  const phraseMatches = matchingPhraseCandidates(withoutPlace);
+  for (const cand of phraseMatches) {
+    if (cand.addedEnglish && phraseMatches.some((known) =>
+      !known.addedEnglish && known.phrase.length > cand.phrase.length && hasWord(known.phrase, cand.phrase))) continue;
+    if ((cand.kind === 'statutory_uniformed' || cand.kind === 'statutory_official') && (
+      isFollowedByStatutoryDisqualifier(withoutPlace, cand.phrase) ||
+      phraseMatches.some((longer) =>
+        (longer.kind === 'statutory_uniformed' || longer.kind === 'statutory_official')
+        && longer.phrase.length > cand.phrase.length && hasWord(longer.phrase, cand.phrase))
+    )) continue;
+
+    if (cand.kind === 'statutory_uniformed' || cand.kind === 'statutory_official') {
+      const statutoryMatch = buildStatutoryMatch(cand.kind, cand.roleSlug!, 'statutory');
+      if (statutoryMatch) pushMatch(statutoryMatch);
       continue;
     }
 
@@ -1731,8 +1944,13 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
 
   // Fall back to fuzzy matching for typos or inflected words.
   if (allMatches.length === 0) {
-    for (const code of suggestCodes(place ? occupationQuery : query, limit)) {
-      const g = byCode.get(code);
+    for (const suggestion of suggestCodes(place ? occupationQuery : query, limit)) {
+      if (suggestion.kind === 'statutory_uniformed' || suggestion.kind === 'statutory_official') {
+        const statutoryMatch = buildStatutoryMatch(suggestion.kind, suggestion.roleSlug!, 'fuzzy');
+        if (statutoryMatch) pushMatch(statutoryMatch);
+        continue;
+      }
+      const g = suggestion.code ? byCode.get(suggestion.code) : undefined;
       if (!g) continue;
       pushMatch({
         kind: 'gus',
