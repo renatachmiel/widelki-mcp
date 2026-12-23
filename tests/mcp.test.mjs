@@ -253,6 +253,9 @@ test('Streamable HTTP negotiation, JSON-RPC batches, protocol errors, and the 64
     [Array(21).fill(ping), {}, 400, -32600, null],
     ['{niepoprawny-json', {}, 400, -32700, null],
     [ping, { 'Content-Type': 'text/plain' }, 415, -32700, null],
+    [ping, { 'Content-Type': 'application/jsonl' }, 415, -32700, null],
+    [ping, { 'Content-Type': 'application/json-patch+json' }, 415, -32700, null],
+    [ping, { 'Content-Type': 'text/plain; x=application/json' }, 415, -32700, null],
     ['x'.repeat(65_537), {}, 413, -32600, null],
     [ping, { 'Content-Length': '65537' }, 413, -32600, null],
     [ping, { 'MCP-Protocol-Version': '' }, 400, -32600, null],
@@ -269,6 +272,53 @@ test('Streamable HTTP negotiation, JSON-RPC batches, protocol errors, and the 64
   ]) {
     await assertRpcError(await mcpPost(body, headers), status, code, id);
   }
+  const missingCtReq = new Request('https://mcp.widelkiplacowe.pl/mcp', {
+    method: 'POST',
+    headers: { Accept: 'application/json, text/event-stream', 'MCP-Protocol-Version': '2024-11-05' },
+    body: new TextEncoder().encode(JSON.stringify(ping)),
+  });
+  assert.equal(missingCtReq.headers.get('content-type'), null);
+  const missingCtRes = await worker.fetch(missingCtReq);
+  assert.equal(missingCtRes.headers.get('MCP-Protocol-Version'), '2024-11-05');
+  await assertRpcError(missingCtRes, 415, -32700, null);
+
+  for (const contentType of ['Application/JSON; charset=utf-8', 'application/json ; charset=utf-8']) {
+    const validCtRes = await mcpPost(ping, { 'Content-Type': contentType, 'MCP-Protocol-Version': '2024-11-05' });
+    assert.equal(validCtRes.status, 200);
+    assert.equal(validCtRes.headers.get('MCP-Protocol-Version'), '2024-11-05');
+    assert.deepEqual(await validCtRes.json(), { jsonrpc: '2.0', id: 1, result: {} });
+  }
+
+  const negotiatedHeaders = { 'MCP-Protocol-Version': '2024-11-05' };
+  for (const [body, headers, status, code] of [
+    [[], negotiatedHeaders, 400, -32600],
+    [Array(21).fill(ping), negotiatedHeaders, 400, -32600],
+    ['{niepoprawny-json', negotiatedHeaders, 400, -32700],
+    [ping, { ...negotiatedHeaders, 'Content-Type': 'application/jsonl' }, 415, -32700],
+    [ping, { ...negotiatedHeaders, 'Content-Type': 'application/json-patch+json' }, 415, -32700],
+    [ping, { ...negotiatedHeaders, 'Content-Type': 'text/plain; x=application/json' }, 415, -32700],
+    ['x'.repeat(65_537), negotiatedHeaders, 413, -32600],
+    [ping, { ...negotiatedHeaders, 'Content-Length': '65537' }, 413, -32600],
+  ]) {
+    const res = await mcpPost(body, headers);
+    assert.equal(res.headers.get('MCP-Protocol-Version'), '2024-11-05');
+    await assertRpcError(res, status, code, null);
+  }
+  const failingBodyRes = await worker.fetch(
+    new Request('https://mcp.widelkiplacowe.pl/mcp', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...negotiatedHeaders },
+      duplex: 'half',
+      body: new ReadableStream({
+        pull(controller) {
+          controller.error(new Error('stream read failure'));
+        },
+      }),
+    }),
+  );
+  assert.equal(failingBodyRes.headers.get('MCP-Protocol-Version'), '2024-11-05');
+  await assertRpcError(failingBodyRes, 400, -32700, null);
+
   for (const version of workerModule.SUPPORTED_PROTOCOL_VERSIONS) {
     await assertRpcError(await mcpPost({ ...ping, id: null }, { 'MCP-Protocol-Version': version }), 200, -32600, null);
   }
@@ -288,7 +338,9 @@ test('Streamable HTTP negotiation, JSON-RPC batches, protocol errors, and the 64
   assert.equal(batchWithNullIdBody[2].result, undefined);
   assert.equal(batchWithNullIdBody[2].error.code, -32600);
   assertProvenance(batchWithNullIdBody[2].error.data, null);
-  const versionData = await assertRpcError(await mcpPost(ping, { 'MCP-Protocol-Version': '1999-01-01' }), 400, -32600, null);
+  const versionRes = await mcpPost(ping, { 'MCP-Protocol-Version': '1999-01-01' });
+  assert.equal(versionRes.headers.get('MCP-Protocol-Version'), '2025-11-25');
+  const versionData = await assertRpcError(versionRes, 400, -32600, null);
   assert.deepEqual(versionData.supported, workerModule.SUPPORTED_PROTOCOL_VERSIONS);
 
   for (const [method, path, status, allow] of [
@@ -399,10 +451,20 @@ test('OpenAI Apps domain challenge is plain text and skips the rate limiter', as
 test('Rate limit responses include retry and provenance; binding failures hide details', async () => {
   const body = { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'calculate_net_pay', arguments: { year: 2027 } } };
   const limiter = { async limit({ key }) { assert.equal(key, '192.0.2.1'); return { success: false }; } };
-  const limited = await mcpPost(body, { 'CF-Connecting-IP': '192.0.2.1' }, { LIMITER: limiter });
+  const limited = await mcpPost(
+    body,
+    { 'CF-Connecting-IP': '192.0.2.1', 'MCP-Protocol-Version': '2024-11-05' },
+    { LIMITER: limiter },
+  );
   assert.equal(limited.headers.get('Retry-After'), '60');
+  assert.equal(limited.headers.get('MCP-Protocol-Version'), '2024-11-05');
   await assertRpcError(limited, 429, -32000, null);
-  const unavailable = await mcpPost(body, {}, { LIMITER: { limit: async () => { throw new Error('test binding failure'); } } });
+  const unavailable = await mcpPost(
+    body,
+    { 'MCP-Protocol-Version': '2024-11-05' },
+    { LIMITER: { limit: async () => { throw new Error('test binding failure'); } } },
+  );
+  assert.equal(unavailable.headers.get('MCP-Protocol-Version'), '2024-11-05');
   assert.doesNotMatch(await unavailable.clone().text(), /test binding failure/);
   await assertRpcError(unavailable, 503, -32603, null);
 });
