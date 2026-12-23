@@ -2,7 +2,7 @@
 
 import { SERVER_INSTRUCTIONS } from './instructions.ts';
 import { TOOLS, callMcpTool, toolInputFailure } from './tools.ts';
-import { ERROR_DISCLAIMER, ToolInputError, serviceProvenance, withUtm } from './envelope.ts';
+import { ERROR_DISCLAIMER, MAX_KEY_LENGTH, ToolInputError, serviceProvenance, withUtm } from './envelope.ts';
 
 export const SERVER_INFO = {
   name: 'widelkiplacowe-mcp',
@@ -195,10 +195,14 @@ function handleSingleMessage(msg: unknown): { response: JsonRpcResponse | null; 
       return { response: controlResult(id, { tools: TOOLS }) };
 
     case 'tools/call': {
-      const toolName = typeof params?.name === 'string' ? params.name : '';
-      if (!toolName) {
+      const rawToolName = params?.name;
+      if (rawToolName === undefined || rawToolName === '') {
         return { response: rpcError(id, -32602, 'Missing tool name in params.name.') };
       }
+      if (typeof rawToolName !== 'string') {
+        return { response: rpcError(id, -32602, 'The params.name field must be a string.') };
+      }
+      const toolName = rawToolName;
       try {
         const outcome = callMcpTool(toolName, params?.arguments);
         return {
@@ -220,8 +224,8 @@ function handleSingleMessage(msg: unknown): { response: JsonRpcResponse | null; 
         }
         const isUnknownTool = (err as { code?: unknown })?.code === -32602;
         return {
-          response: isUnknownTool
-            ? rpcError(id, -32602, `Unknown tool: ${toolName}`)
+          response: isUnknownTool && err instanceof Error
+            ? rpcError(id, -32602, err.message)
             : rpcError(id, -32603, 'Internal MCP server error.'),
         };
       }
@@ -234,7 +238,7 @@ function handleSingleMessage(msg: unknown): { response: JsonRpcResponse | null; 
       return { response: controlResult(id, { prompts: [] }) };
 
     default:
-      return { response: rpcError(id, -32601, `Unsupported MCP method: ${msg.method}`) };
+      return { response: rpcError(id, -32601, `Unsupported MCP method: ${msg.method.slice(0, MAX_KEY_LENGTH)}`) };
   }
 }
 
@@ -347,11 +351,15 @@ export default {
       );
     }
 
+    const activeProtocol = headerProtocol ?? LATEST_PROTOCOL_VERSION;
+    const protocolHeaders = { 'MCP-Protocol-Version': activeProtocol };
+
     const contentType = request.headers.get('content-type') ?? '';
-    if (!contentType.toLowerCase().includes('application/json')) {
+    if (contentType.split(';', 1)[0].trim().toLowerCase() !== 'application/json') {
       return jsonResponse(
         rpcError(null, -32700, 'The Content-Type header must be application/json.'),
         415,
+        protocolHeaders,
       );
     }
 
@@ -360,32 +368,30 @@ export default {
       rawBody = await readBodyLimited(request, MAX_BODY_BYTES);
     } catch (err) {
       if (err instanceof PayloadTooLargeError) {
-        return jsonResponse(rpcError(null, -32600, 'The request body exceeds the 64 KiB limit.'), 413);
+        return jsonResponse(rpcError(null, -32600, 'The request body exceeds the 64 KiB limit.'), 413, protocolHeaders);
       }
-      return jsonResponse(rpcError(null, -32700, 'Could not read the request body.'), 400);
+      return jsonResponse(rpcError(null, -32700, 'Could not read the request body.'), 400, protocolHeaders);
     }
 
     let parsed: unknown;
     try {
       parsed = JSON.parse(rawBody);
     } catch {
-      return jsonResponse(rpcError(null, -32700, 'Invalid JSON in the request body.'), 400);
+      return jsonResponse(rpcError(null, -32700, 'Invalid JSON in the request body.'), 400, protocolHeaders);
     }
-
-    const activeProtocol = headerProtocol ?? LATEST_PROTOCOL_VERSION;
 
     // Spec requires an empty ping result. Return it before the rate limit and before any tool or dataset work.
     const ping = Array.isArray(parsed) ? null : emptyPingResponse(parsed);
     if (ping) {
-      return jsonResponse(ping, 200, { 'MCP-Protocol-Version': activeProtocol });
+      return jsonResponse(ping, 200, protocolHeaders);
     }
 
     if (Array.isArray(parsed)) {
       if (parsed.length === 0) {
-        return jsonResponse(rpcError(null, -32600, 'Empty JSON-RPC batch.'), 400);
+        return jsonResponse(rpcError(null, -32600, 'Empty JSON-RPC batch.'), 400, protocolHeaders);
       }
       if (parsed.length > 20) {
-        return jsonResponse(rpcError(null, -32600, 'A batch may contain at most 20 calls.'), 400);
+        return jsonResponse(rpcError(null, -32600, 'A batch may contain at most 20 calls.'), 400, protocolHeaders);
       }
     }
 
@@ -399,13 +405,13 @@ export default {
           ({ success } = await env.LIMITER.limit({ key: ip }));
         }
       } catch {
-        return jsonResponse(rpcError(null, -32603, 'Could not check the rate limit.'), 503);
+        return jsonResponse(rpcError(null, -32603, 'Could not check the rate limit.'), 503, protocolHeaders);
       }
       if (!success) {
         return jsonResponse(
           rpcError(null, -32000, `Too many requests: the limit is ${RATE_LIMIT_PER_MINUTE} requests per minute per IP address (per /64 network for IPv6), and each message of a batch counts. Try again in one minute.`),
           429,
-          { 'Retry-After': '60' },
+          { ...protocolHeaders, 'Retry-After': '60' },
         );
       }
     }

@@ -590,6 +590,10 @@ function findForeignPlaces(query: string): string[] {
     // Praga can mean a Warsaw district. Explicit Polish village names also take precedence.
     if (label === 'Prague' && /^(?:prag[aei]|pradze)$/.test(match[0])
       && (/(?:\bwarszawa[- ]|\bna )$/.test(before) || /^ (?:w warszawie|warszawa)\b/.test(after))) return [];
+    // Polish culinary "dania"/"danie" (dishes/dish) is not Denmark.
+    if (label === 'Denmark' && /^dani[ae]$/.test(match[0])
+      && (/\b(?:zimne|gorace|cieple|glowne|obiadowe|gotowe|pierwsze|drugie|wydawanie|przygotowywanie|serwowanie|karta) $/.test(before)
+        || /^ (?:dnia|gorace|zimne|cieple|glowne|obiadowe|gotowe|a la carte|na wynos|z grilla|z pieca|kuchni|wegetarianskie|weganskie)\b/.test(after))) return [];
     if (/(?:^| )(?:wies|wsi|miejscowosci|miejscowosc|gminie|gmina|powiecie|nowy|nowym|stary|starym) $/.test(before)
       || /^[- ](?:polnoc|poludnie)\b/.test(after)) return [];
     return [{ label, index: match.index }];
