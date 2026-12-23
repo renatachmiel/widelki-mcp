@@ -3816,18 +3816,33 @@ test('Tightened statutory matching rejects non-statutory lookalikes and company/
   // Non-statutory lookalikes and product/media premieres must not return any statutory match
   for (const query of [
     'premia',
+    'premie',
     'major',
     'radny',
     'ministrant',
     'ministerstwo',
     'posłaniec',
+    'zarobki rezydenta',
+    'zarobki rezydentów',
+    'rezydentka',
     'premiera filmu',
     'ile kosztuje premiera filmu',
     'ile kosztuje premiera filmu w Warszawie',
+    'premiera gry',
+    'premiera spektaklu',
   ]) {
     const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
     assert.equal(rawResult.isError, undefined, query);
+    assert.notEqual(envelope.data.intent, 'clarify_region', `${query}: must not trigger clarify_region`);
     assert.equal(envelope.data.matches.some(isStatutory), false, `${query}: must not return a statutory match`);
+  }
+
+  // Medical resident queries resolve to GUS 221 first with no statutory match
+  for (const query of ['zarobki lekarza rezydenta', 'rezydent chirurgii']) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.matches.some(isStatutory), false, `${query}: must not return a statutory match`);
+    assert.equal(envelope.data.matches[0]?.code, '221', `${query}: expected GUS 221 first`);
   }
 
   // Multi-word non-statutory queries must not put statutory roles first or leak 'minister'
@@ -3852,6 +3867,10 @@ test('Tightened statutory matching rejects non-statutory lookalikes and company/
     ['policjnt', 'policjant'],
     ['strazakiem', 'strazak'],
     ['ministrowi', 'minister'],
+    ['premierem', 'premier'],
+    ['premierowi', 'premier'],
+    ['prezydentem', 'prezydent'],
+    ['prezydnt', 'prezydent'],
   ]) {
     const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
     assert.equal(rawResult.isError, undefined, query);
@@ -3863,6 +3882,7 @@ test('Tightened statutory matching rejects non-statutory lookalikes and company/
     ['zarobki ministra', 'minister'],
     ['pensja prezydenta RP', 'prezydent'],
     ['zarobki premiera', 'premier'],
+    ['wynagrodzenie premiera', 'premier'],
   ]) {
     const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
     assert.equal(rawResult.isError, undefined, query);

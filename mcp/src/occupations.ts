@@ -435,14 +435,16 @@ function startsWithPhrase(text: string): boolean {
   return false;
 }
 
-function endsWithPhrase(text: string): boolean {
+function endsWithPhrase(text: string, followingText = ''): boolean {
   if (!text) return false;
+  const disqualifiesStatutory = Boolean(followingText && STATUTORY_FOLLOWING_QUALIFIER_RX.test(followingText));
   let start = text.length;
   for (let count = 0; count < MAX_PHRASE_WORDS; count++) {
     if (start <= 0) return false;
     start = text.lastIndexOf(' ', start - 1);
-    if (start < 0) return PHRASE_SET.has(text);
-    if (PHRASE_SET.has(text.slice(start + 1))) return true;
+    const suffix = start < 0 ? text : text.slice(start + 1);
+    if (PHRASE_SET.has(suffix) && (!disqualifiesStatutory || PHRASE_CODES.has(suffix))) return true;
+    if (start < 0) return false;
   }
   return false;
 }
@@ -1069,7 +1071,7 @@ function unresolvedWorkPlaces(query: string) {
     if (!startsWithLocation(right)
       || isEmployerPlace(employerTail(left, left.length - barePlace.length))) continue;
     const key = norm(barePlace);
-    const roleBefore = prefix.endsWith(' ' + key) && endsWithPhrase(prefix.slice(0, -(key.length + 1)));
+    const roleBefore = prefix.endsWith(' ' + key) && endsWithPhrase(prefix.slice(0, -(key.length + 1)), key);
     if ((roleBefore || /^\p{Lu}/u.test(barePlace)) && !isNonPlaceContext(key, barePlace) && !isPayOrQueryWord(key)
       && !LEVEL_RX.some(([, pattern]) => pattern.test(key))
       && !endsWithPhrase(prefix)
@@ -1084,7 +1086,7 @@ function unresolvedWorkPlaces(query: string) {
     if (tail) {
       const prefix = norm(shortQuery.slice(0, -tail.length));
       const key = norm(tail);
-      const roleBefore = endsWithPhrase(prefix);
+      const roleBefore = endsWithPhrase(prefix, key);
       if (roleBefore) {
         const roleCodes = endsWithPhraseCodes(prefix);
         const keyCodes = PHRASE_CODES.get(key);
@@ -1362,6 +1364,8 @@ const STATUTORY_INFLECTION_ENDING_RX =
   /^(?:[aeiouy]|em|om|ow|ie|ej|im|ym|iu|ia|io|iem|owi|ami|ach|ego|emu|ich|ych|ymi|imi|iom|iow|iej)$/;
 // English institution noun that is edit-distance 1 from Polish genitive "ministra".
 const STATUTORY_FUZZY_BLOCK = new Set(['ministry']);
+// Different words one edit away from a statutory title (e.g. rezydent vs prezydent, premie vs premier).
+const STATUTORY_FUZZY_BLOCK_RX = /^(?:rezydent\w*|premi(?:e|i|om|ami|ach))$/;
 const STATUTORY_FOLLOWING_QUALIFIER_RX =
   /^(?:of (?:a |the )?)?(?:firm[ayie]?|spolk[aiye]|spolek|korporacj[ai]|przedsiebiorstw[ao]|zarzad[u]?|grup[ay]|bank[u]?|holding[u]?|fundacj[ai]|stowarzyszeni[ae]|klub[u]?|uczelni|uniwersytet[u]?|company|corp|corporation|enterprise|group|board|foundation|association|university|film(?:u|ow[aej])?|gr[ay]|ksiazk[ai]|serial[u]?|spektakl[u]?|sztuk[ai]|teatraln[aej]|plyt[ay]|album[u]?|utwor[u]?|produkt[u]?|telefon[u]?|aut[ao]|samochod[u]?|model[u]?|kolekcj[ai]|sezon[u]?|odcink[au]|aplikacj[ai]|uslug[ai]|wydarzeni[ae]|mark[ai]|kinow[aej]|movie|game|book|series|show|product|launch|release|season|episode|app)\b/;
 
@@ -1398,7 +1402,7 @@ function isEditDistanceOne(a: string, b: string): boolean {
 
 function nearStatutory(word: string, token: string): number {
   if (word === token) return 2;
-  if (STATUTORY_FUZZY_BLOCK.has(word)) return 0;
+  if (STATUTORY_FUZZY_BLOCK.has(word) || STATUTORY_FUZZY_BLOCK_RX.test(word)) return 0;
   const minLen = word.length < token.length ? word.length : token.length;
   if (minLen < 4) return 0;
   if (
