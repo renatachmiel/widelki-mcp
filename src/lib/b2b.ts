@@ -86,9 +86,9 @@ export function uop(gross: number, o: UopOpts = {}) {
     const erBase = Math.max(0, Math.min(gross, t.capER - cumER));
     cumER += gross;
     const social = employeeSocial(gross, erBase, t);
-    const health = r2((gross - social) * t.health);
+    const health = zusContrib(Math.max(0, gross - social), t.health);
     const ppkEr = o.ppk ? zusContrib(gross, t.ppkEr) : 0;
-    const ppkEe = o.ppk ? r2(gross * t.ppkEe) : 0;
+    const ppkEe = o.ppk ? zusContrib(Math.max(0, gross), t.ppkEe) : 0;
     // Ulga dla młodych: zwolniona część przychodu (pensja + wpłata firmy do PPK) do limitu w roku.
     // Od części zwolnionej nie odlicza się składek (proporcja), a koszty tylko do wysokości części opodatkowanej (art. 22 ust. 3b).
     const rev = gross + ppkEr;
