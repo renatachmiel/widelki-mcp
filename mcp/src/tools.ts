@@ -1,7 +1,15 @@
 // Tool schemas, read-only annotations and dispatch for the English wire contract.
 
 import { INDEX } from '../../src/lib/pay.ts';
-import { ERROR_DISCLAIMER, ToolInputError, fmtPeriod, serviceProvenance, type ToolName } from './envelope.ts';
+import {
+  ERROR_DISCLAIMER,
+  MAX_KEY_LENGTH,
+  ToolInputError,
+  fmtPeriod,
+  serviceProvenance,
+  suggestAllowedKey,
+  type ToolName,
+} from './envelope.ts';
 import {
   MAX_CODE_LENGTH,
   MAX_QUERY_LENGTH,
@@ -297,9 +305,19 @@ export function toolInputFailure(name: string, args: unknown, error: string): Ca
   return { ...toolResult({ error, ...context, disclaimer: ERROR_DISCLAIMER }), isError: true };
 }
 
+const VALID_TOOL_NAMES = TOOLS.map((tool) => tool.name);
+const AVAILABLE_TOOLS_LIST = VALID_TOOL_NAMES.join(', ');
+
+function formatUnknownToolMessage(name: string): string {
+  const boundedName = name.slice(0, MAX_KEY_LENGTH);
+  const suggestion = suggestAllowedKey(boundedName, VALID_TOOL_NAMES);
+  const suggestionClause = suggestion ? ` Did you mean "${suggestion}"?` : '';
+  return `Unknown tool: ${boundedName}.${suggestionClause} Available tools: ${AVAILABLE_TOOLS_LIST}.`;
+}
+
 export function callMcpTool(name: string, rawArgs: unknown): CallToolOutcome {
   if (!isToolName(name)) {
-    throw Object.assign(new Error(`Unknown tool: ${name}`), { code: -32602 });
+    throw Object.assign(new Error(formatUnknownToolMessage(name)), { code: -32602 });
   }
   if (rawArgs !== undefined && (typeof rawArgs !== 'object' || rawArgs === null || Array.isArray(rawArgs))) {
     throw new ToolInputError('Tool arguments must be a JSON object.');
