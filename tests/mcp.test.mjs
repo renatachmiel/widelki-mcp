@@ -3536,4 +3536,43 @@ test('find_occupation slices places by offset and routes Polish regional/nationa
     assert.equal(envelope.data.matches[0].kind, 'statutory_official', query);
     assert.equal(envelope.data.matches[0].roleSlug, 'prezydent', query);
   }
+
+  // ".net" / ".NET" must not have "net" stripped as a pay word.
+  for (const query of ['.net w Warszawie', '.NET Kraków', '.net zarobki w Polsce']) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.notEqual(envelope.data.intent, 'regional_pay', query);
+    assert.ok(envelope.data.matches.length > 0, query);
+    assert.equal(envelope.data.matches[0].code, '251', query);
+  }
+
+  // Standalone "net" (not preceded by a dot) still routes as a pay word.
+  {
+    const query = 'średnia pensja net w Warszawie';
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, 'regional_pay', query);
+    assert.equal(new URL(envelope.url).pathname, '/zarobki-w-regionie/warszawa/', query);
+    assert.deepEqual(envelope.data.matches, [], query);
+    assert.deepEqual(envelope.nextSteps, [], query);
+  }
+
+  // Bare two-city comparison routes to regional_pay with both locations.
+  {
+    const query = 'Warszawa vs Kraków';
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, 'regional_pay', query);
+    assert.equal(new URL(envelope.url).pathname, '/zarobki-w-regionie/', query);
+    assert.deepEqual(
+      envelope.data.locations.map(({ name, region }) => ({ name, region })),
+      [
+        { name: 'Warszawa', region: 'warszawa' },
+        { name: 'Kraków', region: 'małopolskie' },
+      ],
+      query,
+    );
+    assert.deepEqual(envelope.data.matches, [], query);
+    assert.deepEqual(envelope.nextSteps, [], query);
+  }
 });

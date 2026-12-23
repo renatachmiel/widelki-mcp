@@ -696,7 +696,7 @@ function comparisonLocations(query: string, matches: ReturnType<typeof matchedLo
 const CAPITAL_REGION = /\b(?:region(?:ie|u|em)? (?:warszawsk\w* )?stoleczn\w*|warszawsk\w* region(?:ie|u|em)? stoleczn\w*|warsaw capital region|warszawa i okolic\w*)\b/;
 const OUTSIDE_CAPITAL = new RegExp(`\\b(?:(?:mazowieckie|mazowsz[eu]|mazovia|masovia) )?(?:poza|z wykluczeniem|bez|outside(?: the)?|excluding) ${CAPITAL_REGION.source}`);
 const OUTSIDE_WARSAW = /\b(?:poza|z wykluczeniem|bez|outside(?: of)?|excluding|except|without) (?:warszaw(?:a|ie|y)|warsaw)\b/;
-const REGIONAL_PAY_WORDS = new RegExp(`\\b(?:${[
+const REGIONAL_PAY_WORDS = new RegExp(`(?<!\\.)\\b(?:${[
   'jak(?:a|ie|i)?|jest|sa|ile|wynosi|wynosza|(?:sie )?zarabia(?: sie)?|w|we|na reke|na rece|na|dla|z|i|calym|calego',
   'rok|roku|miescie|miasto|powiat\\w*|woj(?:ewodztw\\w*)?|\\d{4}|obecnie|aktualnie|dzis|krajow\\w*|ogolnopolsk\\w*|currently|today',
   'sredni\\w*|przecietn\\w*|miesieczn\\w*|roczn\\w*|pensj\\w*|wynagrodzen\\w*|zarobk\\w*|plac[aeoy]|brutto|netto|median\\w*',
