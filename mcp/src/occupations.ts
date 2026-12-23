@@ -224,7 +224,7 @@ const OFFICIAL_PHRASES: Record<string, string[]> = {
   ],
   minister: [
     'minister', 'ministra', 'ministrow',
-    'ministerka', 'ministerki', 'ministerek', 'ministry',
+    'ministerka', 'ministerki', 'ministerek',
     'wiceminister', 'wiceministra', 'wiceministrow',
     'wiceministerka', 'wiceministerki', 'wiceministerek',
     'podsekretarz stanu', 'podsekretarza stanu', 'podsekretarzy stanu',
@@ -1169,13 +1169,18 @@ interface FuzzyCandidate {
 
 const FUZZY_CANDIDATES: FuzzyCandidate[] = [];
 for (const cand of PHRASE_CANDIDATES) {
-  if ((cand.kind === 'statutory_uniformed' || cand.kind === 'statutory_official') && cand.roleSlug) {
+  if (
+    (cand.kind === 'statutory_uniformed' || cand.kind === 'statutory_official') &&
+    cand.roleSlug &&
+    !cand.phrase.includes(' ') &&
+    cand.phrase !== 'mayor'
+  ) {
     FUZZY_CANDIDATES.push({
       kind: cand.kind,
       key: `${cand.kind}:${cand.roleSlug}`,
       code: null,
       roleSlug: cand.roleSlug,
-      tokens: cand.phrase.split(' '),
+      tokens: [cand.phrase],
       bonus: 0.75,
     });
   }
@@ -1336,8 +1341,65 @@ interface FuzzySuggestion {
   roleSlug: string | null;
 }
 
+const STATUTORY_INFLECTION_ENDING_RX =
+  /^(?:[aeiouy]|em|om|ow|ie|ej|im|ym|iu|ia|io|iem|owi|ami|ach|ego|emu|ich|ych|ymi|imi|iom|iow|iej)$/;
+// English institution noun that is edit-distance 1 from Polish genitive "ministra".
+const STATUTORY_FUZZY_BLOCK = new Set(['ministry']);
+const STATUTORY_FOLLOWING_QUALIFIER_RX =
+  /^(?:of (?:a |the )?)?(?:firm[ayie]?|spolk[aiye]|spolek|korporacj[ai]|przedsiebiorstw[ao]|zarzad[u]?|grup[ay]|bank[u]?|holding[u]?|fundacj[ai]|stowarzyszeni[ae]|klub[u]?|uczelni|uniwersytet[u]?|company|corp|corporation|enterprise|group|board|foundation|association|university|film(?:u|ow[aej])?|gr[ay]|ksiazk[ai]|serial[u]?|spektakl[u]?|sztuk[ai]|teatraln[aej]|plyt[ay]|album[u]?|utwor[u]?|produkt[u]?|telefon[u]?|aut[ao]|samochod[u]?|model[u]?|kolekcj[ai]|sezon[u]?|odcink[au]|aplikacj[ai]|uslug[ai]|wydarzeni[ae]|mark[ai]|kinow[aej]|movie|game|book|series|show|product|launch|release|season|episode|app)\b/;
+
+function isFollowedByStatutoryDisqualifier(text: string, phrase: string): boolean {
+  if (!phrase) return false;
+  let foundAny = false;
+  for (let start = 0; ;) {
+    const i = text.indexOf(phrase, start);
+    if (i < 0) return foundAny;
+    const before = i === 0 ? ' ' : text[i - 1];
+    const afterIdx = i + phrase.length;
+    const after = text[afterIdx] || ' ';
+    if (!/[a-z0-9]/.test(before) && !/[a-z0-9]/.test(after)) {
+      foundAny = true;
+      const tail = text.slice(afterIdx).trimStart();
+      if (!STATUTORY_FOLLOWING_QUALIFIER_RX.test(tail)) return false;
+    }
+    start = i + 1;
+  }
+}
+
+function isEditDistanceOne(a: string, b: string): boolean {
+  const lenA = a.length;
+  const lenB = b.length;
+  const diff = lenA - lenB;
+  if (diff < -1 || diff > 1) return false;
+  const minLen = lenA < lenB ? lenA : lenB;
+  let i = 0;
+  while (i < minLen && a.charCodeAt(i) === b.charCodeAt(i)) i++;
+  if (diff === 0) return i < lenA && eqSuffix(a, i + 1, b, i + 1);
+  if (diff === -1) return eqSuffix(a, i, b, i + 1);
+  return eqSuffix(a, i + 1, b, i);
+}
+
+function nearStatutory(word: string, token: string): number {
+  if (word === token) return 2;
+  if (STATUTORY_FUZZY_BLOCK.has(word)) return 0;
+  const minLen = word.length < token.length ? word.length : token.length;
+  if (minLen < 4) return 0;
+  if (
+    token.length >= 5 &&
+    word.length > token.length &&
+    word.length <= token.length + 3 &&
+    word.startsWith(token) &&
+    STATUTORY_INFLECTION_ENDING_RX.test(word.slice(token.length))
+  ) {
+    return 1;
+  }
+  if (isEditDistanceOne(word, token)) return 1;
+  return 0;
+}
+
 function suggestCodes(raw: string, maxCount = 5): FuzzySuggestion[] {
-  const words = norm(raw)
+  const normalized = norm(raw);
+  const words = normalized
     .split(' ')
     .filter((w) => w.length > 2 && !STOP.has(w) && !CITY_WORDS.has(w) && !LEVEL_RX.some(([, rx]) => rx.test(w)));
   if (!words.length) return [];
@@ -1345,14 +1407,16 @@ function suggestCodes(raw: string, maxCount = 5): FuzzySuggestion[] {
   const wordCount = words.length;
   for (let c = 0; c < FUZZY_CANDIDATES.length; c++) {
     const candidate = FUZZY_CANDIDATES[c];
+    const isStatutory = candidate.kind !== 'gus';
     const tokens = candidate.tokens;
     const tokenCount = tokens.length;
     let sc = 0;
     for (let wi = 0; wi < wordCount; wi++) {
       const w = words[wi];
+      if (isStatutory && isFollowedByStatutoryDisqualifier(normalized, w)) continue;
       let bestWordScore = 0;
       for (let ti = 0; ti < tokenCount; ti++) {
-        const s = near(w, tokens[ti]);
+        const s = isStatutory ? nearStatutory(w, tokens[ti]) : near(w, tokens[ti]);
         if (s > bestWordScore) {
           bestWordScore = s;
           if (s === 2) break;
@@ -1727,9 +1791,12 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
   for (const cand of phraseMatches) {
     if (cand.addedEnglish && phraseMatches.some((known) =>
       !known.addedEnglish && known.phrase.length > cand.phrase.length && hasWord(known.phrase, cand.phrase))) continue;
-    if ((cand.kind === 'statutory_uniformed' || cand.kind === 'statutory_official') && phraseMatches.some((longer) =>
-      (longer.kind === 'statutory_uniformed' || longer.kind === 'statutory_official')
-      && longer.phrase.length > cand.phrase.length && hasWord(longer.phrase, cand.phrase))) continue;
+    if ((cand.kind === 'statutory_uniformed' || cand.kind === 'statutory_official') && (
+      isFollowedByStatutoryDisqualifier(withoutPlace, cand.phrase) ||
+      phraseMatches.some((longer) =>
+        (longer.kind === 'statutory_uniformed' || longer.kind === 'statutory_official')
+        && longer.phrase.length > cand.phrase.length && hasWord(longer.phrase, cand.phrase))
+    )) continue;
 
     if (cand.kind === 'statutory_uniformed' || cand.kind === 'statutory_official') {
       const statutoryMatch = buildStatutoryMatch(cand.kind, cand.roleSlug!, 'statutory');

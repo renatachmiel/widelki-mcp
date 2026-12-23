@@ -3613,3 +3613,73 @@ test('Statutory genitive phrases, statutory fuzzy typos, controls, and pay stop 
     assert.equal(envelope.data.ambiguous, true, query);
   }
 });
+
+test('Tightened statutory matching rejects non-statutory lookalikes and company/product qualifiers', async () => {
+  const isStatutory = (m) => m.kind === 'statutory_uniformed' || m.kind === 'statutory_official';
+
+  // Corporate executive queries resolve to GUS 112 with no statutory match
+  for (const query of ['zarobki prezesa', 'prezesi', 'pensja prezydenta firmy', 'prezydent firmy']) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.matches.some(isStatutory), false, `${query}: must not return a statutory match`);
+    assert.equal(envelope.data.matches[0]?.code, '112', `${query}: expected GUS 112 first`);
+  }
+
+  // Non-statutory lookalikes and product/media premieres must not return any statutory match
+  for (const query of [
+    'premia',
+    'major',
+    'radny',
+    'ministrant',
+    'ministerstwo',
+    'posłaniec',
+    'premiera filmu',
+    'ile kosztuje premiera filmu',
+    'ile kosztuje premiera filmu w Warszawie',
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.matches.some(isStatutory), false, `${query}: must not return a statutory match`);
+  }
+
+  // Multi-word non-statutory queries must not put statutory roles first or leak 'minister'
+  {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query: 'straż miejska' });
+    assert.equal(rawResult.isError, undefined);
+    assert.notEqual(envelope.data.matches[0]?.roleSlug, 'strazak');
+  }
+  {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query: 'head of logistics' });
+    assert.equal(rawResult.isError, undefined);
+    assert.notEqual(envelope.data.matches[0]?.roleSlug, 'wojt');
+  }
+  {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query: 'ministry of finance clerk' });
+    assert.equal(rawResult.isError, undefined);
+    assert.equal(envelope.data.matches.some((m) => m.roleSlug === 'minister'), false);
+  }
+
+  // Positive statutory fuzzy inflections/typos and exact statutory phrases still work
+  for (const [query, expectedSlug] of [
+    ['policjnt', 'policjant'],
+    ['strazakiem', 'strazak'],
+    ['ministrowi', 'minister'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.matches[0]?.roleSlug, expectedSlug, query);
+    assert.equal(envelope.data.matches[0]?.matchQuality, 'fuzzy', query);
+    assert.equal(envelope.data.ambiguous, true, query);
+  }
+  for (const [query, expectedSlug] of [
+    ['zarobki ministra', 'minister'],
+    ['pensja prezydenta RP', 'prezydent'],
+    ['zarobki premiera', 'premier'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.matches[0]?.roleSlug, expectedSlug, query);
+    assert.equal(envelope.data.matches[0]?.matchQuality, 'statutory', query);
+    assert.equal(envelope.data.ambiguous, false, query);
+  }
+});
