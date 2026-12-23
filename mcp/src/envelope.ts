@@ -115,7 +115,7 @@ function boundedLevenshtein(a: string, b: string, maxDistance: number): number {
   return prev[lenB];
 }
 
-function suggestAllowedKey(unknownKey: string, allowedKeys: readonly string[]): string | null {
+export function suggestAllowedKey(unknownKey: string, allowedKeys: readonly string[]): string | null {
   const normalizedUnknown = normalizeParamKey(unknownKey);
   if (normalizedUnknown.length === 0) return null;
 
@@ -138,7 +138,7 @@ function suggestAllowedKey(unknownKey: string, allowedKeys: readonly string[]): 
 }
 
 const MAX_NAMED_KEYS = 5;
-const MAX_KEY_LENGTH = 200;
+export const MAX_KEY_LENGTH = 200;
 
 // Enforce additionalProperties: false for tool arguments.
 export function assertAllowedKeys(
