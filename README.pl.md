@@ -86,9 +86,9 @@ Wyliczenia i szacunki służą do porównań. Nie są poradą podatkową ani pra
 
 ## Limit, prywatność i status
 
-Wysyłaj tylko potrzebne zapytania. Limit wynosi **60 żądań POST na minutę z jednego adresu IP** (w IPv6 z jednej sieci /64), liczonych osobno w każdej lokalizacji brzegowej Cloudflare. Po HTTP `429` odczekaj czas z nagłówka `Retry-After` (60 sekund).
+Wysyłaj tylko potrzebne zapytania. Limit wynosi **60 żądań POST na minutę z jednego adresu IP** (w IPv6 z jednej sieci /64), liczonych osobno w każdej lokalizacji brzegowej Cloudflare; każdy komunikat w pakiecie JSON-RPC liczy się jako jedno żądanie. Po HTTP `429` odczekaj czas z nagłówka `Retry-After` (60 sekund).
 
-Aplikacja nie zapisuje w logach surowych argumentów narzędzi ani treści żądań. Do wyliczenia wystarczy nazwa zawodu lub przykładowa kwota. Nie przesyłaj nazwisk, identyfikatorów ani pasków płacowych. Mechanizm limitowania używa adresu IP połączenia. Hosting i aplikacja, z której korzystasz, mogą oddzielnie przetwarzać lub rejestrować metadane żądań.
+Aplikacja nie zapisuje w logach surowych argumentów narzędzi ani treści żądań. Do wyliczenia wystarczy nazwa zawodu lub przykładowa kwota. Nie przesyłaj nazwisk, identyfikatorów ani pasków płacowych. Mechanizm limitowania używa adresu IP połączenia. Hosting i aplikacja, z której korzystasz, mogą oddzielnie przetwarzać lub rejestrować metadane żądań. [Polityka prywatności](https://widelkiplacowe.pl/polityka-prywatnosci/).
 
 Serwer jest testowany po każdej zmianie. [Stan serwera i wersja](https://mcp.widelkiplacowe.pl/health) · [Wyniki CI](https://github.com/renatachmiel/widelki-mcp/actions). Jeśli widzisz błędną kwotę lub nie możesz podłączyć serwera, [otwórz zgłoszenie](https://github.com/renatachmiel/widelki-mcp/issues/new/choose) albo napisz na [kontakt@widelkiplacowe.pl](mailto:kontakt@widelkiplacowe.pl). Odpowiadamy zwykle w 3 dni robocze. Problemy z bezpieczeństwem [zgłaszaj prywatnie](SECURITY.md).
 
@@ -111,6 +111,6 @@ Wydania serwera numerujemy zgodnie z [SemVer](https://semver.org/); `0.x` to ser
 
 ## Co jest dopiero w planie
 
-Fazę 2 zaczęlibyśmy od osobnego repozytorium danych na CC BY 4.0. JSON API z opisem OpenAPI 3.1 powstałoby później **tylko wtedy, gdy ruch na serwerze MCP potwierdzi zapotrzebowanie**. cursor.directory i mcprush zostają w planie.
+Fazę 2 zaczęlibyśmy od osobnego repozytorium danych na CC BY 4.0. JSON API z opisem OpenAPI 3.1 powstałoby później **tylko wtedy, gdy ruch na serwerze MCP potwierdzi zapotrzebowanie**.
 
-Serwer jest w Official MCP Registry (`pl.widelkiplacowe/kalkulatory-plac`, 5.12.2026), w [Glamie](https://glama.ai/mcp/connectors/pl.widelkiplacowe/kalkulatory-plac) i w [mcptry](https://mcptry.com/servers/pl.widelkiplacowe/kalkulatory-plac). Zgłoszenie do mcpservers.org czeka na recenzję.
+Serwer jest dostępny w [Official MCP Registry](https://registry.modelcontextprotocol.io/v0.1/servers?search=pl.widelkiplacowe/kalkulatory-plac) (`pl.widelkiplacowe/kalkulatory-plac`), [Glamie](https://glama.ai/mcp/connectors/pl.widelkiplacowe/kalkulatory-plac), [mcptry](https://mcptry.com/servers/pl.widelkiplacowe/kalkulatory-plac), [mcpservers.org](https://mcpservers.org/servers/renatachmiel/widelki-mcp), [grok-build.directory](https://grok-build.directory/plugins/wideki-pacowe) (dawniej `cursor.directory`), [mcppedia.com](https://mcppedia.com/servers/renatachmiel-widelki-mcp) oraz [AgentAge](https://catalog.agentage.io/mcp/pl-widelkiplacowe-kalkulatory-plac).
