@@ -584,6 +584,16 @@ test('Penny-level parity across 20 amounts: 2026/2027 employment, PPK, youth rel
     assert.equal(envYoung.data.net, expected26Young.net);
     assert.deepEqual(envYoung.data.months, expected26Young.months);
     assert.equal(envYoung.data.youthMonth, expected26Young.youthMonth);
+    if (expected26Young.youthMonth) {
+      assert.match(envYoung.explanation, /Under-26 tax relief \(85,528 PLN annual limit\) ends in [A-Z][a-z]+/);
+      assert.equal(
+        envYoung.explanation.match(/take-home pay changes from/g)?.length ?? 0,
+        1,
+        `expected a single January-to-December net change note for ${gross} gross under26`,
+      );
+    } else {
+      assert.doesNotMatch(envYoung.explanation, /Under-26 tax relief .* ends in/);
+    }
 
     const { envelope: envKup } = await callToolHttp('calculate_net_pay', { amount: gross, year: 2026, higherDeductibleExpenses: true });
     assert.equal(envKup.data.net, expected26KupFar.net);
@@ -3892,6 +3902,325 @@ test('Tightened statutory matching rejects non-statutory lookalikes and company/
   }
 });
 
+test('Polish locative city and historical region aliases resolve in find_occupation and get_occupation_salary', async () => {
+  const locativeCities = [
+    ['w Piasecznie', 'warszawa'],
+    ['w Pruszkowie', 'warszawa'],
+    ['w Legionowie', 'warszawa'],
+    ['w Otwocku', 'warszawa'],
+    ['w Grodzisku Mazowieckim', 'warszawa'],
+    ['w Siedlcach', 'mazowieckie-reg'],
+    ['w Ostrołęce', 'mazowieckie-reg'],
+    ['w Ciechanowie', 'mazowieckie-reg'],
+    ['w Tarnowie', 'małopolskie'],
+    ['w Nowym Sączu', 'małopolskie'],
+    ['w Legnicy', 'dolnośląskie'],
+    ['w Wałbrzychu', 'dolnośląskie'],
+    ['w Jeleniej Górze', 'dolnośląskie'],
+    ['w Kaliszu', 'wielkopolskie'],
+    ['w Koninie', 'wielkopolskie'],
+    ['w Pile', 'wielkopolskie'],
+    ['w Lesznie', 'wielkopolskie'],
+    ['w Sopocie', 'pomorskie'],
+    ['w Słupsku', 'pomorskie'],
+    ['w Piotrkowie', 'łódzkie'],
+    ['w Pabianicach', 'łódzkie'],
+    ['w Zabrzu', 'śląskie'],
+    ['w Bytomiu', 'śląskie'],
+    ['w Sosnowcu', 'śląskie'],
+    ['w Tychach', 'śląskie'],
+    ['w Bielsku-Białej', 'śląskie'],
+    ['w Bielsku Białej', 'śląskie'],
+    ['w Bielsku', 'śląskie'],
+    ['w Rybniku', 'śląskie'],
+    ['w Częstochowie', 'śląskie'],
+    ['w Zamościu', 'lubelskie'],
+    ['w Chełmie', 'lubelskie'],
+    ['w Suwałkach', 'podlaskie'],
+    ['w Łomży', 'podlaskie'],
+    ['w Przemyślu', 'podkarpackie'],
+    ['w Krośnie', 'podkarpackie'],
+    ['w Mielcu', 'podkarpackie'],
+    ['w Koszalinie', 'zachodniopomorskie'],
+    ['we Włocławku', 'kujawsko-pomorskie'],
+    ['w Grudziądzu', 'kujawsko-pomorskie'],
+    ['w Elblągu', 'warmińsko-mazurskie'],
+    ['w Zielonej Górze', 'lubuskie'],
+    ['w Gorzowie', 'lubuskie'],
+    ['w Gorzowie Wielkopolskim', 'lubuskie'],
+  ];
+
+  const historicalRegions = [
+    ['Małopolska', 'w Małopolsce', 'małopolskie'],
+    ['Wielkopolska', 'w Wielkopolsce', 'wielkopolskie'],
+    ['Śląsk', 'na Śląsku', 'śląskie'],
+    ['Dolny Śląsk', 'na Dolnym Śląsku', 'dolnośląskie'],
+    ['Pomorze', 'na Pomorzu', 'pomorskie'],
+    ['Podlasie', 'na Podlasiu', 'podlaskie'],
+    ['Podkarpacie', 'na Podkarpaciu', 'podkarpackie'],
+    ['Lubelszczyzna', 'na Lubelszczyźnie', 'lubelskie'],
+    ['Mazowsze', 'na Mazowszu', 'mazowieckie'],
+  ];
+
+  for (const [place, expectedRegion] of locativeCities) {
+    const query = `kierowca ${place}`;
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.notEqual(envelope.data.intent, 'clarify_region', query);
+    assert.equal(envelope.data.detectedContext.region, expectedRegion, query);
+    assert.ok(envelope.data.matches.length > 0, query);
+
+    const salaryRes = await callToolHttp('get_occupation_salary', { slug: 'programista', region: place });
+    assert.equal(salaryRes.rawResult.isError, undefined, place);
+    assert.equal(salaryRes.envelope.data.bandEstimate.region, expectedRegion, place);
+  }
+
+  for (const [nominative, locative, expectedRegion] of historicalRegions) {
+    for (const phrase of [nominative, locative]) {
+      const query = `programista ${phrase}`;
+      const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+      assert.equal(rawResult.isError, undefined, query);
+      assert.notEqual(envelope.data.intent, 'clarify_region', query);
+      assert.equal(envelope.data.detectedContext.region, expectedRegion, query);
+      assert.ok(envelope.data.matches.length > 0, query);
+
+      const salaryRes = await callToolHttp('get_occupation_salary', { slug: 'programista', region: phrase });
+      assert.equal(salaryRes.rawResult.isError, undefined, phrase);
+      assert.equal(salaryRes.envelope.data.bandEstimate.region, expectedRegion, phrase);
+    }
+  }
+
+  // Unsupported small towns and foreign places still trigger their respective guards.
+  {
+    const { envelope } = await callToolHttp('find_occupation', { query: 'programista w Pcimiu' });
+    assert.equal(envelope.data.intent, 'clarify_region');
+  }
+  {
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', {
+      slug: 'programista',
+      region: 'w Pcimiu',
+    });
+    assert.equal(rawResult.isError, true);
+    assert.match(envelope.error, /Could not resolve every work location/i);
+  }
+  {
+    const { envelope } = await callToolHttp('find_occupation', { query: 'programista w Berlinie' });
+    assert.equal(envelope.data.intent, 'unsupported_geography');
+  }
+});
+
+test('Disambiguating Polish place aliases and tool-noun guards (na pile / na krośnie)', async () => {
+  const disambiguatingPlaces = [
+    ['Pomorze Zachodnie', 'na Pomorzu Zachodnim', 'zachodniopomorskie'],
+    ['Kalisz Pomorski', 'w Kaliszu Pomorskim', 'zachodniopomorskie'],
+    ['Bielsk Podlaski', 'w Bielsku Podlaskim', 'podlaskie'],
+    ['Krosno Odrzańskie', 'w Krośnie Odrzańskim', 'lubuskie'],
+    ['Bytom Odrzański', 'w Bytomiu Odrzańskim', 'lubuskie'],
+    ['Tarnowo Podgórne', 'w Tarnowie Podgórnym', 'wielkopolskie'],
+    ['Piotrków Kujawski', 'w Piotrkowie Kujawskim', 'kujawsko-pomorskie'],
+    ['Śląsk Opolski', 'na Śląsku Opolskim', 'opolskie'],
+    ['Opole Lubelskie', 'w Opolu Lubelskim', 'lubelskie'],
+  ];
+
+  for (const [nominative, locative, expectedRegion] of disambiguatingPlaces) {
+    for (const phrase of [nominative, locative]) {
+      const query = `programista ${phrase}`;
+      const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+      assert.equal(rawResult.isError, undefined, query);
+      assert.notEqual(envelope.data.intent, 'clarify_region', query);
+      assert.equal(envelope.data.detectedContext.region, expectedRegion, query);
+      assert.ok(envelope.data.matches.length > 0, query);
+
+      const salaryRes = await callToolHttp('get_occupation_salary', { slug: 'programista', region: phrase });
+      assert.equal(salaryRes.rawResult.isError, undefined, phrase);
+      assert.equal(salaryRes.envelope.data.bandEstimate.region, expectedRegion, phrase);
+    }
+  }
+
+  for (const query of ['tkacz na krośnie', 'operator na pile']) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.notEqual(envelope.data.intent, 'clarify_region', query);
+    assert.equal(envelope.data.detectedContext.region, 'polska', query);
+  }
+
+  for (const [query, expectedRegion] of [
+    ['stolarz w Pile', 'wielkopolskie'],
+    ['nauczyciel w Krośnie', 'podkarpackie'],
+    ['programista na Pomorzu', 'pomorskie'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.notEqual(envelope.data.intent, 'clarify_region', query);
+    assert.equal(envelope.data.detectedContext.region, expectedRegion, query);
+    assert.ok(envelope.data.matches.length > 0, query);
+  }
+});
+
+test('calculate_net_pay explanation reports under-26 relief expiry without duplicating January-to-December net pay', async () => {
+  // Above annual cap (10,000 PLN and 12,000 PLN gross in 2027): youthMonth only, no thresholdMonth.
+  const { envelope: env10k } = await callToolHttp('calculate_net_pay', {
+    amount: 10_000,
+    mode: 'gross',
+    year: 2027,
+    under26: true,
+  });
+  assert.equal(env10k.data.youthMonth, 9);
+  assert.equal(env10k.data.thresholdMonth, null);
+  assert.match(
+    env10k.explanation,
+    /Under-26 tax relief \(85,528 PLN annual limit\) ends in September, and take-home pay changes from 7,852\.39 PLN in January to 7,147\.39 PLN in December\./,
+  );
+  assert.equal(env10k.explanation.match(/take-home pay changes from/g)?.length, 1);
+
+  const { envelope: env12k } = await callToolHttp('calculate_net_pay', {
+    amount: 12_000,
+    mode: 'gross',
+    year: 2027,
+    under26: true,
+  });
+  assert.equal(env12k.data.youthMonth, 8);
+  assert.equal(env12k.data.thresholdMonth, null);
+  assert.match(
+    env12k.explanation,
+    /Under-26 tax relief \(85,528 PLN annual limit\) ends in August, and take-home pay changes from 9,422\.87 PLN in January to 8,509\.87 PLN in December\./,
+  );
+  assert.equal(env12k.explanation.match(/take-home pay changes from/g)?.length, 1);
+
+  // Below annual cap: youthMonth is null, so no relief expiry sentence appears.
+  const { envelope: env6k } = await callToolHttp('calculate_net_pay', {
+    amount: 6_000,
+    mode: 'gross',
+    year: 2027,
+    under26: true,
+  });
+  assert.equal(env6k.data.youthMonth, null);
+  assert.equal(env6k.data.thresholdMonth, null);
+  assert.doesNotMatch(env6k.explanation, /Under-26 tax relief .* ends in/);
+  assert.doesNotMatch(env6k.explanation, /take-home pay changes from/);
+
+  // High salary hitting both youthMonth and thresholdMonth: both events reported once, January-to-December pay appears once.
+  const { envelope: env25k } = await callToolHttp('calculate_net_pay', {
+    amount: 25_000,
+    mode: 'gross',
+    year: 2027,
+    under26: true,
+  });
+  assert.equal(env25k.data.youthMonth, 4);
+  assert.equal(env25k.data.thresholdMonth, 10);
+  assert.match(
+    env25k.explanation,
+    /Under-26 tax relief \(85,528 PLN annual limit\) ends in April\. Taxable income passes 120,000 PLN in October, and take-home pay changes from .* in January to .* in December\./,
+  );
+  assert.equal(env25k.explanation.match(/take-home pay changes from/g)?.length, 1);
+
+  // Reverse calculation (mode: 'net', under26: true): includes January target sentence and relief expiry note cleanly.
+  const { envelope: envNet } = await callToolHttp('calculate_net_pay', {
+    amount: 7_852.39,
+    mode: 'net',
+    year: 2027,
+    under26: true,
+  });
+  assert.equal(envNet.data.gross, 10_000);
+  assert.equal(envNet.data.youthMonth, 9);
+  assert.match(envNet.explanation, /^To take home 7,852\.39 PLN in January 2027 under an employment contract/);
+  assert.match(
+    envNet.explanation,
+    /Under-26 tax relief \(85,528 PLN annual limit\) ends in September, and take-home pay changes from 7,852\.39 PLN in January to 7,147\.39 PLN in December\./,
+  );
+  assert.equal(envNet.explanation.match(/take-home pay changes from/g)?.length, 1);
+
+  // Relief-end month follows cumulative eligible revenue even when PIT withholding starts a month later (or not at all).
+  const { envelope: env7850 } = await callToolHttp('calculate_net_pay', {
+    amount: 7_850,
+    mode: 'gross',
+    year: 2027,
+    under26: true,
+  });
+  assert.equal(env7850.data.youthMonth, 12);
+  assert.match(
+    env7850.explanation,
+    /Under-26 tax relief \(85,528 PLN annual limit\) ends in November, and take-home pay changes from 6,164\.12 PLN in January to 5,681\.12 PLN in December\./,
+  );
+
+  const { envelope: env11k } = await callToolHttp('calculate_net_pay', {
+    amount: 11_000,
+    mode: 'gross',
+    year: 2027,
+    under26: true,
+  });
+  assert.equal(env11k.data.youthMonth, 9);
+  assert.match(
+    env11k.explanation,
+    /Under-26 tax relief \(85,528 PLN annual limit\) ends in August, and take-home pay changes from 8,637\.63 PLN in January to 7,828\.63 PLN in December\./,
+  );
+
+  const { envelope: env7200 } = await callToolHttp('calculate_net_pay', {
+    amount: 7_200,
+    mode: 'gross',
+    year: 2027,
+    under26: true,
+  });
+  assert.equal(env7200.data.youthMonth, null);
+  assert.equal(env7200.data.deductionsAvgMonthly.pit, 0);
+  assert.match(
+    env7200.explanation,
+    /Under-26 tax relief \(85,528 PLN annual limit\) ends in December\./,
+  );
+  assert.doesNotMatch(env7200.explanation, /take-home pay changes from/);
+
+  // Employer PPK (1.5% of gross) counts toward cumulative eligible revenue for the under-26 relief limit.
+  const { envelope: env7100NoPpk } = await callToolHttp('calculate_net_pay', {
+    amount: 7_100,
+    mode: 'gross',
+    year: 2027,
+    under26: true,
+    ppk: false,
+  });
+  assert.equal(env7100NoPpk.data.youthMonth, null);
+  assert.doesNotMatch(env7100NoPpk.explanation, /Under-26 tax relief .* ends in/);
+
+  const { envelope: env7100Ppk } = await callToolHttp('calculate_net_pay', {
+    amount: 7_100,
+    mode: 'gross',
+    year: 2027,
+    under26: true,
+    ppk: true,
+  });
+  assert.equal(env7100Ppk.data.youthMonth, null);
+  assert.match(
+    env7100Ppk.explanation,
+    /Under-26 tax relief \(85,528 PLN annual limit\) ends in December\./,
+  );
+  assert.doesNotMatch(env7100Ppk.explanation, /take-home pay changes from/);
+
+  const { envelope: env7700NoPpk } = await callToolHttp('calculate_net_pay', {
+    amount: 7_700,
+    mode: 'gross',
+    year: 2027,
+    under26: true,
+    ppk: false,
+  });
+  assert.equal(env7700NoPpk.data.youthMonth, 12);
+  assert.match(
+    env7700NoPpk.explanation,
+    /Under-26 tax relief \(85,528 PLN annual limit\) ends in December, and take-home pay changes from/,
+  );
+
+  const { envelope: env7700Ppk } = await callToolHttp('calculate_net_pay', {
+    amount: 7_700,
+    mode: 'gross',
+    year: 2027,
+    under26: true,
+    ppk: true,
+  });
+  assert.equal(env7700Ppk.data.youthMonth, 12);
+  assert.match(
+    env7700Ppk.explanation,
+    /Under-26 tax relief \(85,528 PLN annual limit\) ends in November, and take-home pay changes from/,
+  );
+});
+
 test('unknown tool and method errors suggest close matches, bound echoed input, and validate params.name type', async () => {
   const validTools = 'find_occupation, get_occupation_salary, calculate_net_pay, compare_contracts';
 
@@ -3978,5 +4307,155 @@ test('unknown tool and method errors suggest close matches, bound echoed input, 
     const body = await res.clone().json();
     assert.equal(body.error.message, 'Missing tool name in params.name.');
     await assertRpcError(res, 200, -32602, 1);
+  }
+});
+
+test('find_occupation gates unresolvedWorkPlaces on registered phrases, Polish work contexts, and lowercase medical specialities', async () => {
+  // Every built-in alias queried verbatim returns at least one match without clarify_region.
+  for (const [code, list] of Object.entries(ALIASES)) {
+    for (const alias of list) {
+      const { rawResult, envelope } = await callToolHttp('find_occupation', { query: alias });
+      assert.equal(rawResult.isError, undefined, `${code}: ${alias}`);
+      assert.notEqual(envelope.data.intent, 'clarify_region', `${code}: ${alias}`);
+      assert.ok(envelope.data.matches.length > 0, `${code}: ${alias}`);
+      assert.ok(envelope.nextSteps.length > 0, `${code}: ${alias}`);
+    }
+  }
+
+  // Built-in preposition aliases, Polish employment/workplace qualifiers, and lowercase medical specialities.
+  for (const [query, expectedCode] of [
+    ['oficer na statku', '315'],
+    ['opiekun w dps', '341'],
+    ['sprzedawca na stacji', '524'],
+    ['programista na pół etatu', '251'],
+    ['programista na część etatu', '251'],
+    ['programista na cały etat', '251'],
+    ['programista w okresie próbnym', '251'],
+    ['programista na start', '251'],
+    ['programista na nocną zmianę', '251'],
+    ['programista na zmianę', '251'],
+    ['programista w trakcie studiów', '251'],
+    ['kierowca w transporcie', '832'],
+    ['sprzedawca w galerii handlowej', '522'],
+    ['programista w agencji', '251'],
+    ['programista w software house', '251'],
+    ['programista w korpo', '251'],
+    ['mechanik w ASO', '723'],
+    ['lekarz dermatolog', '221'],
+    ['lekarz okulista', '221'],
+    ['lekarz ginekolog', '221'],
+    ['lekarz onkolog', '221'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, undefined, query);
+    assert.equal(envelope.data.detectedContext.region, 'polska', query);
+    assert.equal(envelope.data.matches[0]?.code, expectedCode, query);
+    assert.ok(envelope.nextSteps.length > 0, query);
+  }
+
+  // Unknown places, explicit location cues, capitalized names, and cross-domain tokens still trigger clarify_region.
+  for (const query of [
+    'programista w Narnii',
+    'oficer na statku w Narnii',
+    'programista w Krakowie i nieznanym miescie',
+    'lekarz w Augsburgu',
+    'lekarz Augsburg',
+    'lekarz Dermatolog',
+    'programista dermatolog',
+    'nurse cam',
+    'nurse PHP',
+    'nurse in Spring, TX',
+    'programista, miasto: agencja',
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, 'clarify_region', query);
+    assert.equal(envelope.data.detectedContext.region, null, query);
+    assert.deepEqual(envelope.data.matches, [], query);
+    assert.deepEqual(envelope.nextSteps, [], query);
+  }
+
+  // resolveRegionSlug continues to reject invalid or unknown region inputs with ToolInputError.
+  for (const invalidRegion of ['w agencji', 'oficer na statku', 'Warszawa czy Narnia']) {
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', {
+      slug: 'programista',
+      region: invalidRegion,
+    });
+    assert.equal(rawResult.isError, true, invalidRegion);
+    assert.equal(envelope.data, undefined, invalidRegion);
+  }
+});
+
+test('find_occupation slices places by offset and routes Polish regional/national pay queries', async () => {
+  // City substring ("pila") inside an earlier occupation word ("pilarz") must not be stripped.
+  const { rawResult: pilarzRaw, envelope: pilarz } = await callToolHttp('find_occupation', { query: 'pilarz drzew Piła' });
+  assert.equal(pilarzRaw.isError, undefined);
+  assert.equal(pilarz.data.detectedContext.region, 'wielkopolskie');
+  assert.ok(pilarz.data.matches.length > 0);
+  assert.equal(pilarz.data.matches[0].matchQuality, 'alias');
+  assert.notEqual(pilarz.data.matches[0].matchQuality, 'fuzzy');
+
+  // Pre-verbal "się" and bare national pay queries route to regional_pay.
+  for (const [query, expectedPath] of [
+    ['ile się zarabia w Warszawie', '/zarobki-w-regionie/warszawa/'],
+    ['zarobki w Polsce', '/srednia-krajowa/'],
+    ['ile się zarabia w Polsce', '/srednia-krajowa/'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, 'regional_pay', query);
+    assert.equal(new URL(envelope.url).pathname, expectedPath, query);
+    assert.deepEqual(envelope.data.matches, [], query);
+    assert.deepEqual(envelope.nextSteps, [], query);
+  }
+
+  // Occupation aliases containing "Polski" / "Poland" must still match the occupation.
+  for (const query of ['prezydent Polski', 'president of Poland']) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.notEqual(envelope.data.intent, 'regional_pay', query);
+    assert.ok(envelope.data.matches.length > 0, query);
+    assert.equal(envelope.data.matches[0].kind, 'statutory_official', query);
+    assert.equal(envelope.data.matches[0].roleSlug, 'prezydent', query);
+  }
+
+  // ".net" / ".NET" must not have "net" stripped as a pay word.
+  for (const query of ['.net w Warszawie', '.NET Kraków', '.net zarobki w Polsce']) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.notEqual(envelope.data.intent, 'regional_pay', query);
+    assert.ok(envelope.data.matches.length > 0, query);
+    assert.equal(envelope.data.matches[0].code, '251', query);
+  }
+
+  // Standalone "net" (not preceded by a dot) still routes as a pay word.
+  {
+    const query = 'średnia pensja net w Warszawie';
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, 'regional_pay', query);
+    assert.equal(new URL(envelope.url).pathname, '/zarobki-w-regionie/warszawa/', query);
+    assert.deepEqual(envelope.data.matches, [], query);
+    assert.deepEqual(envelope.nextSteps, [], query);
+  }
+
+  // Bare two-city comparison routes to regional_pay with both locations.
+  {
+    const query = 'Warszawa vs Kraków';
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, 'regional_pay', query);
+    assert.equal(new URL(envelope.url).pathname, '/zarobki-w-regionie/', query);
+    assert.deepEqual(
+      envelope.data.locations.map(({ name, region }) => ({ name, region })),
+      [
+        { name: 'Warszawa', region: 'warszawa' },
+        { name: 'Kraków', region: 'małopolskie' },
+      ],
+      query,
+    );
+    assert.deepEqual(envelope.data.matches, [], query);
+    assert.deepEqual(envelope.nextSteps, [], query);
   }
 });

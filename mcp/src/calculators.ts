@@ -244,13 +244,19 @@ export function calculateNetPay(rawArgs: Record<string, unknown>): McpToolEnvelo
   const sumMonthsNet = r2(result.months.reduce((acc, m) => acc + m, 0));
   const annualNetAvg = r2(result.net * 12);
   let cumER = 0;
+  let cumRevGrosze = 0;
   let annualEmployerCostSum = 0;
-  const ppkEr = ppk
-    ? Math.round(Math.round(gross * 100) * Math.round(rates.ppkEr * 10_000) / 10_000) / 100
-    : 0;
+  let youthReliefEndMonth: number | null = null;
+  const ppkEr = ppk ? zusContrib(gross, rates.ppkEr) : 0;
+  const revGrosze = Math.round(gross * 100) + Math.round(ppkEr * 100);
+  const youthLimitGrosze = Math.round(rates.youthLimit * 100);
   for (let m = 1; m <= 12; m++) {
     const erBase = Math.max(0, Math.min(gross, rates.capER - cumER));
     cumER += gross;
+    cumRevGrosze += revGrosze;
+    if (under26 && youthReliefEndMonth === null && cumRevGrosze > youthLimitGrosze) {
+      youthReliefEndMonth = m;
+    }
     annualEmployerCostSum += employerCost(gross, rates, erBase) + ppkEr;
   }
   const sumMonthsEmployerCost = r2(annualEmployerCostSum);
@@ -274,6 +280,11 @@ export function calculateNetPay(rawArgs: Record<string, unknown>): McpToolEnvelo
     `${under26 ? `with under-26 tax relief (no income tax on up to ${fmtZl0(rates.youthLimit)} of annual earnings)` : 'without under-26 tax relief'}. ` +
     `The tax threshold is ${fmtZl0(rates.pitThreshold)} of taxable income. The annual base for old-age and disability pension contributions is capped at ${fmtZl0(rates.capER)}.`;
 
+  const youthInfo = youthReliefEndMonth
+    ? result.thresholdMonth || result.months[0] === result.months[11]
+      ? ` Under-26 tax relief (${fmtZl0(rates.youthLimit)} annual limit) ends in ${MONTH_NAMES[youthReliefEndMonth - 1]}.`
+      : ` Under-26 tax relief (${fmtZl0(rates.youthLimit)} annual limit) ends in ${MONTH_NAMES[youthReliefEndMonth - 1]}, and take-home pay changes from ${fmtZl2(result.months[0])} in January to ${fmtZl2(result.months[11])} in December.`
+    : '';
   const thresholdInfo = result.thresholdMonth
     ? ` Taxable income passes ${fmtZl0(rates.pitThreshold)} in ${MONTH_NAMES[result.thresholdMonth - 1]}, and take-home pay changes from ${fmtZl2(result.months[0])} in January to ${fmtZl2(result.months[11])} in December.`
     : '';
@@ -297,6 +308,7 @@ export function calculateNetPay(rawArgs: Record<string, unknown>): McpToolEnvelo
       ? `To take home ${fmtZlAuto(inputAmount)} in January ${year} under an employment contract, you need a gross monthly salary of about ${fmtZlAuto(gross)}. `
       : '') +
     `On a gross salary of ${fmtZlAuto(gross)} under an employment contract in ${year}, average monthly take-home pay is ${fmtZl2(result.net)} (${fmtZl2(result.months[0])} in January). The employer pays an average total of ${fmtZl2(result.erCost)} per month.` +
+    youthInfo +
     thresholdInfo +
     minWageNote +
     pit2027Note;
