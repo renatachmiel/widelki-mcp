@@ -20,7 +20,7 @@ export function zlecenie(gross: number, o: ZlOpts = {}, t: Rates = T) {
       if (erBase < gross && zusCapMonth === null) zusCapMonth = m;
       cumER += gross;
       social = r2(zusContrib(erBase, t.eeEmer) + zusContrib(erBase, t.eeRent) + (o.sick ? zusContrib(gross, t.eeChor) : 0));
-      health = r2((gross - social) * t.health);
+      health = zusContrib(Math.max(0, gross - social), t.health);
     }
     const exempt = young ? Math.max(0, Math.min(gross, t.youthLimit - cumRev)) : 0;
     cumRev += gross;
