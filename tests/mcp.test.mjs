@@ -3503,3 +3503,110 @@ test('Region normalization resolves spaced, en-dashed, inflected, English, and q
     assert.deepEqual(envelope.data.locations.map(({ region }) => region), ['kujawsko-pomorskie'], query);
   }
 });
+
+test('Polish locative city and historical region aliases resolve in find_occupation and get_occupation_salary', async () => {
+  const locativeCities = [
+    ['w Piasecznie', 'warszawa'],
+    ['w Pruszkowie', 'warszawa'],
+    ['w Legionowie', 'warszawa'],
+    ['w Otwocku', 'warszawa'],
+    ['w Grodzisku Mazowieckim', 'warszawa'],
+    ['w Siedlcach', 'mazowieckie-reg'],
+    ['w Ostrołęce', 'mazowieckie-reg'],
+    ['w Ciechanowie', 'mazowieckie-reg'],
+    ['w Tarnowie', 'małopolskie'],
+    ['w Nowym Sączu', 'małopolskie'],
+    ['w Legnicy', 'dolnośląskie'],
+    ['w Wałbrzychu', 'dolnośląskie'],
+    ['w Jeleniej Górze', 'dolnośląskie'],
+    ['w Kaliszu', 'wielkopolskie'],
+    ['w Koninie', 'wielkopolskie'],
+    ['w Pile', 'wielkopolskie'],
+    ['w Lesznie', 'wielkopolskie'],
+    ['w Sopocie', 'pomorskie'],
+    ['w Słupsku', 'pomorskie'],
+    ['w Piotrkowie', 'łódzkie'],
+    ['w Pabianicach', 'łódzkie'],
+    ['w Zabrzu', 'śląskie'],
+    ['w Bytomiu', 'śląskie'],
+    ['w Sosnowcu', 'śląskie'],
+    ['w Tychach', 'śląskie'],
+    ['w Bielsku-Białej', 'śląskie'],
+    ['w Bielsku Białej', 'śląskie'],
+    ['w Bielsku', 'śląskie'],
+    ['w Rybniku', 'śląskie'],
+    ['w Częstochowie', 'śląskie'],
+    ['w Zamościu', 'lubelskie'],
+    ['w Chełmie', 'lubelskie'],
+    ['w Suwałkach', 'podlaskie'],
+    ['w Łomży', 'podlaskie'],
+    ['w Przemyślu', 'podkarpackie'],
+    ['w Krośnie', 'podkarpackie'],
+    ['w Mielcu', 'podkarpackie'],
+    ['w Koszalinie', 'zachodniopomorskie'],
+    ['we Włocławku', 'kujawsko-pomorskie'],
+    ['w Grudziądzu', 'kujawsko-pomorskie'],
+    ['w Elblągu', 'warmińsko-mazurskie'],
+    ['w Zielonej Górze', 'lubuskie'],
+    ['w Gorzowie', 'lubuskie'],
+    ['w Gorzowie Wielkopolskim', 'lubuskie'],
+  ];
+
+  const historicalRegions = [
+    ['Małopolska', 'w Małopolsce', 'małopolskie'],
+    ['Wielkopolska', 'w Wielkopolsce', 'wielkopolskie'],
+    ['Śląsk', 'na Śląsku', 'śląskie'],
+    ['Dolny Śląsk', 'na Dolnym Śląsku', 'dolnośląskie'],
+    ['Pomorze', 'na Pomorzu', 'pomorskie'],
+    ['Podlasie', 'na Podlasiu', 'podlaskie'],
+    ['Podkarpacie', 'na Podkarpaciu', 'podkarpackie'],
+    ['Lubelszczyzna', 'na Lubelszczyźnie', 'lubelskie'],
+    ['Mazowsze', 'na Mazowszu', 'mazowieckie'],
+  ];
+
+  for (const [place, expectedRegion] of locativeCities) {
+    const query = `kierowca ${place}`;
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.notEqual(envelope.data.intent, 'clarify_region', query);
+    assert.equal(envelope.data.detectedContext.region, expectedRegion, query);
+    assert.ok(envelope.data.matches.length > 0, query);
+
+    const salaryRes = await callToolHttp('get_occupation_salary', { slug: 'programista', region: place });
+    assert.equal(salaryRes.rawResult.isError, undefined, place);
+    assert.equal(salaryRes.envelope.data.bandEstimate.region, expectedRegion, place);
+  }
+
+  for (const [nominative, locative, expectedRegion] of historicalRegions) {
+    for (const phrase of [nominative, locative]) {
+      const query = `programista ${phrase}`;
+      const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+      assert.equal(rawResult.isError, undefined, query);
+      assert.notEqual(envelope.data.intent, 'clarify_region', query);
+      assert.equal(envelope.data.detectedContext.region, expectedRegion, query);
+      assert.ok(envelope.data.matches.length > 0, query);
+
+      const salaryRes = await callToolHttp('get_occupation_salary', { slug: 'programista', region: phrase });
+      assert.equal(salaryRes.rawResult.isError, undefined, phrase);
+      assert.equal(salaryRes.envelope.data.bandEstimate.region, expectedRegion, phrase);
+    }
+  }
+
+  // Unsupported small towns and foreign places still trigger their respective guards.
+  {
+    const { envelope } = await callToolHttp('find_occupation', { query: 'programista w Pcimiu' });
+    assert.equal(envelope.data.intent, 'clarify_region');
+  }
+  {
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', {
+      slug: 'programista',
+      region: 'w Pcimiu',
+    });
+    assert.equal(rawResult.isError, true);
+    assert.match(envelope.error, /Could not resolve every work location/i);
+  }
+  {
+    const { envelope } = await callToolHttp('find_occupation', { query: 'programista w Berlinie' });
+    assert.equal(envelope.data.intent, 'unsupported_geography');
+  }
+});
