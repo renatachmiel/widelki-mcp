@@ -449,19 +449,19 @@ const CITIES: Record<string, string[]> = {
   'mazowieckie-reg': ['radom', 'radomiu', 'plock', 'plocku', 'siedlce', 'siedlcach', 'ostroleka', 'ostrolece', 'ciechanow', 'ciechanowie'],
   'małopolskie': ['krakow', 'krakowie', 'krakowa', 'cracow', 'tarnow', 'tarnowie', 'nowy sacz', 'nowym saczu', 'malopolska', 'malopolsce', 'malopolskie'],
   'dolnośląskie': ['wroclaw', 'wroclawiu', 'legnica', 'legnicy', 'walbrzych', 'walbrzychu', 'jelenia gora', 'jeleniej gorze', 'dolnoslaskie', 'dolny slask', 'dolnym slasku'],
-  wielkopolskie: ['poznan', 'poznaniu', 'kalisz', 'kaliszu', 'konin', 'koninie', 'pila', 'pile', 'leszno', 'lesznie', 'wielkopolska', 'wielkopolsce', 'wielkopolskie'],
+  wielkopolskie: ['poznan', 'poznaniu', 'kalisz', 'kaliszu', 'konin', 'koninie', 'pila', 'pile', 'leszno', 'lesznie', 'tarnowo podgorne', 'tarnowie podgornym', 'wielkopolska', 'wielkopolsce', 'wielkopolskie'],
   pomorskie: ['gdansk', 'gdansku', 'gdynia', 'gdyni', 'sopot', 'sopocie', 'trojmiasto', 'trojmiescie', 'slupsk', 'slupsku', 'pomorze', 'pomorzu', 'pomorskie'],
   'łódzkie': ['lodz', 'lodzi', 'piotrkow', 'piotrkowie', 'pabianice', 'pabianicach', 'lodzkie'],
   'śląskie': ['katowice', 'katowicach', 'gliwice', 'gliwicach', 'zabrze', 'zabrzu', 'bytom', 'bytomiu', 'sosnowiec', 'sosnowcu', 'tychy', 'tychach', 'bielsko-biala', 'bielsku-bialej', 'bielsko', 'bielsku', 'rybnik', 'rybniku', 'czestochowa', 'czestochowie', 'slask', 'slasku', 'slaskie'],
-  lubelskie: ['lublin', 'lublinie', 'zamosc', 'zamosciu', 'chelm', 'chelmie', 'lubelszczyzna', 'lubelszczyznie', 'lubelskie'],
-  podlaskie: ['bialystok', 'bialymstoku', 'suwalki', 'suwalkach', 'lomza', 'lomzy', 'podlasie', 'podlasiu', 'podlaskie'],
+  lubelskie: ['lublin', 'lublinie', 'zamosc', 'zamosciu', 'chelm', 'chelmie', 'opole lubelskie', 'opolu lubelskim', 'lubelszczyzna', 'lubelszczyznie', 'lubelskie'],
+  podlaskie: ['bialystok', 'bialymstoku', 'suwalki', 'suwalkach', 'lomza', 'lomzy', 'bielsk podlaski', 'bielsku podlaskim', 'podlasie', 'podlasiu', 'podlaskie'],
   podkarpackie: ['rzeszow', 'rzeszowie', 'przemysl', 'przemyslu', 'krosno', 'krosnie', 'mielec', 'mielcu', 'podkarpacie', 'podkarpaciu', 'podkarpackie'],
-  zachodniopomorskie: ['szczecin', 'szczecinie', 'koszalin', 'koszalinie', 'zachodniopomorskie'],
-  'kujawsko-pomorskie': ['bydgoszcz', 'bydgoszczy', 'torun', 'toruniu', 'wloclawek', 'wloclawku', 'grudziadz', 'grudziadzu', 'kujawsko-pomorskie'],
+  zachodniopomorskie: ['szczecin', 'szczecinie', 'koszalin', 'koszalinie', 'pomorze zachodnie', 'pomorzu zachodnim', 'kalisz pomorski', 'kaliszu pomorskim', 'zachodniopomorskie'],
+  'kujawsko-pomorskie': ['bydgoszcz', 'bydgoszczy', 'torun', 'toruniu', 'wloclawek', 'wloclawku', 'grudziadz', 'grudziadzu', 'piotrkow kujawski', 'piotrkowie kujawskim', 'kujawsko-pomorskie'],
   'świętokrzyskie': ['kielce', 'kielcach', 'swietokrzyskie'],
   'warmińsko-mazurskie': ['olsztyn', 'olsztynie', 'elblag', 'elblagu', 'warminsko-mazurskie'],
-  opolskie: ['opole', 'opolu', 'opolskie'],
-  lubuskie: ['zielona gora', 'zielonej gorze', 'gorzow', 'gorzowie', 'gorzow wielkopolski', 'gorzowie wielkopolskim', 'lubuskie'],
+  opolskie: ['opole', 'opolu', 'slask opolski', 'slasku opolskim', 'opolskie'],
+  lubuskie: ['zielona gora', 'zielonej gorze', 'gorzow', 'gorzowie', 'gorzow wielkopolski', 'gorzowie wielkopolskim', 'krosno odrzanskie', 'krosnie odrzanskim', 'bytom odrzanski', 'bytomiu odrzanskim', 'lubuskie'],
 };
 
 const ENGLISH_REGIONS = [
@@ -608,6 +608,7 @@ function matchedLocations(query: string) {
       const end = index + phrase.length;
       if (!query.startsWith(phrase, index)) continue;
       if (end < query.length && WORD_CHAR.test(query[end])) continue;
+      if ((phrase === 'pile' || phrase === 'krosnie') && /(?:^|\s)(?:na|przy)\s$/.test(query.slice(0, index))) continue;
       cursor = end;
       if ((end <= scopeStart || index >= scopeEnd) && !isEmployerPlace(query.slice(0, index))) {
         locations.push({

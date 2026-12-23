@@ -3610,3 +3610,51 @@ test('Polish locative city and historical region aliases resolve in find_occupat
     assert.equal(envelope.data.intent, 'unsupported_geography');
   }
 });
+
+test('Disambiguating Polish place aliases and tool-noun guards (na pile / na krośnie)', async () => {
+  const disambiguatingPlaces = [
+    ['Pomorze Zachodnie', 'na Pomorzu Zachodnim', 'zachodniopomorskie'],
+    ['Kalisz Pomorski', 'w Kaliszu Pomorskim', 'zachodniopomorskie'],
+    ['Bielsk Podlaski', 'w Bielsku Podlaskim', 'podlaskie'],
+    ['Krosno Odrzańskie', 'w Krośnie Odrzańskim', 'lubuskie'],
+    ['Bytom Odrzański', 'w Bytomiu Odrzańskim', 'lubuskie'],
+    ['Tarnowo Podgórne', 'w Tarnowie Podgórnym', 'wielkopolskie'],
+    ['Piotrków Kujawski', 'w Piotrkowie Kujawskim', 'kujawsko-pomorskie'],
+    ['Śląsk Opolski', 'na Śląsku Opolskim', 'opolskie'],
+    ['Opole Lubelskie', 'w Opolu Lubelskim', 'lubelskie'],
+  ];
+
+  for (const [nominative, locative, expectedRegion] of disambiguatingPlaces) {
+    for (const phrase of [nominative, locative]) {
+      const query = `programista ${phrase}`;
+      const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+      assert.equal(rawResult.isError, undefined, query);
+      assert.notEqual(envelope.data.intent, 'clarify_region', query);
+      assert.equal(envelope.data.detectedContext.region, expectedRegion, query);
+      assert.ok(envelope.data.matches.length > 0, query);
+
+      const salaryRes = await callToolHttp('get_occupation_salary', { slug: 'programista', region: phrase });
+      assert.equal(salaryRes.rawResult.isError, undefined, phrase);
+      assert.equal(salaryRes.envelope.data.bandEstimate.region, expectedRegion, phrase);
+    }
+  }
+
+  for (const query of ['tkacz na krośnie', 'operator na pile']) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.notEqual(envelope.data.intent, 'clarify_region', query);
+    assert.equal(envelope.data.detectedContext.region, 'polska', query);
+  }
+
+  for (const [query, expectedRegion] of [
+    ['stolarz w Pile', 'wielkopolskie'],
+    ['nauczyciel w Krośnie', 'podkarpackie'],
+    ['programista na Pomorzu', 'pomorskie'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.notEqual(envelope.data.intent, 'clarify_region', query);
+    assert.equal(envelope.data.detectedContext.region, expectedRegion, query);
+    assert.ok(envelope.data.matches.length > 0, query);
+  }
+});
