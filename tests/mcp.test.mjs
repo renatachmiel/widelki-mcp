@@ -3780,3 +3780,80 @@ test('unknown tool and method errors suggest close matches, bound echoed input, 
     await assertRpcError(res, 200, -32602, 1);
   }
 });
+
+test('find_occupation gates unresolvedWorkPlaces on registered phrases, Polish work contexts, and lowercase medical specialities', async () => {
+  // Every built-in alias queried verbatim returns at least one match without clarify_region.
+  for (const [code, list] of Object.entries(ALIASES)) {
+    for (const alias of list) {
+      const { rawResult, envelope } = await callToolHttp('find_occupation', { query: alias });
+      assert.equal(rawResult.isError, undefined, `${code}: ${alias}`);
+      assert.notEqual(envelope.data.intent, 'clarify_region', `${code}: ${alias}`);
+      assert.ok(envelope.data.matches.length > 0, `${code}: ${alias}`);
+      assert.ok(envelope.nextSteps.length > 0, `${code}: ${alias}`);
+    }
+  }
+
+  // Built-in preposition aliases, Polish employment/workplace qualifiers, and lowercase medical specialities.
+  for (const [query, expectedCode] of [
+    ['oficer na statku', '315'],
+    ['opiekun w dps', '341'],
+    ['sprzedawca na stacji', '524'],
+    ['programista na pół etatu', '251'],
+    ['programista na część etatu', '251'],
+    ['programista na cały etat', '251'],
+    ['programista w okresie próbnym', '251'],
+    ['programista na start', '251'],
+    ['programista na nocną zmianę', '251'],
+    ['programista na zmianę', '251'],
+    ['programista w trakcie studiów', '251'],
+    ['kierowca w transporcie', '832'],
+    ['sprzedawca w galerii handlowej', '522'],
+    ['programista w agencji', '251'],
+    ['programista w software house', '251'],
+    ['programista w korpo', '251'],
+    ['mechanik w ASO', '723'],
+    ['lekarz dermatolog', '221'],
+    ['lekarz okulista', '221'],
+    ['lekarz ginekolog', '221'],
+    ['lekarz onkolog', '221'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, undefined, query);
+    assert.equal(envelope.data.detectedContext.region, 'polska', query);
+    assert.equal(envelope.data.matches[0]?.code, expectedCode, query);
+    assert.ok(envelope.nextSteps.length > 0, query);
+  }
+
+  // Unknown places, explicit location cues, capitalized names, and cross-domain tokens still trigger clarify_region.
+  for (const query of [
+    'programista w Narnii',
+    'oficer na statku w Narnii',
+    'programista w Krakowie i nieznanym miescie',
+    'lekarz w Augsburgu',
+    'lekarz Augsburg',
+    'lekarz Dermatolog',
+    'programista dermatolog',
+    'nurse cam',
+    'nurse PHP',
+    'nurse in Spring, TX',
+    'programista, miasto: agencja',
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, 'clarify_region', query);
+    assert.equal(envelope.data.detectedContext.region, null, query);
+    assert.deepEqual(envelope.data.matches, [], query);
+    assert.deepEqual(envelope.nextSteps, [], query);
+  }
+
+  // resolveRegionSlug continues to reject invalid or unknown region inputs with ToolInputError.
+  for (const invalidRegion of ['w agencji', 'oficer na statku', 'Warszawa czy Narnia']) {
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', {
+      slug: 'programista',
+      region: invalidRegion,
+    });
+    assert.equal(rawResult.isError, true, invalidRegion);
+    assert.equal(envelope.data, undefined, invalidRegion);
+  }
+});
