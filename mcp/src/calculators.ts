@@ -274,6 +274,11 @@ export function calculateNetPay(rawArgs: Record<string, unknown>): McpToolEnvelo
     `${under26 ? `with under-26 tax relief (no income tax on up to ${fmtZl0(rates.youthLimit)} of annual earnings)` : 'without under-26 tax relief'}. ` +
     `The tax threshold is ${fmtZl0(rates.pitThreshold)} of taxable income. The annual base for old-age and disability pension contributions is capped at ${fmtZl0(rates.capER)}.`;
 
+  const youthInfo = result.youthMonth
+    ? result.thresholdMonth
+      ? ` Under-26 tax relief (${fmtZl0(rates.youthLimit)} annual limit) ends in ${MONTH_NAMES[result.youthMonth - 1]}.`
+      : ` Under-26 tax relief (${fmtZl0(rates.youthLimit)} annual limit) ends in ${MONTH_NAMES[result.youthMonth - 1]}, and take-home pay changes from ${fmtZl2(result.months[0])} in January to ${fmtZl2(result.months[11])} in December.`
+    : '';
   const thresholdInfo = result.thresholdMonth
     ? ` Taxable income passes ${fmtZl0(rates.pitThreshold)} in ${MONTH_NAMES[result.thresholdMonth - 1]}, and take-home pay changes from ${fmtZl2(result.months[0])} in January to ${fmtZl2(result.months[11])} in December.`
     : '';
@@ -297,6 +302,7 @@ export function calculateNetPay(rawArgs: Record<string, unknown>): McpToolEnvelo
       ? `To take home ${fmtZlAuto(inputAmount)} in January ${year} under an employment contract, you need a gross monthly salary of about ${fmtZlAuto(gross)}. `
       : '') +
     `On a gross salary of ${fmtZlAuto(gross)} under an employment contract in ${year}, average monthly take-home pay is ${fmtZl2(result.net)} (${fmtZl2(result.months[0])} in January). The employer pays an average total of ${fmtZl2(result.erCost)} per month.` +
+    youthInfo +
     thresholdInfo +
     minWageNote +
     pit2027Note;
