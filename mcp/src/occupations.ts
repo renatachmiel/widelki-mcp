@@ -697,7 +697,7 @@ const CAPITAL_REGION = /\b(?:region(?:ie|u|em)? (?:warszawsk\w* )?stoleczn\w*|wa
 const OUTSIDE_CAPITAL = new RegExp(`\\b(?:(?:mazowieckie|mazowsz[eu]|mazovia|masovia) )?(?:poza|z wykluczeniem|bez|outside(?: the)?|excluding) ${CAPITAL_REGION.source}`);
 const OUTSIDE_WARSAW = /\b(?:poza|z wykluczeniem|bez|outside(?: of)?|excluding|except|without) (?:warszaw(?:a|ie|y)|warsaw)\b/;
 const REGIONAL_PAY_WORDS = new RegExp(`\\b(?:${[
-  'jak(?:a|ie|i)?|jest|sa|ile|wynosi|wynosza|zarabia(?: sie)?|w|we|na reke|na rece|na|dla|z|i|calym|calego',
+  'jak(?:a|ie|i)?|jest|sa|ile|wynosi|wynosza|(?:sie )?zarabia(?: sie)?|w|we|na reke|na rece|na|dla|z|i|calym|calego',
   'rok|roku|miescie|miasto|powiat\\w*|woj(?:ewodztw\\w*)?|\\d{4}|obecnie|aktualnie|dzis|krajow\\w*|ogolnopolsk\\w*|currently|today',
   'sredni\\w*|przecietn\\w*|miesieczn\\w*|roczn\\w*|pensj\\w*|wynagrodzen\\w*|zarobk\\w*|plac[aeoy]|brutto|netto|median\\w*',
   'what|is|the|of|for|in|average|mean|median|monthly|annual|pay|earnings|wages?|salar(?:y|ies)|gross|net|national|nationwide|city|region|province|voivodeship',
@@ -1409,7 +1409,7 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
     }
   }
   const locations = matchedLocations(qNorm);
-  const { slug: detectedRegion, phrase: place } = findRegion(qNorm, locations);
+  const { slug: detectedRegion, phrase: place, index: placeIndex } = findRegion(qNorm, locations);
   const foreignPlaces = findForeignPlaces(qNorm);
   const declaredCountry = /(?:^|[\s,(])(?:kraj|country)\s*:\s*([\p{L}][\p{L}\p{M} -]*)(?=[,;!?.)]|$)/iu.exec(query)?.[1]?.trim();
   if (declaredCountry && !['polska', 'poland', 'nie wiem', 'brak', 'unknown'].includes(norm(declaredCountry)) && !foreignPlaces.length) {
@@ -1439,7 +1439,9 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
   const withoutKnownPlace = compared.length > 1
     ? [...locations].reverse().reduce((remaining, { index, phrase }) =>
         remaining.slice(0, index) + ' ' + remaining.slice(index + phrase.length), qNorm)
-    : place && detectedRegion !== 'polska' ? qNorm.replace(place, ' ') : qNorm;
+    : place && placeIndex >= 0 && detectedRegion !== 'polska'
+      ? qNorm.slice(0, placeIndex) + ' ' + qNorm.slice(placeIndex + place.length)
+      : qNorm;
   const withoutPlace = explicitBroaderScope ? withoutKnownPlace.replace(norm(unknownPlaces[0]), ' ') : withoutKnownPlace;
   const occupationQuery = withoutPlace.replace(REGIONAL_PAY_WORDS, ' ').replace(/\s+/g, ' ').trim();
 
@@ -1447,7 +1449,12 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
   const average = /\b(?:sredni\w*|przecietn\w*|average|mean)\b/.test(qNorm);
   const aggregateQuery = compared.length > 1
     ? occupationQuery.replace(/\b(?:czy|albo|lub|oraz|porownaj|porownanie|compare|vs|versus|and|or|a|kontra)\b/g, ' ')
-    : place && detectedRegion === 'polska' ? occupationQuery.replace(place, ' ') : occupationQuery;
+    : place && placeIndex >= 0 && detectedRegion === 'polska'
+      ? (qNorm.slice(0, placeIndex) + ' ' + qNorm.slice(placeIndex + place.length))
+          .replace(REGIONAL_PAY_WORDS, ' ')
+          .replace(/\s+/g, ' ')
+          .trim()
+      : occupationQuery;
   const aggregateOnly = (average || median) && !/[a-z0-9]/.test(aggregateQuery);
   const national = detectedRegion === 'polska' && compared.length < 2;
 
@@ -1496,7 +1503,7 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
       source: NATIONAL_MEDIAN_SOURCE,
       path: NATIONAL_MEDIAN_SOURCE.url,
     };
-  } else if (aggregateOnly || (place && detectedRegion !== 'polska' && !occupationQuery)) {
+  } else if (aggregateOnly || (place && !/[a-z0-9]/.test(aggregateQuery))) {
     special = {
       intent: 'regional_pay',
       explanation: national

@@ -3503,3 +3503,37 @@ test('Region normalization resolves spaced, en-dashed, inflected, English, and q
     assert.deepEqual(envelope.data.locations.map(({ region }) => region), ['kujawsko-pomorskie'], query);
   }
 });
+
+test('find_occupation slices places by offset and routes Polish regional/national pay queries', async () => {
+  // City substring ("pila") inside an earlier occupation word ("pilarz") must not be stripped.
+  const { rawResult: pilarzRaw, envelope: pilarz } = await callToolHttp('find_occupation', { query: 'pilarz drzew Piła' });
+  assert.equal(pilarzRaw.isError, undefined);
+  assert.equal(pilarz.data.detectedContext.region, 'wielkopolskie');
+  assert.ok(pilarz.data.matches.length > 0);
+  assert.equal(pilarz.data.matches[0].matchQuality, 'alias');
+  assert.notEqual(pilarz.data.matches[0].matchQuality, 'fuzzy');
+
+  // Pre-verbal "się" and bare national pay queries route to regional_pay.
+  for (const [query, expectedPath] of [
+    ['ile się zarabia w Warszawie', '/zarobki-w-regionie/warszawa/'],
+    ['zarobki w Polsce', '/srednia-krajowa/'],
+    ['ile się zarabia w Polsce', '/srednia-krajowa/'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, 'regional_pay', query);
+    assert.equal(new URL(envelope.url).pathname, expectedPath, query);
+    assert.deepEqual(envelope.data.matches, [], query);
+    assert.deepEqual(envelope.nextSteps, [], query);
+  }
+
+  // Occupation aliases containing "Polski" / "Poland" must still match the occupation.
+  for (const query of ['prezydent Polski', 'president of Poland']) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.notEqual(envelope.data.intent, 'regional_pay', query);
+    assert.ok(envelope.data.matches.length > 0, query);
+    assert.equal(envelope.data.matches[0].kind, 'statutory_official', query);
+    assert.equal(envelope.data.matches[0].roleSlug, 'prezydent', query);
+  }
+});
