@@ -15,7 +15,7 @@ This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Regional wage averages link to GUS Local Data Bank figures. Aggregate median queries link to the national median section. Occupation searches flag recognised locations outside Poland and retain both places in domestic comparisons.
 - Occupation searches distinguish the whole Mazowieckie voivodeship, Warsaw and surroundings, and the area outside the capital region. Follow-up calls retain the region and experience level. Regional payroll suggestions use the estimated regional gross midpoint.
-- Contract comparisons explicitly use 2026 rates. Employment calculations for 2027 omit the contract comparison suggestion.
+- `compare_contracts` supports 2026 and 2027 rates and defaults to 2027. Employment calculations for 2027 include the `compare_contracts` suggestion with 2027 rates.
 
 ### Added
 
@@ -31,7 +31,7 @@ This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - `monthlyBreakdown` → `data.months` (`calculate_net_pay`).
   - `rawDeciles2024.values` and `decilesIndexed.values` → `d1`..`d9` (`get_occupation_salary`).
   - `unfloored*` (`decilesIndexed.unflooredValues`, `bandEstimate.unflooredLowGross`, `bandEstimate.unflooredMidGross`, `bandEstimate.unflooredHighGross`) are now emitted only when the minimum-wage floor applies (`minWageFloorApplied: true`).
-- The README records the Official MCP Registry, Glama and mcptry listings from 5 December 2026. mcpservers.org is submitted and waiting for review. cursor.directory and mcprush remain a plan.
+- The README records live listings in the Official MCP Registry, Glama, mcptry, mcpservers.org, grok-build.directory (formerly `cursor.directory`), mcppedia.com and AgentAge.
 
 ## 0.2.1 - 2026-12-05
 
