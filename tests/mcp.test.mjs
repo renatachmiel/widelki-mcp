@@ -2191,6 +2191,65 @@ test('Both bilingual READMEs match compare_contracts supported years and default
   }
 });
 
+test('Both bilingual READMEs document batch rate limits, privacy policy, and live directories', () => {
+  const privacyUrl = 'https://widelkiplacowe.pl/polityka-prywatnosci/';
+  const liveDirectoryUrls = [
+    'https://registry.modelcontextprotocol.io/v0.1/servers?search=pl.widelkiplacowe/kalkulatory-plac',
+    'https://glama.ai/mcp/connectors/pl.widelkiplacowe/kalkulatory-plac',
+    'https://mcptry.com/servers/pl.widelkiplacowe/kalkulatory-plac',
+    'https://mcpservers.org/servers/renatachmiel/widelki-mcp',
+    'https://grok-build.directory/plugins/wideki-pacowe',
+    'https://mcppedia.com/servers/renatachmiel-widelki-mcp',
+    'https://catalog.agentage.io/mcp/pl-widelkiplacowe-kalkulatory-plac',
+  ];
+
+  const readmeChecks = [
+    {
+      file: 'README.md',
+      batchPattern: /each message of a JSON-RPC batch counts as one request/i,
+      stalePatterns: [/mcprush/i, /waiting for review/i],
+    },
+    {
+      file: 'README.pl.md',
+      batchPattern: /każdy komunikat w pakiecie JSON-RPC liczy się jako (?:jedno|osobne) żądanie/i,
+      stalePatterns: [/mcprush/i, /zostają w planie/i, /czeka na recenzję/i],
+    },
+  ];
+
+  for (const { file, batchPattern, stalePatterns } of readmeChecks) {
+    const contents = fs.readFileSync(path.join(repoRoot, file), 'utf8');
+    assert.match(contents, batchPattern, `${file} must document per-message JSON-RPC batch rate-limit accounting`);
+    assert.ok(contents.includes(privacyUrl), `${file} must link to the privacy policy (${privacyUrl})`);
+    for (const url of liveDirectoryUrls) {
+      assert.ok(contents.includes(url), `${file} must include live directory URL ${url}`);
+    }
+    for (const stalePattern of stalePatterns) {
+      assert.doesNotMatch(contents, stalePattern, `${file} must not contain stale directory status text (${stalePattern})`);
+    }
+  }
+});
+
+test('CHANGELOG Unreleased section matches current compare_contracts rates and directory status', () => {
+  const changelog = fs.readFileSync(path.join(repoRoot, 'CHANGELOG.md'), 'utf8');
+  const unreleasedMatch = changelog.match(/(?:^|\r?\n)## Unreleased\r?\n([\s\S]*?)(?=\r?\n## |$)/);
+  assert.ok(unreleasedMatch, 'Missing ## Unreleased section in CHANGELOG.md');
+  const unreleased = unreleasedMatch[1];
+
+  const currentYear = getCurrentRatesYear();
+  assert.match(unreleased, /`compare_contracts`[^\n]*2026[^\n]*2027/, 'CHANGELOG Unreleased must state compare_contracts supports 2026 and 2027');
+  assert.match(unreleased, new RegExp(`defaults to ${currentYear}`), `CHANGELOG Unreleased must state compare_contracts defaults to ${currentYear}`);
+
+  const stalePatterns = [
+    /Contract comparisons explicitly use 2026 rates/i,
+    /omit(?:s)? the (?:contract )?comparison suggestion/i,
+    /waiting for review/i,
+    /remain a plan/i,
+  ];
+  for (const stalePattern of stalePatterns) {
+    assert.doesNotMatch(unreleased, stalePattern, `CHANGELOG Unreleased must not contain outdated claim (${stalePattern})`);
+  }
+});
+
 test('Worker and tool results reference only the public service and official sources', async () => {
   const allowed = /^(?:widelkiplacowe\.pl|(?:[\w-]+\.)*(?:gov\.pl|zus\.pl|mojeppk\.pl))$/;
   const checkLinks = (text) => {
