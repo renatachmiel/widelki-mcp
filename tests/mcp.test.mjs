@@ -3059,6 +3059,39 @@ test('Indexed foreign place and Polish region lookups preserve parity across cit
     assert.deepEqual(envelope.data.foreignPlaces, ['Prague'], query);
   }
 
+  // Polish culinary "dania"/"danie" vs Denmark disambiguation.
+  for (const query of [
+    'kucharz dania gorące',
+    'kucharz zimne dania',
+    'kucharz danie dnia',
+    'kelner dania a la carte',
+  ]) {
+    const { envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(envelope.data.foreignPlaces, undefined, query);
+    assert.notEqual(envelope.data.intent, 'unsupported_geography', query);
+    assert.ok(envelope.data.matches.length > 0, query);
+  }
+  for (const query of [
+    'w Danii',
+    'Dania',
+    'Denmark',
+    'kucharz Dania',
+    'praca w Danii',
+    'kucharz dania gorące w Danii',
+  ]) {
+    const { envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(envelope.data.intent, 'unsupported_geography', query);
+    assert.deepEqual(envelope.data.foreignPlaces, ['Denmark'], query);
+  }
+  {
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', {
+      slug: 'programista',
+      region: 'Dania',
+    });
+    assert.equal(rawResult.isError, true);
+    assert.match(envelope.error, /outside the scope/i);
+  }
+
   // Foreign-place queries trigger unsupported_geography in find_occupation and are rejected in get_occupation_salary.
   for (const [query, expectedPlaces] of [
     ['developer in Berlin', ['Berlin']],
