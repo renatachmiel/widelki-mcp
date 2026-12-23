@@ -3503,3 +3503,113 @@ test('Region normalization resolves spaced, en-dashed, inflected, English, and q
     assert.deepEqual(envelope.data.locations.map(({ region }) => region), ['kujawsko-pomorskie'], query);
   }
 });
+
+test('Statutory genitive phrases, statutory fuzzy typos, controls, and pay stop words resolve accurately', async () => {
+  const genitiveCases = [
+    ['zarobki policjanta', 'policjant', 'statutory_uniformed', []],
+    ['zarobki żołnierza', 'zolnierz', 'statutory_uniformed', []],
+    ['zarobki sędziego', 'sedzia', 'statutory_official', ['261']],
+    ['zarobki prokuratora', 'prokurator', 'statutory_official', ['261']],
+    ['zarobki strażaka', 'strazak', 'statutory_uniformed', []],
+    ['zarobki posła', 'posel', 'statutory_official', ['111']],
+    ['zarobki premiera', 'premier', 'statutory_official', ['111']],
+    ['pensja sędziego', 'sedzia', 'statutory_official', ['261']],
+    ['zarobki prezydenta', 'prezydent', 'statutory_official', ['111']],
+    ['wynagrodzenie żołnierza', 'zolnierz', 'statutory_uniformed', []],
+    // Additional uniformed & official genitive singular, plural, feminine, and multi-word forms
+    ['zarobki strażnika granicznego', 'straznik-graniczny', 'statutory_uniformed', []],
+    ['zarobki policjantów', 'policjant', 'statutory_uniformed', []],
+    ['pensja policjantki', 'policjant', 'statutory_uniformed', []],
+    ['wynagrodzenie strażaków', 'strazak', 'statutory_uniformed', []],
+    ['uposażenie żołnierzy', 'zolnierz', 'statutory_uniformed', []],
+    ['zarobki ministra', 'minister', 'statutory_official', ['111']],
+    ['zarobki ministrów', 'minister', 'statutory_official', ['111']],
+    ['zarobki senatora', 'senator', 'statutory_official', ['111']],
+    ['pensja wojewody', 'wojewoda', 'statutory_official', ['111']],
+    ['zarobki wójta', 'wojt', 'statutory_official', ['111']],
+    ['pensja burmistrza', 'burmistrz', 'statutory_official', ['111']],
+    ['zarobki kuratora sądowego', 'kurator-sadowy', 'statutory_official', ['341']],
+    ['zarobki posłanki', 'posel', 'statutory_official', ['111']],
+    ['zarobki prezesa rady ministrów', 'premier', 'statutory_official', ['111']],
+    ['zarobki prezydenta miasta', 'burmistrz', 'statutory_official', ['111']],
+  ];
+  for (const [query, expectedSlug, expectedKind, expectedRelated] of genitiveCases) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    const top = envelope.data.matches[0];
+    assert.ok(top, `${query}: expected a match`);
+    assert.equal(top.roleSlug, expectedSlug, query);
+    assert.equal(top.kind, expectedKind, query);
+    assert.equal(top.matchQuality, 'statutory', query);
+    assert.deepEqual(top.relatedCodes, expectedRelated, query);
+    assert.equal(top.url, `${SITE_ORIGIN}/zarobki/${expectedSlug}/?utm_source=mcp`, query);
+    assert.equal(envelope.data.ambiguous, false, `${query}: statutory phrase match must be unambiguous`);
+    assert.deepEqual(envelope.nextSteps[0]?.arguments, { slug: expectedSlug }, query);
+  }
+
+  const statutoryTypos = [
+    ['policjnt', 'policjant', 'statutory_uniformed', []],
+    ['zolnirz', 'zolnierz', 'statutory_uniformed', []],
+    ['sedza', 'sedzia', 'statutory_official', ['261']],
+    ['prokuratr', 'prokurator', 'statutory_official', ['261']],
+    ['strazk', 'strazak', 'statutory_uniformed', []],
+  ];
+  for (const [query, expectedSlug, expectedKind, expectedRelated] of statutoryTypos) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    const top = envelope.data.matches[0];
+    assert.ok(top, `${query}: expected a fuzzy statutory match`);
+    assert.equal(top.roleSlug, expectedSlug, query);
+    assert.ok(top.roleName && top.roleName.length > 0, `${query}: roleName must be populated`);
+    assert.equal(top.kind, expectedKind, query);
+    assert.equal(top.code, null, query);
+    assert.deepEqual(top.relatedCodes, expectedRelated, query);
+    assert.equal(top.matchQuality, 'fuzzy', query);
+    assert.equal(top.url, `${SITE_ORIGIN}/zarobki/${expectedSlug}/?utm_source=mcp`, query);
+    assert.equal(envelope.data.ambiguous, true, `${query}: fuzzy typo match must be ambiguous`);
+    assert.deepEqual(envelope.nextSteps[0]?.arguments, { slug: expectedSlug }, query);
+  }
+
+  // GUS typo controls preserve current fuzzy behavior
+  for (const [query, expectedCode] of [
+    ['programist', '251'],
+    ['ksiegwa', '331'],
+    ['pielegniark', '222'],
+  ]) {
+    const { envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(envelope.data.matches[0]?.kind, 'gus', query);
+    assert.equal(envelope.data.matches[0]?.code, expectedCode, query);
+    assert.equal(envelope.data.matches[0]?.matchQuality, 'fuzzy', query);
+    assert.equal(envelope.data.ambiguous, true, query);
+  }
+
+  // Nominative statutory controls preserve current behavior
+  for (const [query, expectedSlug] of [
+    ['policjant', 'policjant'],
+    ['sędzia', 'sedzia'],
+    ['kurator sądowy', 'kurator-sadowy'],
+    ['prokurator', 'prokurator'],
+    ['poseł', 'posel'],
+  ]) {
+    const { envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(envelope.data.matches[0]?.roleSlug, expectedSlug, query);
+    assert.equal(envelope.data.matches[0]?.matchQuality, 'statutory', query);
+    assert.equal(envelope.data.ambiguous, false, query);
+  }
+
+  // Stop-word handling for Polish pay nouns prevents unrelated GUS fuzzy hits (e.g. 242)
+  for (const stopOnly of ['wynagrodzenie', 'wynagrodzenia', 'uposażenie', 'uposażenia']) {
+    const { envelope } = await callToolHttp('find_occupation', { query: stopOnly });
+    assert.deepEqual(envelope.data.matches, [], `${stopOnly}: pay framing noun alone must not trigger fuzzy hits`);
+    assert.equal(envelope.data.ambiguous, false, stopOnly);
+  }
+  for (const [query, expectedSlug] of [
+    ['wynagrodzenie zolnirza', 'zolnierz'],
+    ['uposażenie policjnta', 'policjant'],
+  ]) {
+    const { envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(envelope.data.matches[0]?.roleSlug, expectedSlug, query);
+    assert.equal(envelope.data.matches[0]?.matchQuality, 'fuzzy', query);
+    assert.equal(envelope.data.ambiguous, true, query);
+  }
+});
