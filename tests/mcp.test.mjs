@@ -1629,6 +1629,11 @@ test('MCP geography keeps foreign scopes, domestic names and explicit comparison
   for (const [region, expected] of [
     ['Warszawa i Kraków', /one region/],
     ['region warszawski stołeczny i Kraków', /one region/],
+    ['Warszawa, mazowieckie', /one region/],
+    ['Radom, mazowieckie', /one region/],
+    ['Gdańsk, Gdynia', /one region/],
+    ['Gdańsk i Gdynia', /one region/],
+    ['Kraków i małopolskie', /one region/],
     ['Warszawa i Berlin', /Poland only/],
     ['Czechy', /Poland only/],
   ]) {
@@ -3198,6 +3203,39 @@ test('Indexed foreign place and Polish region lookups preserve parity across cit
     assert.deepEqual(envelope.data.foreignPlaces, ['Prague'], query);
   }
 
+  // Polish culinary "dania"/"danie" vs Denmark disambiguation.
+  for (const query of [
+    'kucharz dania gorące',
+    'kucharz zimne dania',
+    'kucharz danie dnia',
+    'kelner dania a la carte',
+  ]) {
+    const { envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(envelope.data.foreignPlaces, undefined, query);
+    assert.notEqual(envelope.data.intent, 'unsupported_geography', query);
+    assert.ok(envelope.data.matches.length > 0, query);
+  }
+  for (const query of [
+    'w Danii',
+    'Dania',
+    'Denmark',
+    'kucharz Dania',
+    'praca w Danii',
+    'kucharz dania gorące w Danii',
+  ]) {
+    const { envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(envelope.data.intent, 'unsupported_geography', query);
+    assert.deepEqual(envelope.data.foreignPlaces, ['Denmark'], query);
+  }
+  {
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', {
+      slug: 'programista',
+      region: 'Dania',
+    });
+    assert.equal(rawResult.isError, true);
+    assert.match(envelope.error, /outside the scope/i);
+  }
+
   // Foreign-place queries trigger unsupported_geography in find_occupation and are rejected in get_occupation_salary.
   for (const [query, expectedPlaces] of [
     ['developer in Berlin', ['Berlin']],
@@ -3586,6 +3624,23 @@ test('Region normalization resolves spaced, en-dashed, inflected, English, and q
     ['Masovian Voivodeship, Poland', 'mazowieckie'],
     ['pomorskie, Polska', 'pomorskie'],
     ['Warsaw, PL', 'warszawa'],
+    ['Kraków, małopolskie', 'małopolskie'],
+    ['Gdańsk, pomorskie', 'pomorskie'],
+    ['Wrocław, dolnośląskie', 'dolnośląskie'],
+    ['Poznań, wielkopolskie', 'wielkopolskie'],
+    ['Katowice, śląskie', 'śląskie'],
+    ['Kraków, woj. małopolskie', 'małopolskie'],
+    ['Kraków, województwo małopolskie', 'małopolskie'],
+    ['Kraków, w województwie małopolskim', 'małopolskie'],
+    ['Kraków, Małopolska', 'małopolskie'],
+    ['Wrocław, Dolny Śląsk', 'dolnośląskie'],
+    ['Kraków, Lesser Poland Voivodeship', 'małopolskie'],
+    ['Lesser Poland Voivodeship, Kraków', 'małopolskie'],
+    ['województwo małopolskie, Kraków', 'małopolskie'],
+    ['Kraków, małopolskie, Polska', 'małopolskie'],
+    ['Bydgoszcz, woj. kujawsko pomorskie', 'kujawsko-pomorskie'],
+    ['Bydgoszcz, Kuyavian-Pomeranian province', 'kujawsko-pomorskie'],
+    ['Radom, mazowieckie-reg', 'mazowieckie-reg'],
   ]) {
     const { rawResult, envelope } = await callToolHttp('get_occupation_salary', {
       slug: 'programista',
@@ -3609,6 +3664,10 @@ test('Region normalization resolves spaced, en-dashed, inflected, English, and q
     'Warszawa, UnknownTown',
     'invalid warszawa',
     'warszawa warszawa',
+    'małopolskie małopolskie',
+    'Kraków, extra, małopolskie',
+    'Kraków, Kraków, małopolskie',
+    'Kraków, małopolskie, Małopolska',
     'warszawa w',
     '- warszawa',
     'kujawsko pomorskie extra',
