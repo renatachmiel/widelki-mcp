@@ -51,7 +51,8 @@ const { T2027, T2027_NEW, uop2027 } = await import('../src/lib/pay2027.ts');
 const { PIT2027 } = await import('../src/lib/y2027.ts');
 const { group, employerCost, INDEX, UPDATED } = await import('../src/lib/pay.ts');
 const { zlecenie } = await import('../src/lib/zlecenie.ts');
-const { assertAllowedKeys, createEnvelope, getCurrentRatesYear, provenance, SITE_ORIGIN, ToolInputError, withUtm } = await import('../mcp/src/envelope.ts');
+const { assertAllowedKeys, createEnvelope, getCurrentRatesYear, MAX_KEY_LENGTH, provenance, SITE_ORIGIN, ToolInputError, withUtm } = await import('../mcp/src/envelope.ts');
+const { callMcpTool } = await import('../mcp/src/tools.ts');
 const { ALIASES } = await import('../mcp/src/occupations.ts');
 const { describeRole, describeStatutory, roleCopyRevision, statutoryCopyRevision } = await import('../mcp/src/occupation-copy.ts');
 const { reviewedRoleCopy, reviewedStatutoryCopy } = await import('../mcp/src/occupation-copy-revisions.ts');
@@ -253,6 +254,9 @@ test('Streamable HTTP negotiation, JSON-RPC batches, protocol errors, and the 64
     [Array(21).fill(ping), {}, 400, -32600, null],
     ['{niepoprawny-json', {}, 400, -32700, null],
     [ping, { 'Content-Type': 'text/plain' }, 415, -32700, null],
+    [ping, { 'Content-Type': 'application/jsonl' }, 415, -32700, null],
+    [ping, { 'Content-Type': 'application/json-patch+json' }, 415, -32700, null],
+    [ping, { 'Content-Type': 'text/plain; x=application/json' }, 415, -32700, null],
     ['x'.repeat(65_537), {}, 413, -32600, null],
     [ping, { 'Content-Length': '65537' }, 413, -32600, null],
     [ping, { 'MCP-Protocol-Version': '' }, 400, -32600, null],
@@ -269,6 +273,53 @@ test('Streamable HTTP negotiation, JSON-RPC batches, protocol errors, and the 64
   ]) {
     await assertRpcError(await mcpPost(body, headers), status, code, id);
   }
+  const missingCtReq = new Request('https://mcp.widelkiplacowe.pl/mcp', {
+    method: 'POST',
+    headers: { Accept: 'application/json, text/event-stream', 'MCP-Protocol-Version': '2024-11-05' },
+    body: new TextEncoder().encode(JSON.stringify(ping)),
+  });
+  assert.equal(missingCtReq.headers.get('content-type'), null);
+  const missingCtRes = await worker.fetch(missingCtReq);
+  assert.equal(missingCtRes.headers.get('MCP-Protocol-Version'), '2024-11-05');
+  await assertRpcError(missingCtRes, 415, -32700, null);
+
+  for (const contentType of ['Application/JSON; charset=utf-8', 'application/json ; charset=utf-8']) {
+    const validCtRes = await mcpPost(ping, { 'Content-Type': contentType, 'MCP-Protocol-Version': '2024-11-05' });
+    assert.equal(validCtRes.status, 200);
+    assert.equal(validCtRes.headers.get('MCP-Protocol-Version'), '2024-11-05');
+    assert.deepEqual(await validCtRes.json(), { jsonrpc: '2.0', id: 1, result: {} });
+  }
+
+  const negotiatedHeaders = { 'MCP-Protocol-Version': '2024-11-05' };
+  for (const [body, headers, status, code] of [
+    [[], negotiatedHeaders, 400, -32600],
+    [Array(21).fill(ping), negotiatedHeaders, 400, -32600],
+    ['{niepoprawny-json', negotiatedHeaders, 400, -32700],
+    [ping, { ...negotiatedHeaders, 'Content-Type': 'application/jsonl' }, 415, -32700],
+    [ping, { ...negotiatedHeaders, 'Content-Type': 'application/json-patch+json' }, 415, -32700],
+    [ping, { ...negotiatedHeaders, 'Content-Type': 'text/plain; x=application/json' }, 415, -32700],
+    ['x'.repeat(65_537), negotiatedHeaders, 413, -32600],
+    [ping, { ...negotiatedHeaders, 'Content-Length': '65537' }, 413, -32600],
+  ]) {
+    const res = await mcpPost(body, headers);
+    assert.equal(res.headers.get('MCP-Protocol-Version'), '2024-11-05');
+    await assertRpcError(res, status, code, null);
+  }
+  const failingBodyRes = await worker.fetch(
+    new Request('https://mcp.widelkiplacowe.pl/mcp', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...negotiatedHeaders },
+      duplex: 'half',
+      body: new ReadableStream({
+        pull(controller) {
+          controller.error(new Error('stream read failure'));
+        },
+      }),
+    }),
+  );
+  assert.equal(failingBodyRes.headers.get('MCP-Protocol-Version'), '2024-11-05');
+  await assertRpcError(failingBodyRes, 400, -32700, null);
+
   for (const version of workerModule.SUPPORTED_PROTOCOL_VERSIONS) {
     await assertRpcError(await mcpPost({ ...ping, id: null }, { 'MCP-Protocol-Version': version }), 200, -32600, null);
   }
@@ -288,7 +339,9 @@ test('Streamable HTTP negotiation, JSON-RPC batches, protocol errors, and the 64
   assert.equal(batchWithNullIdBody[2].result, undefined);
   assert.equal(batchWithNullIdBody[2].error.code, -32600);
   assertProvenance(batchWithNullIdBody[2].error.data, null);
-  const versionData = await assertRpcError(await mcpPost(ping, { 'MCP-Protocol-Version': '1999-01-01' }), 400, -32600, null);
+  const versionRes = await mcpPost(ping, { 'MCP-Protocol-Version': '1999-01-01' });
+  assert.equal(versionRes.headers.get('MCP-Protocol-Version'), '2025-11-25');
+  const versionData = await assertRpcError(versionRes, 400, -32600, null);
   assert.deepEqual(versionData.supported, workerModule.SUPPORTED_PROTOCOL_VERSIONS);
 
   for (const [method, path, status, allow] of [
@@ -399,10 +452,20 @@ test('OpenAI Apps domain challenge is plain text and skips the rate limiter', as
 test('Rate limit responses include retry and provenance; binding failures hide details', async () => {
   const body = { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'calculate_net_pay', arguments: { year: 2027 } } };
   const limiter = { async limit({ key }) { assert.equal(key, '192.0.2.1'); return { success: false }; } };
-  const limited = await mcpPost(body, { 'CF-Connecting-IP': '192.0.2.1' }, { LIMITER: limiter });
+  const limited = await mcpPost(
+    body,
+    { 'CF-Connecting-IP': '192.0.2.1', 'MCP-Protocol-Version': '2024-11-05' },
+    { LIMITER: limiter },
+  );
   assert.equal(limited.headers.get('Retry-After'), '60');
+  assert.equal(limited.headers.get('MCP-Protocol-Version'), '2024-11-05');
   await assertRpcError(limited, 429, -32000, null);
-  const unavailable = await mcpPost(body, {}, { LIMITER: { limit: async () => { throw new Error('test binding failure'); } } });
+  const unavailable = await mcpPost(
+    body,
+    { 'MCP-Protocol-Version': '2024-11-05' },
+    { LIMITER: { limit: async () => { throw new Error('test binding failure'); } } },
+  );
+  assert.equal(unavailable.headers.get('MCP-Protocol-Version'), '2024-11-05');
   assert.doesNotMatch(await unavailable.clone().text(), /test binding failure/);
   await assertRpcError(unavailable, 503, -32603, null);
 });
@@ -1556,6 +1619,11 @@ test('MCP geography keeps foreign scopes, domestic names and explicit comparison
   for (const [region, expected] of [
     ['Warszawa i Kraków', /one region/],
     ['region warszawski stołeczny i Kraków', /one region/],
+    ['Warszawa, mazowieckie', /one region/],
+    ['Radom, mazowieckie', /one region/],
+    ['Gdańsk, Gdynia', /one region/],
+    ['Gdańsk i Gdynia', /one region/],
+    ['Kraków i małopolskie', /one region/],
     ['Warszawa i Berlin', /Poland only/],
     ['Czechy', /Poland only/],
   ]) {
@@ -2080,7 +2148,10 @@ test('English 0.2 tool contract rejects old names and validates follow-up calls'
   for (const name of ['szukaj_zawodu', 'sprawdz_zarobki_zawodu', 'policz_netto', 'porownaj_umowy']) {
     const r = await mcpPost({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: {} } });
     const body = await r.clone().json();
-    assert.equal(body.error.message, `Unknown tool: ${name}`);
+    assert.equal(
+      body.error.message,
+      `Unknown tool: ${name}. Available tools: find_occupation, get_occupation_salary, calculate_net_pay, compare_contracts.`,
+    );
     await assertRpcError(r, 200, -32602, 1);
   }
   for (const [name, args] of [
@@ -2188,6 +2259,69 @@ test('Both bilingual READMEs match compare_contracts supported years and default
     for (const stalePattern of stalePatterns) {
       assert.doesNotMatch(contents, stalePattern, `${file} must not claim compare_contracts covers 2026 only`);
     }
+  }
+});
+
+test('Both bilingual READMEs document batch rate limits, privacy policy, and live directories', () => {
+  const privacyUrl = 'https://widelkiplacowe.pl/polityka-prywatnosci/';
+  const liveDirectoryUrls = [
+    'https://registry.modelcontextprotocol.io/v0.1/servers?search=pl.widelkiplacowe/kalkulatory-plac',
+    'https://glama.ai/mcp/connectors/pl.widelkiplacowe/kalkulatory-plac',
+    'https://mcptry.com/servers/pl.widelkiplacowe/kalkulatory-plac',
+    'https://mcpservers.org/servers/renatachmiel/widelki-mcp',
+    'https://grok-build.directory/plugins/wideki-pacowe',
+    'https://mcppedia.com/servers/renatachmiel-widelki-mcp',
+    'https://catalog.agentage.io/mcp/pl-widelkiplacowe-kalkulatory-plac',
+  ];
+
+  const readmeChecks = [
+    {
+      file: 'README.md',
+      batchPattern: /each message of a JSON-RPC batch counts as one request/i,
+      stalePatterns: [/mcprush/i, /waiting for review/i],
+    },
+    {
+      file: 'README.pl.md',
+      batchPattern: /każdy komunikat w pakiecie JSON-RPC liczy się jako (?:jedno|osobne) żądanie/i,
+      stalePatterns: [/mcprush/i, /zostają w planie/i, /czeka na recenzję/i],
+    },
+  ];
+
+  const extractMarkdownLinkUrls = (markdown) =>
+    new Set(Array.from(markdown.matchAll(/\]\((https?:\/\/[^)\s]+)\)/g), (match) => match[1]));
+
+  for (const { file, batchPattern, stalePatterns } of readmeChecks) {
+    const contents = fs.readFileSync(path.join(repoRoot, file), 'utf8');
+    const linkUrls = extractMarkdownLinkUrls(contents);
+    assert.match(contents, batchPattern, `${file} must document per-message JSON-RPC batch rate-limit accounting`);
+    assert.ok(linkUrls.has(privacyUrl), `${file} must link to the privacy policy (${privacyUrl})`);
+    for (const url of liveDirectoryUrls) {
+      assert.ok(linkUrls.has(url), `${file} must include live directory URL ${url}`);
+    }
+    for (const stalePattern of stalePatterns) {
+      assert.doesNotMatch(contents, stalePattern, `${file} must not contain stale directory status text (${stalePattern})`);
+    }
+  }
+});
+
+test('CHANGELOG Unreleased section matches current compare_contracts rates and directory status', () => {
+  const changelog = fs.readFileSync(path.join(repoRoot, 'CHANGELOG.md'), 'utf8');
+  const unreleasedMatch = changelog.match(/(?:^|\r?\n)## Unreleased\r?\n([\s\S]*?)(?=\r?\n## |$)/);
+  assert.ok(unreleasedMatch, 'Missing ## Unreleased section in CHANGELOG.md');
+  const unreleased = unreleasedMatch[1];
+
+  const currentYear = getCurrentRatesYear();
+  assert.match(unreleased, /`compare_contracts`[^\n]*2026[^\n]*2027/, 'CHANGELOG Unreleased must state compare_contracts supports 2026 and 2027');
+  assert.match(unreleased, new RegExp(`defaults to ${currentYear}`), `CHANGELOG Unreleased must state compare_contracts defaults to ${currentYear}`);
+
+  const stalePatterns = [
+    /Contract comparisons explicitly use 2026 rates/i,
+    /omit(?:s)? the (?:contract )?comparison suggestion/i,
+    /waiting for review/i,
+    /remain a plan/i,
+  ];
+  for (const stalePattern of stalePatterns) {
+    assert.doesNotMatch(unreleased, stalePattern, `CHANGELOG Unreleased must not contain outdated claim (${stalePattern})`);
   }
 });
 
@@ -3059,6 +3193,39 @@ test('Indexed foreign place and Polish region lookups preserve parity across cit
     assert.deepEqual(envelope.data.foreignPlaces, ['Prague'], query);
   }
 
+  // Polish culinary "dania"/"danie" vs Denmark disambiguation.
+  for (const query of [
+    'kucharz dania gorące',
+    'kucharz zimne dania',
+    'kucharz danie dnia',
+    'kelner dania a la carte',
+  ]) {
+    const { envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(envelope.data.foreignPlaces, undefined, query);
+    assert.notEqual(envelope.data.intent, 'unsupported_geography', query);
+    assert.ok(envelope.data.matches.length > 0, query);
+  }
+  for (const query of [
+    'w Danii',
+    'Dania',
+    'Denmark',
+    'kucharz Dania',
+    'praca w Danii',
+    'kucharz dania gorące w Danii',
+  ]) {
+    const { envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(envelope.data.intent, 'unsupported_geography', query);
+    assert.deepEqual(envelope.data.foreignPlaces, ['Denmark'], query);
+  }
+  {
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', {
+      slug: 'programista',
+      region: 'Dania',
+    });
+    assert.equal(rawResult.isError, true);
+    assert.match(envelope.error, /outside the scope/i);
+  }
+
   // Foreign-place queries trigger unsupported_geography in find_occupation and are rejected in get_occupation_salary.
   for (const [query, expectedPlaces] of [
     ['developer in Berlin', ['Berlin']],
@@ -3447,6 +3614,23 @@ test('Region normalization resolves spaced, en-dashed, inflected, English, and q
     ['Masovian Voivodeship, Poland', 'mazowieckie'],
     ['pomorskie, Polska', 'pomorskie'],
     ['Warsaw, PL', 'warszawa'],
+    ['Kraków, małopolskie', 'małopolskie'],
+    ['Gdańsk, pomorskie', 'pomorskie'],
+    ['Wrocław, dolnośląskie', 'dolnośląskie'],
+    ['Poznań, wielkopolskie', 'wielkopolskie'],
+    ['Katowice, śląskie', 'śląskie'],
+    ['Kraków, woj. małopolskie', 'małopolskie'],
+    ['Kraków, województwo małopolskie', 'małopolskie'],
+    ['Kraków, w województwie małopolskim', 'małopolskie'],
+    ['Kraków, Małopolska', 'małopolskie'],
+    ['Wrocław, Dolny Śląsk', 'dolnośląskie'],
+    ['Kraków, Lesser Poland Voivodeship', 'małopolskie'],
+    ['Lesser Poland Voivodeship, Kraków', 'małopolskie'],
+    ['województwo małopolskie, Kraków', 'małopolskie'],
+    ['Kraków, małopolskie, Polska', 'małopolskie'],
+    ['Bydgoszcz, woj. kujawsko pomorskie', 'kujawsko-pomorskie'],
+    ['Bydgoszcz, Kuyavian-Pomeranian province', 'kujawsko-pomorskie'],
+    ['Radom, mazowieckie-reg', 'mazowieckie-reg'],
   ]) {
     const { rawResult, envelope } = await callToolHttp('get_occupation_salary', {
       slug: 'programista',
@@ -3470,6 +3654,10 @@ test('Region normalization resolves spaced, en-dashed, inflected, English, and q
     'Warszawa, UnknownTown',
     'invalid warszawa',
     'warszawa warszawa',
+    'małopolskie małopolskie',
+    'Kraków, extra, małopolskie',
+    'Kraków, Kraków, małopolskie',
+    'Kraków, małopolskie, Małopolska',
     'warszawa w',
     '- warszawa',
     'kujawsko pomorskie extra',
@@ -3501,5 +3689,171 @@ test('Region normalization resolves spaced, en-dashed, inflected, English, and q
     assert.equal(rawResult.isError, undefined, query);
     assert.equal(envelope.data.intent, 'regional_pay', query);
     assert.deepEqual(envelope.data.locations.map(({ region }) => region), ['kujawsko-pomorskie'], query);
+  }
+});
+
+test('unknown tool and method errors suggest close matches, bound echoed input, and validate params.name type', async () => {
+  const validTools = 'find_occupation, get_occupation_salary, calculate_net_pay, compare_contracts';
+
+  // Close-match typos and separator/case variants receive a suggestion and the full valid tool list.
+  for (const [mistyped, expectedSuggestion] of [
+    ['calculate_netpay', 'calculate_net_pay'],
+    ['find_ocupation', 'find_occupation'],
+    ['Compare-Contracts', 'compare_contracts'],
+    ['get_occupation_salry', 'get_occupation_salary'],
+  ]) {
+    const res = await mcpPost({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: mistyped, arguments: {} } });
+    const body = await res.clone().json();
+    assert.equal(
+      body.error.message,
+      `Unknown tool: ${mistyped}. Did you mean "${expectedSuggestion}"? Available tools: ${validTools}.`,
+    );
+    await assertRpcError(res, 200, -32602, 1);
+  }
+
+  // Unrelated / Polish tool names omit false suggestions while listing all valid tools.
+  for (const unrelated of ['policz_netto', 'completely_unrelated_tool']) {
+    const res = await mcpPost({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: unrelated, arguments: {} } });
+    const body = await res.clone().json();
+    assert.equal(
+      body.error.message,
+      `Unknown tool: ${unrelated}. Available tools: ${validTools}.`,
+    );
+    await assertRpcError(res, 200, -32602, 1);
+  }
+
+  // Direct callMcpTool throws -32602 with the same enriched and bounded message.
+  assert.throws(() => callMcpTool('calculate_netpay', {}), (err) => {
+    assert.equal(err.code, -32602);
+    assert.equal(
+      err.message,
+      `Unknown tool: calculate_netpay. Did you mean "calculate_net_pay"? Available tools: ${validTools}.`,
+    );
+    return true;
+  });
+
+  // Oversized tool names are capped at MAX_KEY_LENGTH (200) echoed characters.
+  const longToolName = 'x'.repeat(5_000);
+  const longToolRes = await mcpPost({
+    jsonrpc: '2.0',
+    id: 1,
+    method: 'tools/call',
+    params: { name: longToolName, arguments: {} },
+  });
+  const longToolBody = await longToolRes.clone().json();
+  assert.equal(
+    longToolBody.error.message,
+    `Unknown tool: ${'x'.repeat(MAX_KEY_LENGTH)}. Available tools: ${validTools}.`,
+  );
+  assert.ok(longToolBody.error.message.length < 400);
+  await assertRpcError(longToolRes, 200, -32602, 1);
+
+  // Oversized unknown JSON-RPC methods are capped at MAX_KEY_LENGTH (200) echoed characters.
+  const longMethod = 'm'.repeat(5_000);
+  const longMethodRes = await mcpPost({ jsonrpc: '2.0', id: 1, method: longMethod, params: {} });
+  const longMethodBody = await longMethodRes.clone().json();
+  assert.equal(longMethodBody.error.message, `Unsupported MCP method: ${'m'.repeat(MAX_KEY_LENGTH)}`);
+  await assertRpcError(longMethodRes, 200, -32601, 1);
+
+  // Non-string params.name values return a clear string-type error instead of a missing-name error.
+  for (const invalidName of [123, null, true, {}, []]) {
+    const res = await mcpPost({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'tools/call',
+      params: { name: invalidName, arguments: {} },
+    });
+    const body = await res.clone().json();
+    assert.equal(body.error.message, 'The params.name field must be a string.');
+    await assertRpcError(res, 200, -32602, 1);
+  }
+
+  // Absent params, params: {}, and params: { name: '' } still report a missing tool name.
+  for (const msg of [
+    { jsonrpc: '2.0', id: 1, method: 'tools/call' },
+    { jsonrpc: '2.0', id: 1, method: 'tools/call', params: {} },
+    { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: '' } },
+  ]) {
+    const res = await mcpPost(msg);
+    const body = await res.clone().json();
+    assert.equal(body.error.message, 'Missing tool name in params.name.');
+    await assertRpcError(res, 200, -32602, 1);
+  }
+});
+
+test('find_occupation gates unresolvedWorkPlaces on registered phrases, Polish work contexts, and lowercase medical specialities', async () => {
+  // Every built-in alias queried verbatim returns at least one match without clarify_region.
+  for (const [code, list] of Object.entries(ALIASES)) {
+    for (const alias of list) {
+      const { rawResult, envelope } = await callToolHttp('find_occupation', { query: alias });
+      assert.equal(rawResult.isError, undefined, `${code}: ${alias}`);
+      assert.notEqual(envelope.data.intent, 'clarify_region', `${code}: ${alias}`);
+      assert.ok(envelope.data.matches.length > 0, `${code}: ${alias}`);
+      assert.ok(envelope.nextSteps.length > 0, `${code}: ${alias}`);
+    }
+  }
+
+  // Built-in preposition aliases, Polish employment/workplace qualifiers, and lowercase medical specialities.
+  for (const [query, expectedCode] of [
+    ['oficer na statku', '315'],
+    ['opiekun w dps', '341'],
+    ['sprzedawca na stacji', '524'],
+    ['programista na pół etatu', '251'],
+    ['programista na część etatu', '251'],
+    ['programista na cały etat', '251'],
+    ['programista w okresie próbnym', '251'],
+    ['programista na start', '251'],
+    ['programista na nocną zmianę', '251'],
+    ['programista na zmianę', '251'],
+    ['programista w trakcie studiów', '251'],
+    ['kierowca w transporcie', '832'],
+    ['sprzedawca w galerii handlowej', '522'],
+    ['programista w agencji', '251'],
+    ['programista w software house', '251'],
+    ['programista w korpo', '251'],
+    ['mechanik w ASO', '723'],
+    ['lekarz dermatolog', '221'],
+    ['lekarz okulista', '221'],
+    ['lekarz ginekolog', '221'],
+    ['lekarz onkolog', '221'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, undefined, query);
+    assert.equal(envelope.data.detectedContext.region, 'polska', query);
+    assert.equal(envelope.data.matches[0]?.code, expectedCode, query);
+    assert.ok(envelope.nextSteps.length > 0, query);
+  }
+
+  // Unknown places, explicit location cues, capitalized names, and cross-domain tokens still trigger clarify_region.
+  for (const query of [
+    'programista w Narnii',
+    'oficer na statku w Narnii',
+    'programista w Krakowie i nieznanym miescie',
+    'lekarz w Augsburgu',
+    'lekarz Augsburg',
+    'lekarz Dermatolog',
+    'programista dermatolog',
+    'nurse cam',
+    'nurse PHP',
+    'nurse in Spring, TX',
+    'programista, miasto: agencja',
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, 'clarify_region', query);
+    assert.equal(envelope.data.detectedContext.region, null, query);
+    assert.deepEqual(envelope.data.matches, [], query);
+    assert.deepEqual(envelope.nextSteps, [], query);
+  }
+
+  // resolveRegionSlug continues to reject invalid or unknown region inputs with ToolInputError.
+  for (const invalidRegion of ['w agencji', 'oficer na statku', 'Warszawa czy Narnia']) {
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', {
+      slug: 'programista',
+      region: invalidRegion,
+    });
+    assert.equal(rawResult.isError, true, invalidRegion);
+    assert.equal(envelope.data, undefined, invalidRegion);
   }
 });
