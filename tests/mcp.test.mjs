@@ -2216,12 +2216,16 @@ test('Both bilingual READMEs document batch rate limits, privacy policy, and liv
     },
   ];
 
+  const extractMarkdownLinkUrls = (markdown) =>
+    new Set(Array.from(markdown.matchAll(/\]\((https?:\/\/[^)\s]+)\)/g), (match) => match[1]));
+
   for (const { file, batchPattern, stalePatterns } of readmeChecks) {
     const contents = fs.readFileSync(path.join(repoRoot, file), 'utf8');
+    const linkUrls = extractMarkdownLinkUrls(contents);
     assert.match(contents, batchPattern, `${file} must document per-message JSON-RPC batch rate-limit accounting`);
-    assert.ok(contents.includes(privacyUrl), `${file} must link to the privacy policy (${privacyUrl})`);
+    assert.ok(linkUrls.has(privacyUrl), `${file} must link to the privacy policy (${privacyUrl})`);
     for (const url of liveDirectoryUrls) {
-      assert.ok(contents.includes(url), `${file} must include live directory URL ${url}`);
+      assert.ok(linkUrls.has(url), `${file} must include live directory URL ${url}`);
     }
     for (const stalePattern of stalePatterns) {
       assert.doesNotMatch(contents, stalePattern, `${file} must not contain stale directory status text (${stalePattern})`);
