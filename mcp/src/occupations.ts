@@ -486,16 +486,29 @@ function withSpacedVariant([alias, slug]: readonly [string, string]): [string, s
 }
 
 const VOIVODESHIPS = Object.keys(gus.regions).filter((slug) => slug.endsWith('ie'));
+const VOIVODESHIP_ALIASES: [string, string][] = VOIVODESHIPS.flatMap((slug) => {
+  const name = norm(slug);
+  const stem = name.slice(0, -1);
+  return [name, `${stem}m`, `${stem}ego`].map((alias) => [alias, slug] as [string, string]);
+});
+const MAZOVIA_ALIASES: [string, string][] = ['mazowsze', 'mazowszu', 'mazowsza', 'masovia', 'mazovia', 'masovian']
+  .map((alias) => [alias, 'mazowieckie'] as [string, string]);
+const MACRO_REGION_ALIASES = ['malopolska', 'dolny slask', 'wielkopolska', 'slask'] as const;
+const REGION_QUALIFIER_PHRASES = new Set(
+  [
+    ...VOIVODESHIP_ALIASES,
+    ...ENGLISH_REGIONS,
+    ...MAZOVIA_ALIASES,
+    ['mazowieckie-reg', 'mazowieckie-reg'] as const,
+    ...MACRO_REGION_ALIASES.map((alias) => [alias, alias] as const),
+  ].flatMap(withSpacedVariant).map(([alias]) => alias),
+);
 const REGION_ALIASES = new Map(
   [
     ...Object.entries(CITIES).flatMap(([slug, aliases]) => aliases.map((alias) => [alias, slug] as const)),
     ...ENGLISH_REGIONS,
-    ...VOIVODESHIPS.flatMap((slug) => {
-      const name = norm(slug);
-      const stem = name.slice(0, -1);
-      return [name, `${stem}m`, `${stem}ego`].map((alias) => [alias, slug] as const);
-    }),
-    ...['mazowsze', 'mazowszu', 'mazowsza', 'masovia', 'mazovia', 'masovian'].map((alias) => [alias, 'mazowieckie'] as const),
+    ...VOIVODESHIP_ALIASES,
+    ...MAZOVIA_ALIASES,
     ['mazowieckie-reg', 'mazowieckie-reg'] as const,
     ...['polska', 'polsce', 'polski', 'poland'].map((alias) => [alias, 'polska'] as const),
   ].flatMap(withSpacedVariant),
@@ -577,6 +590,10 @@ function findForeignPlaces(query: string): string[] {
     // Praga can mean a Warsaw district. Explicit Polish village names also take precedence.
     if (label === 'Prague' && /^(?:prag[aei]|pradze)$/.test(match[0])
       && (/(?:\bwarszawa[- ]|\bna )$/.test(before) || /^ (?:w warszawie|warszawa)\b/.test(after))) return [];
+    // Polish culinary "dania"/"danie" (dishes/dish) is not Denmark.
+    if (label === 'Denmark' && /^dani[ae]$/.test(match[0])
+      && (/\b(?:zimne|gorace|cieple|glowne|obiadowe|gotowe|pierwsze|drugie|wydawanie|przygotowywanie|serwowanie|karta) $/.test(before)
+        || /^ (?:dnia|gorace|zimne|cieple|glowne|obiadowe|gotowe|a la carte|na wynos|z grilla|z pieca|kuchni|wegetarianskie|weganskie)\b/.test(after))) return [];
     if (/(?:^| )(?:wies|wsi|miejscowosci|miejscowosc|gminie|gmina|powiecie|nowy|nowym|stary|starym) $/.test(before)
       || /^[- ](?:polnoc|poludnie)\b/.test(after)) return [];
     return [{ label, index: match.index }];
@@ -1295,6 +1312,18 @@ function suggestCodes(raw: string, maxCount = 5): string[] {
 const LEADING_REGION_WRAPPER = /^(?:(?:w|we|in|na)(?: |$))?(?:(?:woj|wojewodztwo|wojewodztwie|wojewodztwa|miasto|miescie|region|regionie|voivodeship|province)(?: |$))?$/;
 const TRAILING_REGION_WRAPPER = /^(?:voivodeship|province|region)?(?: ?pl)?$/;
 
+function isValidBetweenWrapper(gap: string): boolean {
+  if (!gap || TRAILING_REGION_WRAPPER.test(gap) || LEADING_REGION_WRAPPER.test(gap)) return true;
+  const parts = gap.split(' ');
+  for (let i = 1; i < parts.length; i++) {
+    if (TRAILING_REGION_WRAPPER.test(parts.slice(0, i).join(' '))
+      && LEADING_REGION_WRAPPER.test(parts.slice(i).join(' '))) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function resolveRegionSlug(input: unknown): string {
   if (input === undefined) return 'polska';
   if (typeof input !== 'string') {
@@ -1325,21 +1354,38 @@ function resolveRegionSlug(input: unknown): string {
   if (unresolvedWorkPlaces(raw).length) {
     throw new ToolInputError('Could not resolve every work location. Use find_occupation to clarify the place before requesting pay.');
   }
-  if (comparisonLocations(n, locations).length > 1 ||
-    new Set(locations.filter(({ region }) => region !== 'polska').map(({ name }) => name)).size > 1) {
+  const nonPoland = locations.filter(({ region }) => region !== 'polska');
+  const cityMatches = nonPoland.filter(({ phrase }) => !REGION_QUALIFIER_PHRASES.has(phrase));
+  const qualifierMatches = nonPoland.filter(({ phrase }) => REGION_QUALIFIER_PHRASES.has(phrase));
+  const uniqueRegions = new Set(nonPoland.map(({ region }) => region));
+  const uniqueCities = new Set(cityMatches.map(({ name }) => name));
+  if (comparisonLocations(n, locations).length > 1 || uniqueRegions.size > 1 || uniqueCities.size > 1) {
     throw new ToolInputError('Use one region per call. Call get_occupation_salary separately for each supported data region.');
   }
-  if (detected.phrase && detected.index >= 0) {
-    const rest = locations
-      .filter(({ index, region }) => index !== detected.index && region === 'polska')
-      .reduceRight(
-        (text, { index, phrase }) => text.slice(0, index) + ' '.repeat(phrase.length) + text.slice(index + phrase.length),
-        n,
-      );
-    const before = rest.slice(0, detected.index).trim();
-    const after = rest.slice(detected.index + detected.phrase.length).trim();
-    if (LEADING_REGION_WRAPPER.test(before) && TRAILING_REGION_WRAPPER.test(after)) {
-      return detected.slug;
+  if (detected.phrase && detected.index >= 0 && cityMatches.length <= 1 && qualifierMatches.length <= 1) {
+    const kept = nonPoland.length
+      ? nonPoland
+      : locations.filter(({ index }) => index === detected.index);
+    if (kept.length > 0) {
+      const keptIndexes = new Set(kept.map(({ index }) => index));
+      const rest = locations
+        .filter(({ index, region }) => !keptIndexes.has(index) && region === 'polska')
+        .reduceRight(
+          (text, { index, phrase }) => text.slice(0, index) + ' '.repeat(phrase.length) + text.slice(index + phrase.length),
+          n,
+        );
+      const first = kept[0];
+      const last = kept[kept.length - 1];
+      const before = rest.slice(0, first.index).trim();
+      const after = rest.slice(last.index + last.phrase.length).trim();
+      const betweenValid = kept.slice(1).every((match, i) => {
+        const prev = kept[i];
+        const gap = rest.slice(prev.index + prev.phrase.length, match.index).trim();
+        return isValidBetweenWrapper(gap);
+      });
+      if (LEADING_REGION_WRAPPER.test(before) && TRAILING_REGION_WRAPPER.test(after) && betweenValid) {
+        return detected.slug;
+      }
     }
   }
   throw new ToolInputError(
