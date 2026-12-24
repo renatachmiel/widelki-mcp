@@ -2484,7 +2484,7 @@ export function getOccupationSalaries(rawArgs: Record<string, unknown>): McpTool
               unflooredHighGross: rawBandHigh,
             }
           : {}),
-        note: 'The range uses GUS deciles and regional wage ratios from GUS Table 2, rounded to the nearest PLN 10 and floored at the full-time minimum wage. It covers the occupation group and the named data region. There are no separate city, specialisation or remote-work estimates. GUS does not report experience levels.',
+        note: 'GUS deciles and Table 2 regional ratios, rounded to the nearest PLN 10 and floored at minimum wage; no separate city, specialisation or remote-work estimates or GUS experience levels.',
       },
       statutoryMinimum: roleCopy?.minimum ?? null,
       cbopOffers: cbop,
