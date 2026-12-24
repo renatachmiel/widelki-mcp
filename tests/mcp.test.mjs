@@ -4579,4 +4579,18 @@ test('Polish genitive city aliases, Warmia-Masuria phrases, and -em voivodeship 
     assert.notEqual(envelope.data.intent, 'clarify_region', query);
     assert.equal(envelope.data.detectedContext.region, 'polska', query);
   }
+
+  // Środa Śląska resolves to dolnośląskie rather than matching 'slaska' -> śląskie.
+  for (const [query, expectedRegion] of [
+    ['kierowca Środa Śląska', 'dolnośląskie'],
+    ['kierowca w Środzie Śląskiej', 'dolnośląskie'],
+    ['burmistrz Środy Śląskiej', 'dolnośląskie'],
+    ['kierowca Środa Wielkopolska', 'wielkopolskie'],
+    ['kierowca Katowice', 'śląskie'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.notEqual(envelope.data.intent, 'clarify_region', query);
+    assert.equal(envelope.data.detectedContext.region, expectedRegion, query);
+  }
 });
