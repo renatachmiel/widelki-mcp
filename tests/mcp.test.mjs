@@ -4470,7 +4470,7 @@ test('find_occupation resolves work-context tax, career-stage, work-mode, and in
     ['lekarz rezydent', { code: '221' }],
     ['lekarz na rezydenturze', { code: '221' }],
     ['nauczyciel na stażu', { code: '234' }],
-    ['pielęgniarka oddziałowa', { code: '222' }],
+    ['pielęgniarka oddziałowa', { code: '222', roleSlug: 'pielegniarka' }],
     ['software engineer contractor', { code: '251' }],
     ['żołnierz w wojsku', { roleSlug: 'zolnierz' }],
     ['programista w fintechu', { code: '251' }],
@@ -4493,12 +4493,15 @@ test('find_occupation resolves work-context tax, career-stage, work-mode, and in
     }
   }
 
-  // Genuine unknown places, capitalized bare tails, explicit location cues, and multi-word proper place names still clarify_region.
+  // Genuine unknown places (including lowercase Polish -owa town names), capitalized bare tails, explicit location cues, and multi-word proper place names still clarify_region.
   for (const query of [
     'programista w Narnii',
     'lekarz Augsburg',
+    'kierowca limanowa',
+    'nauczyciel dąbrowa',
+    'kucharz włoszczowa',
+    'sprzedawca ostrowa',
     'lekarz Rezydent',
-    'pielęgniarka Oddziałowa',
     'lekarz Dermatolog',
     'programista dermatolog',
     'nurse PHP',

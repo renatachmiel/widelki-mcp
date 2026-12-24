@@ -974,7 +974,7 @@ const BARE_SPECIALISATION = new RegExp('^(?:' + [
   // Common Polish specialisation adjectives (all genders/cases).
   'przemyslow\\w*|budowlan\\w*|samochodow\\w*|okretow\\w*|lotnicz\\w*|medyczn\\w*|kliniczn\\w*|rodzinn\\w*',
   'szkoln\\w*|przedszkoln\\w*|wczesnoszkoln\\w*|akademick\\w*|dzieciec\\w*|sportow\\w*|podatkow\\w*|finansow\\w*',
-  'kadrow\\w*|korporacyjn\\w*|operacyjn\\w*|zabiegow\\w*|srodowiskow\\w*|pediatryczn\\w*|psychiatryczn\\w*',
+  'kadrow\\w*|korporacyjn\\w*|operacyjn\\w*|zabiegow\\w*|oddzialow\\w*|srodowiskow\\w*|pediatryczn\\w*|psychiatryczn\\w*',
   'anestezjologiczn\\w*|ortopedyczn\\w*|neurologiczn\\w*|terenow\\w*|zawodow\\w*|miedzynarodow\\w*|krajow\\w*',
   'hotelow\\w*|restauracyjn\\w*|mobiln\\w*|webow\\w*|chmurow\\w*|systemow\\w*|sieciow\\w*|bazodanow\\w*',
   'sanitarn\\w*|elektryczn\\w*|mechaniczn\\w*|chemiczn\\w*|gospodarcz\\w*|procesow\\w*|biznesow\\w*',
@@ -986,7 +986,7 @@ const BARE_SPECIALISATION = new RegExp('^(?:' + [
   'structural|environmental|chemical|aerospace|marine|offshore|domestic|international|regional|local|hybrid|onsite|on-site',
 ].join('|') + ')$');
 
-const POLISH_ADJ = /(?:ow[yae]|iczn[yae]|yczn[yae]|yjn[yae]|aln[yae]|arn[yae]|szkoln[yae]|budowlan[yae]|mianowan[yae]|dyplomowan[yae]|wspomagajac[yae])$/;
+const POLISH_MASCULINE_ADJ = /(?:owy|iczny|yczny|yjny|alny|arny|szkolny|budowlany|mianowany|dyplomowany|wspomagajacy)$/;
 const BARE_CAREER_STAGE = new RegExp(`^(?:${SHARED_WORK_STEMS.resident}(?:k[ai])?|${SHARED_WORK_STEMS.internship}yst(?:a|ka)|contractor)$`);
 
 // Recognized technical/domain acronyms that may trail an occupation without a preposition,
@@ -1028,7 +1028,7 @@ function isBareNonPlaceToken(tail: string, key: string, roleCodes: Set<string>):
   if (allowedCodes && !/^\p{Lu}\p{Ll}/u.test(tail) && hasAnyCode(roleCodes, allowedCodes)) return true;
   if (!/^\p{Lu}/u.test(tail) && HEALTH_BARE_SPECIALITIES.has(key) && hasAnyCode(roleCodes, HEALTH_CODES)) return true;
   if (BARE_SPECIALISATION.test(key)) return true;
-  if (!/^\p{Lu}/u.test(tail) && (BARE_CAREER_STAGE.test(key) || POLISH_ADJ.test(key))) return true;
+  if (!/^\p{Lu}/u.test(tail) && (BARE_CAREER_STAGE.test(key) || POLISH_MASCULINE_ADJ.test(key))) return true;
   return false;
 }
 
