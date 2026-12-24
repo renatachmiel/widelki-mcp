@@ -4458,4 +4458,32 @@ test('find_occupation slices places by offset and routes Polish regional/nationa
     assert.deepEqual(envelope.data.matches, [], query);
     assert.deepEqual(envelope.nextSteps, [], query);
   }
+
+  // Comma-separated lists of 3+ locations ending with a comparison connector trigger compare_locations.
+  for (const [query, expectedCode, expectedRegions] of [
+    ['programista w Warszawie, Krakowie i Wrocławiu', '251', ['warszawa', 'małopolskie', 'dolnośląskie']],
+    ['pielęgniarka w Gdańsku, Poznaniu i Łodzi', '222', ['pomorskie', 'wielkopolskie', 'łódzkie']],
+    ['software engineer in Warsaw, Krakow and Wroclaw', '251', ['warszawa', 'małopolskie', 'dolnośląskie']],
+    ['software engineer in Warsaw, Krakow, and Wroclaw', '251', ['warszawa', 'małopolskie', 'dolnośląskie']],
+    ['programista w Warszawie, w Krakowie i we Wrocławiu', '251', ['warszawa', 'małopolskie', 'dolnośląskie']],
+    ['software engineer in Warsaw, in Krakow and in Wroclaw', '251', ['warszawa', 'małopolskie', 'dolnośląskie']],
+    ['programista na Śląsku, na Mazowszu i w Małopolsce', '251', ['śląskie', 'mazowieckie', 'małopolskie']],
+    ['programista w Warszawie, Krakowie, Poznaniu i Wrocławiu', '251', ['warszawa', 'małopolskie', 'wielkopolskie', 'dolnośląskie']],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, 'compare_locations', query);
+    assert.equal(envelope.data.detectedContext.region, null, query);
+    assert.equal(envelope.data.matches[0]?.code, expectedCode, query);
+    assert.deepEqual(envelope.data.locations.map(({ region }) => region), expectedRegions, query);
+    assert.deepEqual(envelope.nextSteps.map(({ arguments: args }) => args.region), expectedRegions, query);
+  }
+
+  // Pure comma lists without a final comparison connector stay outside compare_locations.
+  {
+    const query = 'programista Warszawa, Kraków, Wrocław';
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.notEqual(envelope.data.intent, 'compare_locations', query);
+  }
 });
