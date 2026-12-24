@@ -443,7 +443,9 @@ function endsWithPhrase(text: string, followingText = ''): boolean {
     if (start <= 0) return false;
     start = text.lastIndexOf(' ', start - 1);
     const suffix = start < 0 ? text : text.slice(start + 1);
-    if (PHRASE_SET.has(suffix) && (!disqualifiesStatutory || PHRASE_CODES.has(suffix))) return true;
+    const beforeSuffix = start < 0 ? '' : text.slice(0, start);
+    const disqualifiedStatutory = disqualifiesStatutory || STATUTORY_PRECEDING_QUALIFIER_RX.test(beforeSuffix);
+    if (PHRASE_SET.has(suffix) && (!disqualifiedStatutory || PHRASE_CODES.has(suffix))) return true;
     if (start < 0) return false;
   }
   return false;
@@ -961,12 +963,13 @@ const BARE_SPECIALISATION = new RegExp('^(?:' + [
   'math|maths|mathematics|physics|chemistry|biology|geography|history|literature|science|art|music|economics|philosophy|spanish|french|italian|polish',
   // Common Polish specialisation adjectives (all genders/cases).
   'przemyslow\\w*|budowlan\\w*|samochodow\\w*|okretow\\w*|lotnicz\\w*|medyczn\\w*|kliniczn\\w*|rodzinn\\w*',
-  'szkoln\\w*|przedszkoln\\w*|wczesnoszkoln\\w*|akademick\\w*|dzieciec\\w*|sportow\\w*|podatkow\\w*|finansow\\w*',
+  'szkoln\\w*|przedszkoln\\w*|wczesnoszkoln\\w*|akademick\\w*|dzieciec\\w*|sportow\\w*|pilkars(?:k\\w*|cy)|tenisow\\w*|siatkars(?:k\\w*|cy)|koszykars(?:k\\w*|cy)|hokejow\\w*|boksers(?:k\\w*|cy)|mecz(?:u|ow)?|podatkow\\w*|finansow\\w*',
   'kadrow\\w*|korporacyjn\\w*|operacyjn\\w*|zabiegow\\w*|srodowiskow\\w*|pediatryczn\\w*|psychiatryczn\\w*',
   'anestezjologiczn\\w*|ortopedyczn\\w*|neurologiczn\\w*|terenow\\w*|zawodow\\w*|miedzynarodow\\w*|krajow\\w*',
   'hotelow\\w*|restauracyjn\\w*|mobiln\\w*|webow\\w*|chmurow\\w*|systemow\\w*|sieciow\\w*|bazodanow\\w*',
   'sanitarn\\w*|elektryczn\\w*|mechaniczn\\w*|chemiczn\\w*|gospodarcz\\w*|procesow\\w*|biznesow\\w*',
   'manualn\\w*|behawioraln\\w*|wspomagajac\\w*|dyplomowan\\w*|mianowan\\w*|kontraktow\\w*|etatow\\w*|zmianow\\w*',
+  'rejonow\\w*|okregow\\w*|apelacyjn\\w*|najwyzsz\\w*|administracyjn\\w*|konstytucyjn\\w*|wojskow\\w*',
   // Common English specialisation adjectives.
   'industrial|commercial|residential|clinical|pediatric|paediatric|surgical|dental|medical|cardiac|psychiatric',
   'orthopedic|orthopaedic|neurological|forensic|corporate|criminal|family|tax|financial|elementary|primary|secondary',
@@ -1409,10 +1412,14 @@ const STATUTORY_INFLECTION_ENDING_RX =
 const STATUTORY_FUZZY_BLOCK = new Set(['ministry']);
 // Different words one edit away from a statutory title (e.g. rezydent vs prezydent, premie vs premier).
 const STATUTORY_FUZZY_BLOCK_RX = /^(?:rezydent\w*|premi(?:e|i|om|ami|ach))$/;
+const STATUTORY_PRECEDING_QUALIFIER_RX =
+  /(?:^|\s)(?:(?:senior|executive|assistant)\s+vice|vice|wice|corporate|company|sports|football|soccer|basketball|tennis|boxing|match)$/;
 const STATUTORY_FOLLOWING_QUALIFIER_RX =
-  /^(?:of (?:a |the )?)?(?:firm[ayie]?|spolk[aiye]|spolek|korporacj[ai]|przedsiebiorstw[ao]|zarzad[u]?|grup[ay]|bank[u]?|holding[u]?|fundacj[ai]|stowarzyszeni[ae]|klub[u]?|uczelni|uniwersytet[u]?|company|corp|corporation|enterprise|group|board|foundation|association|university|film(?:u|ow[aej])?|gr[ay]|ksiazk[ai]|serial[u]?|spektakl[u]?|sztuk[ai]|teatraln[aej]|plyt[ay]|album[u]?|utwor[u]?|produkt[u]?|telefon[u]?|aut[ao]|samochod[u]?|model[u]?|kolekcj[ai]|sezon[u]?|odcink[au]|aplikacj[ai]|uslug[ai]|wydarzeni[ae]|mark[ai]|kinow[aej]|movie|game|book|series|show|product|launch|release|season|episode|app)\b/;
+  /^(?:(?:of (?:a |the )?)|(?:ds|do spraw) )?(?:firm[ayie]?|spolk[aiye]|spolek|korporacj[ai]|przedsiebiorstw[ao]|zarzad[u]?|grup[ay]|bank[u]?|holding[u]?|fundacj[ai]|stowarzyszeni[ae]|klub[u]?|uczelni|uniwersytet[u]?|company|corp|corporation|enterprise|group|board|foundation|association|university|engineering|sales|marketing|finance|operations|technology|hr|sprzedazy|finansow|marketingu|operacji|sportow\w*|pilkars(?:k\w*|cy)|tenisow\w*|siatkars(?:k\w*|cy)|koszykars(?:k\w*|cy)|hokejow\w*|boksers(?:k\w*|cy)|zawodow|mecz(?:u|ow)?|sports|football|soccer|basketball|tennis|boxing|match|film(?:u|ow[aej])?|gr[ay]|ksiazk[ai]|serial[u]?|spektakl[u]?|sztuk[ai]|teatraln[aej]|plyt[ay]|album[u]?|utwor[u]?|produkt[u]?|telefon[u]?|aut[ao]|samochod[u]?|model[u]?|kolekcj[ai]|sezon[u]?|odcink[au]|aplikacj[ai]|uslug[ai]|wydarzeni[ae]|mark[ai]|kinow[aej]|movie|game|book|series|show|product|launch|release|season|episode|app)\b/;
+const PREZYDENT_CITY_BEFORE_RX =
+  /\bprezydent(?:a|em|owi|ow|om|ami|ach|k[ai]|ek|ce|cie)?(?:\s+(?:miasta|m\s*st))?$/;
 
-function isFollowedByStatutoryDisqualifier(text: string, phrase: string): boolean {
+function hasStatutoryDisqualifier(text: string, phrase: string): boolean {
   if (!phrase) return false;
   let foundAny = false;
   for (let start = 0; ;) {
@@ -1423,8 +1430,9 @@ function isFollowedByStatutoryDisqualifier(text: string, phrase: string): boolea
     const after = text[afterIdx] || ' ';
     if (!/[a-z0-9]/.test(before) && !/[a-z0-9]/.test(after)) {
       foundAny = true;
+      const head = text.slice(0, i).trimEnd();
       const tail = text.slice(afterIdx).trimStart();
-      if (!STATUTORY_FOLLOWING_QUALIFIER_RX.test(tail)) return false;
+      if (!STATUTORY_PRECEDING_QUALIFIER_RX.test(head) && !STATUTORY_FOLLOWING_QUALIFIER_RX.test(tail)) return false;
     }
     start = i + 1;
   }
@@ -1461,8 +1469,9 @@ function nearStatutory(word: string, token: string): number {
   return 0;
 }
 
-function suggestCodes(raw: string, maxCount = 5): FuzzySuggestion[] {
+function suggestCodes(raw: string, maxCount = 5, fullNormalized?: string): FuzzySuggestion[] {
   const normalized = norm(raw);
+  const disqualifierText = fullNormalized ?? normalized;
   const words = normalized
     .split(' ')
     .filter((w) => w.length > 2 && !STOP.has(w) && !CITY_WORDS.has(w) && !LEVEL_RX.some(([, rx]) => rx.test(w)));
@@ -1477,7 +1486,7 @@ function suggestCodes(raw: string, maxCount = 5): FuzzySuggestion[] {
     let sc = 0;
     for (let wi = 0; wi < wordCount; wi++) {
       const w = words[wi];
-      if (isStatutory && isFollowedByStatutoryDisqualifier(normalized, w)) continue;
+      if (isStatutory && hasStatutoryDisqualifier(disqualifierText, w)) continue;
       let bestWordScore = 0;
       for (let ti = 0; ti < tokenCount; ti++) {
         const s = isStatutory ? nearStatutory(w, tokens[ti]) : near(w, tokens[ti]);
@@ -1714,6 +1723,14 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
   const availableRegions = ['polska', ...Object.keys(gus.regions)];
   const availableLevels: LevelKey[] = ['typical', 'junior', 'mid', 'senior', 'lead'];
   const searchBase = { query, detectedContext, availableRegions, availableLevels };
+  // Detect Polish city-mayor phrases (e.g. "prezydent Warszawy") before stripping the city token.
+  const isCityMayorQuery = locations.some(({ region, phrase, index }) => {
+    if (region === 'polska' || REGION_QUALIFIER_PHRASES.has(phrase)) return false;
+    const beforeLoc = qNorm.slice(0, index).trimEnd();
+    if (!PREZYDENT_CITY_BEFORE_RX.test(beforeLoc)) return false;
+    const beforePrezydent = beforeLoc.replace(PREZYDENT_CITY_BEFORE_RX, '').trimEnd();
+    return !STATUTORY_PRECEDING_QUALIFIER_RX.test(beforePrezydent);
+  });
   const withoutKnownPlace = compared.length > 1
     ? [...locations].reverse().reduce((remaining, { index, phrase }) =>
         remaining.slice(0, index) + ' ' + remaining.slice(index + phrase.length), qNorm)
@@ -1883,6 +1900,11 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
     };
   };
 
+  if (isCityMayorQuery) {
+    const mayorMatch = buildStatutoryMatch('statutory_official', 'burmistrz', 'statutory');
+    if (mayorMatch) pushMatch(mayorMatch);
+  }
+
   // Keep the existing precedence and avoid adding a less specific English
   // result inside an established title (e.g. architect in software architect),
   // or a shorter statutory phrase contained within a longer statutory title
@@ -1891,8 +1913,9 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
   for (const cand of phraseMatches) {
     if (cand.addedEnglish && phraseMatches.some((known) =>
       !known.addedEnglish && known.phrase.length > cand.phrase.length && hasWord(known.phrase, cand.phrase))) continue;
+    if (isCityMayorQuery && cand.kind === 'statutory_official' && cand.roleSlug === 'prezydent') continue;
     if ((cand.kind === 'statutory_uniformed' || cand.kind === 'statutory_official') && (
-      isFollowedByStatutoryDisqualifier(withoutPlace, cand.phrase) ||
+      hasStatutoryDisqualifier(qNorm, cand.phrase) ||
       phraseMatches.some((longer) =>
         (longer.kind === 'statutory_uniformed' || longer.kind === 'statutory_official')
         && longer.phrase.length > cand.phrase.length && hasWord(longer.phrase, cand.phrase))
@@ -1944,7 +1967,7 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
 
   // Fall back to fuzzy matching for typos or inflected words.
   if (allMatches.length === 0) {
-    for (const suggestion of suggestCodes(place ? occupationQuery : query, limit)) {
+    for (const suggestion of suggestCodes(place ? occupationQuery : query, limit, qNorm)) {
       if (suggestion.kind === 'statutory_uniformed' || suggestion.kind === 'statutory_official') {
         const statutoryMatch = buildStatutoryMatch(suggestion.kind, suggestion.roleSlug!, 'fuzzy');
         if (statutoryMatch) pushMatch(statutoryMatch);
