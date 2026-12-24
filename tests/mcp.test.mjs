@@ -4512,6 +4512,38 @@ test('Polish nominative plural statutory queries resolve directly while preservi
     assert.equal(envelope.data.matches.some(isStatutory), false, `${query}: must not return a statutory match`);
   }
 
+  // "szeregowi" is not an exact statutory phrase so generic phrases like "szeregowi pracownicy" do not match zolnierz,
+  // while standalone "szeregowi" still resolves to zolnierz as a fuzzy match.
+  {
+    const query = 'szeregowi pracownicy';
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.notEqual(envelope.data.intent, 'clarify_region', query);
+    assert.equal(
+      envelope.data.matches.some((m) => m.roleSlug === 'zolnierz'),
+      false,
+      `${query}: must not match zolnierz`,
+    );
+  }
+  {
+    const query = 'szeregowi pracownicy banku';
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(
+      envelope.data.matches.some((m) => m.roleSlug === 'zolnierz'),
+      false,
+      `${query}: must not match zolnierz`,
+    );
+  }
+  {
+    const query = 'szeregowi';
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.matches[0]?.roleSlug, 'zolnierz', query);
+    assert.equal(envelope.data.matches[0]?.matchQuality, 'fuzzy', query);
+    assert.equal(envelope.data.ambiguous, true, query);
+  }
+
   // STATUTORY_INFLECTION_ENDING_RX accepts regular -r -> -rzy inflections in fuzzy matching without relaxing edit distance.
   for (const [query, expectedSlug] of [
     ['ministerzy', 'minister'],

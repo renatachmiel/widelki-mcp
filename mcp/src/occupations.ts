@@ -190,7 +190,7 @@ const UNIFORMED_PHRASES: Record<string, string[]> = {
     'zolnierka', 'zolnierki', 'zolnierek',
     'zolnierz zawodowy', 'zolnierza zawodowego', 'zolnierzy zawodowych', 'zolnierze zawodowi',
     'wojsko', 'wojska', 'wojsko polskie', 'wojska polskiego',
-    'szeregowy', 'szeregowego', 'szeregowych', 'szeregowi',
+    'szeregowy', 'szeregowego', 'szeregowych',
     'soldier', 'professional soldier', 'polish army',
   ],
   'straznik-graniczny': [
