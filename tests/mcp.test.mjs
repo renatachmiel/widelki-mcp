@@ -4655,3 +4655,138 @@ test('find_occupation strips compatible location qualifiers without breaking sta
     assert.notEqual(envelope.data.intent, 'median_pay', query);
   }
 });
+
+test('Polish genitive city aliases, Warmia-Masuria phrases, and -em voivodeship locatives resolve in find_occupation and get_occupation_salary', async () => {
+  const genitiveCities = [
+    ['Wrocławia', 'dolnośląskie'],
+    ['Gdańska', 'pomorskie'],
+    ['Poznania', 'wielkopolskie'],
+    ['Katowic', 'śląskie'],
+    ['Lublina', 'lubelskie'],
+    ['Szczecina', 'zachodniopomorskie'],
+    ['Rzeszowa', 'podkarpackie'],
+    ['Olsztyna', 'warmińsko-mazurskie'],
+    ['Białegostoku', 'podlaskie'],
+    ['Torunia', 'kujawsko-pomorskie'],
+    ['Kielc', 'świętokrzyskie'],
+    ['Opola', 'opolskie'],
+    ['Tarnowa', 'małopolskie'],
+    ['Radomia', 'mazowieckie-reg'],
+    ['Płocka', 'mazowieckie-reg'],
+    ['Siedlec', 'mazowieckie-reg'],
+    ['Sopotu', 'pomorskie'],
+    ['Trójmiasta', 'pomorskie'],
+    ['Gliwic', 'śląskie'],
+    ['Zamościa', 'lubelskie'],
+    ['Elbląga', 'warmińsko-mazurskie'],
+    ['Zielonej Góry', 'lubuskie'],
+    ['Gorzowa Wielkopolskiego', 'lubuskie'],
+  ];
+
+  for (const [city, expectedRegion] of genitiveCities) {
+    for (const query of [`programista z ${city}`, `programista w okolicach ${city}`]) {
+      const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+      assert.equal(rawResult.isError, undefined, query);
+      assert.notEqual(envelope.data.intent, 'clarify_region', query);
+      assert.equal(envelope.data.detectedContext.region, expectedRegion, query);
+      assert.ok(envelope.data.matches.length > 0, query);
+    }
+
+    const salaryRes = await callToolHttp('get_occupation_salary', { slug: 'programista', region: city });
+    assert.equal(salaryRes.rawResult.isError, undefined, city);
+    assert.equal(salaryRes.envelope.data.bandEstimate.region, expectedRegion, city);
+  }
+
+  // Warmia and Masuria regional phrases and -em voivodeship locatives.
+  const regionalForms = [
+    ['Warmia i Mazury', 'warmińsko-mazurskie'],
+    ['na Warmii i Mazurach', 'warmińsko-mazurskie'],
+    ['Warmii i Mazurach', 'warmińsko-mazurskie'],
+    ['Warmii i Mazur', 'warmińsko-mazurskie'],
+    ['Świętokrzyskiem', 'świętokrzyskie'],
+    ['w Świętokrzyskiem', 'świętokrzyskie'],
+    ['w Warmińsko-Mazurskiem', 'warmińsko-mazurskie'],
+    ['w warmińsko mazurskiem', 'warmińsko-mazurskie'],
+    ['w Lubelskiem', 'lubelskie'],
+    ['w Łódzkiem', 'łódzkie'],
+  ];
+
+  for (const [phrase, expectedRegion] of regionalForms) {
+    const query = `programista ${phrase}`;
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.notEqual(envelope.data.intent, 'clarify_region', query);
+    assert.equal(envelope.data.detectedContext.region, expectedRegion, query);
+    assert.ok(envelope.data.matches.length > 0, query);
+
+    const salaryRes = await callToolHttp('get_occupation_salary', { slug: 'programista', region: phrase });
+    assert.equal(salaryRes.rawResult.isError, undefined, phrase);
+    assert.equal(salaryRes.envelope.data.bandEstimate.region, expectedRegion, phrase);
+  }
+
+  // Unknown place paired with Warmia and Masuria still triggers clarify_region.
+  {
+    const query = 'programista na Warmii i Mazurach i w Narnii';
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, 'clarify_region', query);
+    assert.match(envelope.explanation, /Narnii/);
+  }
+
+  // Genitive display names keep canonical city labels in multi-location comparisons.
+  {
+    const query = 'Porównaj zarobki: programista z Gdańska, Wrocławia, Poznania i Szczecina';
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, 'compare_locations', query);
+    assert.deepEqual(
+      envelope.data.locations.map(({ name, region }) => ({ name, region })),
+      [
+        { name: 'Gdańsk', region: 'pomorskie' },
+        { name: 'Wrocław', region: 'dolnośląskie' },
+        { name: 'Poznań', region: 'wielkopolskie' },
+        { name: 'Szczecin', region: 'zachodniopomorskie' },
+      ],
+      query,
+    );
+  }
+
+  // Employer origin in genitive does not override employee work region.
+  {
+    const query = 'programista, firma z Wrocławia';
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.notEqual(envelope.data.intent, 'clarify_region', query);
+    assert.equal(envelope.data.detectedContext.region, 'polska', query);
+    assert.equal(envelope.data.matches[0]?.roleSlug, 'programista', query);
+  }
+  {
+    const query = 'programista, firma z Gdańska, praca w Krakowie';
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.detectedContext.region, 'małopolskie', query);
+    assert.equal(envelope.data.matches[0]?.roleSlug, 'programista', query);
+  }
+
+  // Ambiguous standalone genitive nouns (piły, krosna) must not be treated as cities.
+  for (const query of ['operator piły', 'operator krosna']) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.notEqual(envelope.data.intent, 'clarify_region', query);
+    assert.equal(envelope.data.detectedContext.region, 'polska', query);
+  }
+
+  // Środa Śląska resolves to dolnośląskie rather than matching 'slaska' -> śląskie.
+  for (const [query, expectedRegion] of [
+    ['kierowca Środa Śląska', 'dolnośląskie'],
+    ['kierowca w Środzie Śląskiej', 'dolnośląskie'],
+    ['burmistrz Środy Śląskiej', 'dolnośląskie'],
+    ['kierowca Środa Wielkopolska', 'wielkopolskie'],
+    ['kierowca Katowice', 'śląskie'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.notEqual(envelope.data.intent, 'clarify_region', query);
+    assert.equal(envelope.data.detectedContext.region, expectedRegion, query);
+  }
+});
