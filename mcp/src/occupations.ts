@@ -835,6 +835,16 @@ function matchMazoviaScope(query: string) {
   return null;
 }
 
+function stripLocationSpans(text: string, spans: readonly { index: number; phrase: string }[]): string {
+  return [...spans]
+    .sort((a, b) => b.index - a.index)
+    .reduce(
+      (remaining, { index, phrase }) =>
+        remaining.slice(0, index) + ' ' + remaining.slice(index + phrase.length),
+      text,
+    );
+}
+
 function findRegion(query: string, locations = matchedLocations(query)): { slug: string | null; phrase: string; index: number } {
   const scope = matchMazoviaScope(query);
   if (scope) return { slug: scope.region, phrase: scope.match[0], index: scope.match.index };
@@ -1714,21 +1724,29 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
   const availableRegions = ['polska', ...Object.keys(gus.regions)];
   const availableLevels: LevelKey[] = ['typical', 'junior', 'mid', 'senior', 'lead'];
   const searchBase = { query, detectedContext, availableRegions, availableLevels };
+  const compatibleLocations =
+    detectedRegion !== null &&
+    locations.every(({ region }) => region === detectedRegion || region === 'polska');
   const withoutKnownPlace = compared.length > 1
-    ? [...locations].reverse().reduce((remaining, { index, phrase }) =>
-        remaining.slice(0, index) + ' ' + remaining.slice(index + phrase.length), qNorm)
-    : place && placeIndex >= 0 && detectedRegion !== 'polska'
-      ? qNorm.slice(0, placeIndex) + ' ' + qNorm.slice(placeIndex + place.length)
-      : qNorm;
+    ? stripLocationSpans(qNorm, locations)
+    : compatibleLocations
+      ? stripLocationSpans(qNorm, locations.filter(({ region }) => region !== 'polska'))
+      : place && placeIndex >= 0 && detectedRegion !== 'polska'
+        ? qNorm.slice(0, placeIndex) + ' ' + qNorm.slice(placeIndex + place.length)
+        : qNorm;
   const withoutPlace = explicitBroaderScope ? withoutKnownPlace.replace(norm(unknownPlaces[0]), ' ') : withoutKnownPlace;
   const occupationQuery = withoutPlace.replace(REGIONAL_PAY_WORDS, ' ').replace(/\s+/g, ' ').trim();
 
   const median = /\bmedian(?:a|y|e|ie|owi)?\b/.test(qNorm);
   const average = /\b(?:sredni\w*|przecietn\w*|average|mean)\b/.test(qNorm);
+  const aggregateBase = compatibleLocations ? stripLocationSpans(qNorm, locations) : null;
+  const aggregateWithoutPlace = aggregateBase !== null
+    ? (explicitBroaderScope ? aggregateBase.replace(norm(unknownPlaces[0]), ' ') : aggregateBase)
+    : null;
   const aggregateQuery = compared.length > 1
     ? occupationQuery.replace(/\b(?:czy|albo|lub|oraz|porownaj|porownanie|compare|vs|versus|and|or|a|kontra)\b/g, ' ')
-    : place && placeIndex >= 0 && detectedRegion === 'polska'
-      ? (qNorm.slice(0, placeIndex) + ' ' + qNorm.slice(placeIndex + place.length))
+    : aggregateWithoutPlace !== null
+      ? aggregateWithoutPlace
           .replace(REGIONAL_PAY_WORDS, ' ')
           .replace(/\s+/g, ' ')
           .trim()
