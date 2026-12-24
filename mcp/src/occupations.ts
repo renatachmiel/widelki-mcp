@@ -2301,7 +2301,7 @@ export function getOccupationSalaries(rawArgs: Record<string, unknown>): McpTool
   const method =
     `${SOURCE.name} (${GUS_TABLES}; group ${code}: ${g0.name}). The survey covers full-time employment contracts in firms with at least 10 employees and includes bonuses and allowances paid in ${observationPeriod}. ` +
     `We adjusted the ${observationPeriod} figures using the change in average enterprise-sector pay from ${from} (${fmtPln(INDEX.from.value)}) to ${to} (${fmtPln(INDEX.to.value)}; factor ${fmtNum(INDEX.factor)}, +${pctGrowth}%), then rounded to the nearest PLN 10` +
-    (floored ? ` and raised values below the current full-time minimum wage to ${fmtPln(floor)} gross.` : '.');
+    (floored || bandFloored ? ` and raised values below the current full-time minimum wage to ${fmtPln(floor)} gross.` : '.');
 
   const sources: SourceItem[] = [
     {
