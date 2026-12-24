@@ -53,6 +53,7 @@ const { group, employerCost, INDEX, UPDATED } = await import('../src/lib/pay.ts'
 const { zlecenie } = await import('../src/lib/zlecenie.ts');
 const { assertAllowedKeys, createEnvelope, getCurrentRatesYear, MAX_KEY_LENGTH, provenance, SITE_ORIGIN, ToolInputError, withUtm } = await import('../mcp/src/envelope.ts');
 const { callMcpTool } = await import('../mcp/src/tools.ts');
+const { compareContracts } = await import('../mcp/src/calculators.ts');
 const { ALIASES } = await import('../mcp/src/occupations.ts');
 const { describeRole, describeStatutory, roleCopyRevision, statutoryCopyRevision } = await import('../mcp/src/occupation-copy.ts');
 const { reviewedRoleCopy, reviewedStatutoryCopy } = await import('../mcp/src/occupation-copy-revisions.ts');
@@ -472,16 +473,27 @@ test('Rate limit responses include retry and provenance; binding failures hide d
 
 test('Rate year follows the selected ruleset, including on errors, independently of the GUS observation period', async () => {
   const net = (args) => callToolHttp('calculate_net_pay', args);
-  const checkRates = (payload, year, { isComparison = false } = {}) => {
+  const checkRates = (payload, year, { isComparison = false, isNetPay = false, b2bForm = 'flat_rate' } = {}) => {
     assertProvenance(payload, year);
     const sources = payload.source.sources.map((s) => s.url);
     assert.ok(sources.includes(S[`min${year}`].url));
     assert.ok(sources.includes(S[`cap${year}`].url));
     assert.ok(!sources.includes(S[`min${year === 2027 ? 2026 : 2027}`].url));
+    if (year === 2027) {
+      if (isNetPay || PIT2027.inForce) {
+        assert.ok(sources.includes(S.pit2027.url), '2027 calculate_net_pay must cite pit2027');
+      } else {
+        assert.ok(!sources.includes(S.pit2027.url), 'non-net-pay 2027 response must omit vetoed pit2027');
+      }
+    }
     if (isComparison) {
       if (year === 2027) {
         assert.ok(!sources.includes(S.zus2026.url), '2027 comparison must not cite zus2026');
-        assert.ok(sources.includes(S.healthDeduct2027.url), '2027 comparison must cite healthDeduct2027');
+        if (b2bForm === 'flat_tax') {
+          assert.ok(sources.includes(S.healthDeduct2027.url), '2027 flat_tax comparison must cite healthDeduct2027');
+        } else {
+          assert.ok(!sources.includes(S.healthDeduct2027.url), `2027 ${b2bForm} comparison must not cite healthDeduct2027`);
+        }
       } else {
         assert.ok(sources.includes(S.zus2026.url), '2026 comparison must cite zus2026');
         assert.ok(!sources.includes(S.healthDeduct2027.url), '2026 comparison must not cite healthDeduct2027');
@@ -490,12 +502,12 @@ test('Rate year follows the selected ruleset, including on errors, independently
   };
   const year = 2027;
   const employment = (await net({ amount: 10_000 })).envelope;
-  checkRates(employment, year);
+  checkRates(employment, year, { isNetPay: true });
   const comparisonSteps = employment.nextSteps.filter(({ tool }) => tool === 'compare_contracts');
   assert.equal(comparisonSteps.length, 1);
   assert.match(comparisonSteps[0].description, /2027 rates/);
   assert.equal(comparisonSteps[0].arguments.year, year);
-  checkRates((await net({})).envelope, year);
+  checkRates((await net({})).envelope, year, { isNetPay: true });
   const search = await callToolHttp('find_occupation', { query: 'programista' });
   assertProvenance(search.envelope, null);
   const gus = (await callToolHttp('get_occupation_salary', { code: '251' })).envelope;
@@ -507,26 +519,30 @@ test('Rate year follows the selected ruleset, including on errors, independently
     assertProvenance((await callToolHttp('get_occupation_salary', { slug })).envelope, 2026);
   }
   const autoCmp = (await callToolHttp('compare_contracts', { gross: 10_000 })).envelope;
-  checkRates(autoCmp, year, { isComparison: true });
+  checkRates(autoCmp, year, { isComparison: true, b2bForm: 'flat_rate' });
   assert.equal(autoCmp.ratesYear, year);
   assert.equal(autoCmp.data.ratesYear, undefined);
   assert.equal(autoCmp.asOfDate, employment.asOfDate);
+  for (const b2bForm of ['flat_rate', 'flat_tax', 'progressive']) {
+    const formCmp = (await callToolHttp('compare_contracts', { gross: 10_000, year: 2027, b2bForm })).envelope;
+    checkRates(formCmp, 2027, { isComparison: true, b2bForm });
+  }
   for (const explicit of [2026, 2027]) {
     const netRes = (await net({ amount: 10_000, year: explicit })).envelope;
-    checkRates(netRes, explicit);
+    checkRates(netRes, explicit, { isNetPay: true });
     const { rawResult, envelope } = await net({ amount: -1, year: explicit });
     assert.equal(rawResult.isError, true);
     assert.equal(envelope.data, undefined);
-    checkRates(envelope, explicit);
+    checkRates(envelope, explicit, { isNetPay: true });
     const cmpRes = (await callToolHttp('compare_contracts', { gross: 10_000, year: explicit })).envelope;
-    checkRates(cmpRes, explicit, { isComparison: true });
+    checkRates(cmpRes, explicit, { isComparison: true, b2bForm: 'flat_rate' });
     const expectedAsOf = explicit === 2027 ? PIT2027.checked : netRes.source.sources.map((s) => s.checked).sort()[0];
     assert.equal(netRes.asOfDate, expectedAsOf);
     assert.equal(cmpRes.asOfDate, expectedAsOf);
     if (explicit === 2027) assert.equal(cmpRes.asOfDate, netRes.asOfDate);
     const cmpErr = await callToolHttp('compare_contracts', { gross: -1, year: explicit });
     assert.equal(cmpErr.rawResult.isError, true);
-    checkRates(cmpErr.envelope, explicit, { isComparison: true });
+    checkRates(cmpErr.envelope, explicit, { isComparison: true, b2bForm: 'flat_rate' });
   }
   for (const [tool, args, expectedYear] of [
     ['find_occupation', {}, null],
@@ -4457,5 +4473,39 @@ test('find_occupation slices places by offset and routes Polish regional/nationa
     );
     assert.deepEqual(envelope.data.matches, [], query);
     assert.deepEqual(envelope.nextSteps, [], query);
+  }
+});
+
+test('compare_contracts reuses mandateSelected inside matching mandateVariants with exact parity', () => {
+  const cases = [
+    { args: { gross: 10_000, year: 2027 }, reusedKey: 'standardWithPit2' },
+    { args: { gross: 10_000, year: 2027, mandatePit2: false }, reusedKey: 'standardWithoutPit2' },
+    { args: { gross: 10_000, year: 2027, mandateSick: true }, reusedKey: 'withSickAndPit2' },
+    { args: { gross: 6_000, year: 2027, mandateUnder26: true }, reusedKey: 'under26NoSchool' },
+    { args: { gross: 10_000, year: 2027, mandateUnder26: true, mandatePit2: false }, reusedKey: 'under26NoSchool' },
+    { args: { gross: 6_000, year: 2027, mandateStudent: true }, reusedKey: 'studentUnder26' },
+    { args: { gross: 10_000, year: 2027, mandateStudent: true, mandatePit2: false }, reusedKey: 'studentUnder26' },
+    { args: { gross: 10_000, year: 2027, mandateSick: true, mandatePit2: false }, reusedKey: null },
+  ];
+
+  for (const { args, reusedKey } of cases) {
+    const env = compareContracts(args);
+    const { selected, variants } = env.data.mandate;
+    const mandatePit2 = args.mandatePit2 ?? true;
+    const expectedVariants = {
+      standardWithPit2: zlecenie(args.gross, { sick: false, pit2: true }, T2027),
+      standardWithoutPit2: zlecenie(args.gross, { sick: false, pit2: false }, T2027),
+      withSickAndPit2: zlecenie(args.gross, { sick: true, pit2: true }, T2027),
+      under26NoSchool: zlecenie(args.gross, { under26: true, sick: false, pit2: mandatePit2 }, T2027),
+      studentUnder26: zlecenie(args.gross, { student: true, pit2: mandatePit2 }, T2027),
+    };
+    assert.deepEqual(variants, expectedVariants, JSON.stringify(args));
+    for (const [key, value] of Object.entries(variants)) {
+      if (key === reusedKey) {
+        assert.strictEqual(value, selected, `${key} should reuse mandateSelected for ${JSON.stringify(args)}`);
+      } else {
+        assert.notStrictEqual(value, selected, `${key} should not alias mandateSelected for ${JSON.stringify(args)}`);
+      }
+    }
   }
 });
