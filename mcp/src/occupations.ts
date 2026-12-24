@@ -172,32 +172,32 @@ const RAW_PHRASE_CANDIDATES: PhraseCandidate[] = [];
 // Uniformed services.
 const UNIFORMED_PHRASES: Record<string, string[]> = {
   policjant: [
-    'policjant', 'policjanta', 'policjantow',
+    'policjant', 'policjanta', 'policjantow', 'policjanci',
     'policjantka', 'policjantki', 'policjantek',
     'policja', 'policji',
-    'funkcjonariusz policji', 'funkcjonariusza policji', 'funkcjonariuszy policji',
+    'funkcjonariusz policji', 'funkcjonariusza policji', 'funkcjonariuszy policji', 'funkcjonariusze policji',
     'police officer', 'policeman', 'policewoman',
   ],
   strazak: [
-    'strazak', 'strazaka', 'strazakow',
+    'strazak', 'strazaka', 'strazakow', 'strazacy',
     'strazaczka', 'strazaczki', 'strazaczek',
     'straz pozarna', 'strazy pozarnej',
     'panstwowa straz pozarna', 'panstwowej strazy pozarnej',
     'psp', 'firefighter', 'fire fighter',
   ],
   zolnierz: [
-    'zolnierz', 'zolnierza', 'zolnierzy',
+    'zolnierz', 'zolnierza', 'zolnierzy', 'zolnierze',
     'zolnierka', 'zolnierki', 'zolnierek',
-    'zolnierz zawodowy', 'zolnierza zawodowego', 'zolnierzy zawodowych',
+    'zolnierz zawodowy', 'zolnierza zawodowego', 'zolnierzy zawodowych', 'zolnierze zawodowi',
     'wojsko', 'wojska', 'wojsko polskie', 'wojska polskiego',
-    'szeregowy', 'szeregowego', 'szeregowych',
+    'szeregowy', 'szeregowego', 'szeregowych', 'szeregowi',
     'soldier', 'professional soldier', 'polish army',
   ],
   'straznik-graniczny': [
-    'straznik graniczny', 'straznika granicznego', 'straznikow granicznych',
-    'strazniczka graniczna', 'strazniczki granicznej', 'strazniczek granicznych',
+    'straznik graniczny', 'straznika granicznego', 'straznikow granicznych', 'straznicy graniczni',
+    'strazniczka graniczna', 'strazniczki granicznej', 'strazniczek granicznych', 'strazniczki graniczne',
     'straz graniczna', 'strazy granicznej',
-    'funkcjonariusz strazy granicznej', 'funkcjonariusza strazy granicznej', 'funkcjonariuszy strazy granicznej',
+    'funkcjonariusz strazy granicznej', 'funkcjonariusza strazy granicznej', 'funkcjonariuszy strazy granicznej', 'funkcjonariusze strazy granicznej',
     'border guard', 'border guard officer',
   ],
 };
@@ -212,66 +212,66 @@ const OFFICIAL_PHRASES: Record<string, string[]> = {
   prezydent: [
     'prezydent polski', 'prezydenta polski',
     'prezydent rp', 'prezydenta rp',
-    'prezydent', 'prezydenta', 'prezydentow',
+    'prezydent', 'prezydenta', 'prezydentow', 'prezydenci',
     'prezydentka', 'prezydentki', 'prezydentek',
     'president of poland', 'polish president', 'president',
   ],
   premier: [
-    'premier', 'premiera', 'premierow',
+    'premier', 'premiera', 'premierow', 'premierzy',
     'premierka', 'premierki', 'premierek',
     'prezes rady ministrow', 'prezesa rady ministrow',
     'prime minister',
   ],
   minister: [
-    'minister', 'ministra', 'ministrow',
+    'minister', 'ministra', 'ministrow', 'ministrowie',
     'ministerka', 'ministerki', 'ministerek',
-    'wiceminister', 'wiceministra', 'wiceministrow',
+    'wiceminister', 'wiceministra', 'wiceministrow', 'wiceministrowie',
     'wiceministerka', 'wiceministerki', 'wiceministerek',
-    'podsekretarz stanu', 'podsekretarza stanu', 'podsekretarzy stanu',
+    'podsekretarz stanu', 'podsekretarza stanu', 'podsekretarzy stanu', 'podsekretarze stanu',
     'deputy minister', 'undersecretary of state',
   ],
   posel: [
-    'posel', 'posla', 'poslow',
+    'posel', 'posla', 'poslow', 'poslowie',
     'poslanka', 'poslanki', 'poslanek',
-    'posel na sejm', 'posla na sejm', 'poslow na sejm',
+    'posel na sejm', 'posla na sejm', 'poslow na sejm', 'poslowie na sejm',
     'member of parliament', 'member of the sejm', 'mp',
   ],
   senator: [
-    'senator', 'senatora', 'senatorow',
+    'senator', 'senatora', 'senatorow', 'senatorowie', 'senatorzy',
     'senatorka', 'senatorki', 'senatorek',
   ],
   wojewoda: [
-    'wojewoda', 'wojewody', 'wojewodow',
-    'wicewojewoda', 'wicewojewody', 'wicewojewodow',
+    'wojewoda', 'wojewody', 'wojewodow', 'wojewodowie',
+    'wicewojewoda', 'wicewojewody', 'wicewojewodow', 'wicewojewodowie',
     'voivode', 'provincial governor',
   ],
   wojt: [
-    'wojt', 'wojta', 'wojtow',
+    'wojt', 'wojta', 'wojtow', 'wojtowie',
     'wojt gminy', 'wojta gminy', 'wojtow gminy',
     'wojcina', 'wojciny',
     'rural mayor', 'head of a rural municipality',
   ],
   burmistrz: [
-    'burmistrz', 'burmistrza', 'burmistrzow',
+    'burmistrz', 'burmistrza', 'burmistrzow', 'burmistrzowie',
     'burmistrzyni', 'burmistrzyn',
-    'prezydent miasta', 'prezydenta miasta', 'prezydentow miast',
+    'prezydent miasta', 'prezydenta miasta', 'prezydentow miast', 'prezydenci miast',
     'mayor', 'city mayor',
   ],
   sedzia: [
-    'sedzia', 'sedziego', 'sedziow',
+    'sedzia', 'sedziego', 'sedziow', 'sedziowie',
     'sedzi', 'sedzina', 'sedziny',
     'sedzia sadu', 'sedziego sadu', 'sedziow sadu',
     'judge',
   ],
   prokurator: [
-    'prokurator', 'prokuratora', 'prokuratorow',
+    'prokurator', 'prokuratora', 'prokuratorow', 'prokuratorzy',
     'prokuratorka', 'prokuratorki', 'prokuratorek',
     'prosecutor',
   ],
   'kurator-sadowy': [
-    'kurator sadowy', 'kuratora sadowego', 'kuratorow sadowych',
+    'kurator sadowy', 'kuratora sadowego', 'kuratorow sadowych', 'kuratorzy sadowi',
     'kuratorka sadowa', 'kuratorki sadowej', 'kuratorek sadowych',
-    'kurator zawodowy', 'kuratora zawodowego', 'kuratorow zawodowych',
+    'kurator zawodowy', 'kuratora zawodowego', 'kuratorow zawodowych', 'kuratorzy zawodowi',
     'kuratorka zawodowa', 'kuratorki zawodowej', 'kuratorek zawodowych',
     'probation officer', 'court probation officer',
   ],
@@ -1404,13 +1404,13 @@ interface FuzzySuggestion {
 }
 
 const STATUTORY_INFLECTION_ENDING_RX =
-  /^(?:[aeiouy]|em|om|ow|ie|ej|im|ym|iu|ia|io|iem|owi|ami|ach|ego|emu|ich|ych|ymi|imi|iom|iow|iej)$/;
+  /^(?:[aeiouy]|em|om|ow|ie|ej|im|ym|iu|ia|io|zy|iem|owi|ami|ach|ego|emu|ich|ych|ymi|imi|iom|iow|iej)$/;
 // English institution noun that is edit-distance 1 from Polish genitive "ministra".
 const STATUTORY_FUZZY_BLOCK = new Set(['ministry']);
 // Different words one edit away from a statutory title (e.g. rezydent vs prezydent, premie vs premier).
 const STATUTORY_FUZZY_BLOCK_RX = /^(?:rezydent\w*|premi(?:e|i|om|ami|ach))$/;
 const STATUTORY_FOLLOWING_QUALIFIER_RX =
-  /^(?:of (?:a |the )?)?(?:firm[ayie]?|spolk[aiye]|spolek|korporacj[ai]|przedsiebiorstw[ao]|zarzad[u]?|grup[ay]|bank[u]?|holding[u]?|fundacj[ai]|stowarzyszeni[ae]|klub[u]?|uczelni|uniwersytet[u]?|company|corp|corporation|enterprise|group|board|foundation|association|university|film(?:u|ow[aej])?|gr[ay]|ksiazk[ai]|serial[u]?|spektakl[u]?|sztuk[ai]|teatraln[aej]|plyt[ay]|album[u]?|utwor[u]?|produkt[u]?|telefon[u]?|aut[ao]|samochod[u]?|model[u]?|kolekcj[ai]|sezon[u]?|odcink[au]|aplikacj[ai]|uslug[ai]|wydarzeni[ae]|mark[ai]|kinow[aej]|movie|game|book|series|show|product|launch|release|season|episode|app)\b/;
+  /^(?:of (?:a |the )?)?(?:firm[ayie]?|spolk[aiye]|spolek|korporacj[ai]|przedsiebiorstw[ao]|zarzad[u]?|grup[ay]|bank[u]?|holding[u]?|fundacj[ai]|stowarzyszeni[ae]|klub[u]?|uczelni|uniwersytet[u]?|company|corp|corporation|enterprise|group|board|foundation|association|university|film(?:u|ow[aej]?)?|gr[ay]|ksiazk[ai]|serial[u]?|spektakl[u]?|sztuk[ai]|teatraln[aej]|plyt[ay]|album[u]?|utwor[u]?|produkt[u]?|telefon[u]?|aut[ao]|samochod[u]?|model[u]?|kolekcj[ai]|sezon[u]?|odcink[au]|aplikacj[ai]|uslug[ai]|wydarzeni[ae]|mark[ai]|kinow[aej]|movie|game|book|series|show|product|launch|release|season|episode|app)\b/;
 
 function isFollowedByStatutoryDisqualifier(text: string, phrase: string): boolean {
   if (!phrase) return false;
