@@ -54,7 +54,7 @@ const { zlecenie } = await import('../src/lib/zlecenie.ts');
 const { assertAllowedKeys, createEnvelope, getCurrentRatesYear, MAX_KEY_LENGTH, provenance, SITE_ORIGIN, ToolInputError, withUtm } = await import('../mcp/src/envelope.ts');
 const { callMcpTool } = await import('../mcp/src/tools.ts');
 const { ALIASES } = await import('../mcp/src/occupations.ts');
-const { describeRole, describeStatutory, roleCopyRevision, statutoryCopyRevision } = await import('../mcp/src/occupation-copy.ts');
+const { describeRole, describeStatutory, fmtPln, roleCopyRevision, statutoryCopyRevision } = await import('../mcp/src/occupation-copy.ts');
 const { reviewedRoleCopy, reviewedStatutoryCopy } = await import('../mcp/src/occupation-copy-revisions.ts');
 const workerModule = await import('../mcp/src/index.ts');
 const worker = workerModule.default;
@@ -1883,6 +1883,8 @@ test('Occupation pay handles conflicting identifiers, statutory roles, source da
   assert.equal(progPay.data.canonicalUrl, undefined);
   assert.equal(progPay.data.netAndEmployerCostAtMedian.employerCostRounded10, employerCost(expectedGus251.median));
   assert.match(progPay.method, /October 2024/);
+  assert.doesNotMatch(progPay.method, /raised values below the current full-time minimum wage/i);
+  assert.match(progPay.method, /nearest PLN 10\.$/);
 
   const { envelope: nursePay } = await callToolHttp('get_occupation_salary', { slug: 'pielegniarka' });
   assert.equal(nursePay.data.statutoryMinimum.type, 'statutory');
@@ -1902,6 +1904,10 @@ test('Occupation pay handles conflicting identifiers, statutory roles, source da
   assert.ok(lowBand.data.bandEstimate.unflooredLowGross < T2027.minWage);
   assert.equal(typeof lowBand.data.bandEstimate.unflooredMidGross, 'number');
   assert.equal(typeof lowBand.data.bandEstimate.unflooredHighGross, 'number');
+  assert.ok(
+    lowBand.method.includes(`and raised values below the current full-time minimum wage to ${fmtPln(T2027.minWage)} gross.`),
+    `Expected lowBand.method to disclose the ${fmtPln(T2027.minWage)} minimum-wage floor, got: ${lowBand.method}`,
+  );
   const flooredGroup = gusJson.groups.find((g) => Math.round((g.d[0] * INDEX.factor) / 10) * 10 < T2027.minWage);
   if (flooredGroup) {
     const { envelope: flooredPay } = await callToolHttp('get_occupation_salary', { code: flooredGroup.c });
