@@ -4459,3 +4459,71 @@ test('find_occupation slices places by offset and routes Polish regional/nationa
     assert.deepEqual(envelope.nextSteps, [], query);
   }
 });
+
+test('find_occupation resolves work-context tax, career-stage, work-mode, and industry queries while preserving clarify_region guardrails', async () => {
+  for (const [query, expected] of [
+    ['programista na JDG', { code: '251' }],
+    ['programista na ryczałcie', { code: '251' }],
+    ['programista na fakturę', { code: '251' }],
+    ['programista na działalności', { code: '251' }],
+    ['programista stacjonarnie', { code: '251' }],
+    ['lekarz rezydent', { code: '221' }],
+    ['lekarz na rezydenturze', { code: '221' }],
+    ['nauczyciel na stażu', { code: '234' }],
+    ['pielęgniarka oddziałowa', { code: '222' }],
+    ['software engineer contractor', { code: '251' }],
+    ['żołnierz w wojsku', { roleSlug: 'zolnierz' }],
+    ['programista w fintechu', { code: '251' }],
+    ['programista w e-commerce', { code: '251' }],
+    ['software engineer in AI', { code: '251' }],
+    ['software engineer in banking', { code: '251' }],
+    ['nauczyciel w edukacji', { code: '234' }],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, undefined, query);
+    assert.equal(envelope.data.detectedContext.region, 'polska', query);
+    assert.ok(envelope.data.matches.length > 0, query);
+    assert.ok(envelope.nextSteps.length > 0, query);
+    if (expected.code) {
+      assert.ok(envelope.data.matches.some(({ code }) => code === expected.code), query);
+    }
+    if (expected.roleSlug) {
+      assert.equal(envelope.data.matches[0]?.roleSlug, expected.roleSlug, query);
+    }
+  }
+
+  // Genuine unknown places, capitalized bare tails, explicit location cues, and multi-word proper place names still clarify_region.
+  for (const query of [
+    'programista w Narnii',
+    'lekarz Augsburg',
+    'lekarz Rezydent',
+    'pielęgniarka Oddziałowa',
+    'lekarz Dermatolog',
+    'programista dermatolog',
+    'nurse PHP',
+    'nurse in Spring, TX',
+    'programista, miasto: agencja',
+    'programista, miasto: fintech',
+    'programista, miasto: JDG',
+    'software engineer in Ai City',
+    'software engineer in Banking Park',
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, 'clarify_region', query);
+    assert.equal(envelope.data.detectedContext.region, null, query);
+    assert.deepEqual(envelope.data.matches, [], query);
+    assert.deepEqual(envelope.nextSteps, [], query);
+  }
+
+  // Non-place work contexts are still rejected when passed as explicit region inputs.
+  for (const invalidRegion of ['na JDG', 'w fintechu', 'w wojsku', 'w edukacji']) {
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', {
+      slug: 'programista',
+      region: invalidRegion,
+    });
+    assert.equal(rawResult.isError, true, invalidRegion);
+    assert.equal(envelope.data, undefined, invalidRegion);
+  }
+});

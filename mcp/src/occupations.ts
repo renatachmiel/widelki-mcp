@@ -167,6 +167,15 @@ interface PhraseCandidate {
   addedEnglish?: true;
 }
 
+// Shared lexical stems reused across occupation matchers, seniority/contract cues, and work-context allowlists.
+const SHARED_WORK_STEMS = {
+  military: 'wojsk',
+  internship: 'staz',
+  education: 'edukacj',
+  resident: 'rezydent',
+  invoice: 'faktur',
+} as const;
+
 const RAW_PHRASE_CANDIDATES: PhraseCandidate[] = [];
 
 // Uniformed services.
@@ -189,7 +198,8 @@ const UNIFORMED_PHRASES: Record<string, string[]> = {
     'zolnierz', 'zolnierza', 'zolnierzy',
     'zolnierka', 'zolnierki', 'zolnierek',
     'zolnierz zawodowy', 'zolnierza zawodowego', 'zolnierzy zawodowych',
-    'wojsko', 'wojska', 'wojsko polskie', 'wojska polskiego',
+    `${SHARED_WORK_STEMS.military}o`, `${SHARED_WORK_STEMS.military}a`,
+    `${SHARED_WORK_STEMS.military}o polskie`, `${SHARED_WORK_STEMS.military}a polskiego`,
     'szeregowy', 'szeregowego', 'szeregowych',
     'soldier', 'professional soldier', 'polish army',
   ],
@@ -519,7 +529,7 @@ export const LEVELS: Record<LevelKey, { n: string; lo: number; mid: number; hi: 
 const LEVEL_RX: [LevelKey, RegExp][] = [
   ['lead', /\b(lead|leader|principal|staff|ekspert|expert|glowny|naczelny)\b/],
   ['senior', /\b(senior|sr|starszy|starsza|doswiadczony|doswiadczona)\b/],
-  ['junior', /\b(junior|jr|mlodszy|mlodsza|poczatkujacy|poczatkujaca|entry[ -]level|stazysta|stazystka|staz|intern|internship|trainee|praktykant|asystent|absolwent)\b/],
+  ['junior', new RegExp(`\\b(junior|jr|mlodszy|mlodsza|poczatkujacy|poczatkujaca|entry[ -]level|${SHARED_WORK_STEMS.internship}ysta|${SHARED_WORK_STEMS.internship}ystka|${SHARED_WORK_STEMS.internship}|intern|internship|trainee|praktykant|asystent|absolwent)\\b`)],
   ['mid', /\b(mid|regular|samodzielny|samodzielna)\b/],
 ];
 const LEVEL_STRIP_RX = new RegExp(LEVEL_RX.map(([, rx]) => rx.source).join('|'), 'g');
@@ -857,16 +867,18 @@ const EXPLICIT_LOCATION_CUE = /^(?:miejsce pracy|miasto|work location|city)\s*:/
 const EXPLICIT_LOCATION_PREFIX = /^(?:(?:w|we|in|na)\s+)?(?:(?:mieście|miescie|miasto|miejscowości|miejscowosci|wsi|gminie|powiecie|woj\.?|województwie|wojewodztwie|city of|the city of|the region of)\s+)/iu;
 // Common uses of the same prepositions that express work context rather than geography.
 const NON_PLACE_CONTEXT = new RegExp('^(?:' + [
-  'b2b|uop|ppk|pit|zus|bez|z|ze|(?:(?:pol|czesc|czesci|pelen|pelny|pelnym|niepelny|niepelnym) )?etat\\w*|kontrak\\w*|umow\\w*|zlecen\\w*',
+  `b2b|jdg|uop|ppk|pit|zus|bez|z|ze|(?:(?:pol|czesc|czesci|pelen|pelny|pelnym|niepelny|niepelnym) )?etat\\w*|kontrak\\w*|umow\\w*|zlecen\\w*`,
+  `ryczal(?:t(?:u|owi|em|y|ow|om|ami|ach|ow\\w*)?|cie)|${SHARED_WORK_STEMS.invoice}(?:a|y|ze|e|ach|ami|om|ow\\w*)?|dzialalnosc(?:i|ia|iach|iami|iom)?`,
+  `${SHARED_WORK_STEMS.resident}ur(?:a|y|ze|e|ach|ami|om)?|${SHARED_WORK_STEMS.internship}(?:u|em|e|ach|ami|om|ow|yst\\w*)?`,
   'branz\\w*|sektor\\w*|zawod\\w*|rol[iea]|stanowisk\\w*|firm(?:a|y|ie|e|ach|ami|om)?|spol(?:ce|ki|ka|kach|ke)|korporacj(?:i|a|e|ach|ami)?|korpo',
   'bank(?:u|ach|iem|i|ow|owosci)?|sklep(?:ie|u|ach|y|em|ow)?|magazyn(?:ie|u|ach|y|em|ow)?|biur(?:ze|a|o|ach|em)?|szpital(?:u|ach|a|e|em|i|ny\\w*)?|szkol(?:e|y|a|ach|ni\\w*|eni\\w*)?|urzed(?:zie|u|ach|y|em|ow)?|fabry(?:ce|ki|ka|k|kach|ke)|gastronomi[ia]',
   'przedszkol(?:u|e|a|ach|i)?|hotel(?:u|e|i|ach|em|arstw\\w*)?|startup(?:ie|u|y|ach|em|ow)?|software[ -]hous(?:e|ie|u|em|ach|y|ow)?|agencj(?:i|a|e|ach|ami)?|galeri(?:i|a|e|ach|ami)? handlow\\w*|aso|restauracj(?:i|a|e|ach|ami)?|zlobk(?:u|ach|i|iem|ow)?|apte(?:ce|ki|ka|k|kach|ke)|kancelari(?:i|a|e|ach|ami)?|gabine(?:cie|tu|ty|tach|tem|tow|t)|warszta(?:cie|tu|ty|tach|tem|tow|t)',
   'uczelni(?:ach|ami|om|i|a|e)?|uniwersyte(?:cie|tu|ty|tach|tem|tow|t)|liceum|technikum|laboratori(?:um|ach|ow|ami)?|hurtowni(?:i|a|e|ach|ami)?|piekarni(?:i|a|e|ach|ami)?|cukierni(?:i|a|e|ach|ami)?|kawiarni(?:i|a|e|ach|ami)?|kuchni(?:i|a|e|ach|ami)?|salon(?:ie|u|y|ach|em|ow)?|serwis(?:ie|u|y|ach|em|ow)?|zaklad(?:zie|u|y|ach|em|ow)?|budow(?:ie|y|a|e|ach|l\\w*)?|poradni(?:i|a|e|ach|ami)?|sanatori(?:um|ach|ow|ami)?|hospicj(?:um|ach|ow|ami)?',
   'oddzial(?:e|u|ach|y|em|ow)?|opie(?:ce|ki|ka|ke)|klini(?:ce|ki|ka|kach|ke)|przychodni(?:ach|ami|i|a|e)?|placow(?:ce|ki|ka|kach|ke)|domu|delegac\\w*|sor|icu|unit|ward',
   'palliative care|intensive care|critical care|primary care|emergency medicine|family medicine|paediatrics|pediatrics|oncology|anaesthesia|anesthesia|surgery',
-  'medycyn\\w*|budownictw\\w*|logistyc\\w*|transpor(?:cie|tu|tem|t)|produkc\\w*|jezyk\\w*|pracy|ochronie zdrowia|it|qa|hr',
+  `medycyn\\w*|budownictw\\w*|logistyc\\w*|transpor(?:cie|tu|tem|t)|produkc\\w*|jezyk\\w*|pracy|ochronie zdrowia|it|qa|hr|${SHARED_WORK_STEMS.military}(?:o|a|u|iem|ach|ami|om)?|${SHARED_WORK_STEMS.education}(?:i|a|e|ach|ami|om|yjn\\w*)?|fintech(?:u|em|y|ach|ami|om|ow\\w*)?|e[- ]?commerc(?:e|ie|u)?`,
   'finans\\w*|marketing\\w*|sprzedaz\\w*|administrac\\w*|ubezpieczen\\w*|ksiegowosci|podatk\\w*',
-  'zdaln\\w*|hybryd\\w*|tryb\\w*|form\\w*|system\\w*|wymiar\\w*|godzin\\w*|miesiac\\w*|rok\\w*|czas\\w*',
+  'zdaln\\w*|hybryd\\w*|stacjonarn(?:ie|y|a|e|ym|ej|ych|ego|emu|ymi)?|tryb\\w*|form\\w*|system\\w*|wymiar\\w*|godzin\\w*|miesiac\\w*|rok\\w*|czas\\w*',
   'okres(?:ie|u|em)? (?:probn\\w*|wypowiedzenia)|start|trakcie (?:studiow|nauki|pracy|stazu|praktyk|szkolenia|kursu)',
   '(?:(?:nocn\\w*|dzienn\\w*|porann\\w*|popoludniow\\w*|pierwsz\\w*|drug\\w*|trzeci\\w*) )?zmian(?:e|y|a|ie|ach|ami|om)?',
   'stycz\\w*|lut\\w*|marcu|kwiet\\w*|maju|czerwc\\w*|lipcu|sierp\\w*|wrzes\\w*|pazdzier\\w*|listopad\\w*|grud\\w*',
@@ -878,9 +890,9 @@ const NON_PLACE_CONTEXT = new RegExp('^(?:' + [
 // English workplace and context nouns must match the whole normalized phrase so multi-word
 // proper place names such as "College Station" or "University Park" are not swallowed.
 const NON_PLACE_EXACT = new RegExp('^(?:' + [
-  'tech|industry|sector|finance|marketing|sales|healthcare|health care|hospitals?|company|firm|office|warehouse|school|clinic|english|german',
+  'tech|industry|sector|finance|banking|fintech|e[- ]?commerce|ai|marketing|sales|healthcare|health care|hospitals?|company|firm|office|warehouse|school|clinic|english|german',
   'kindergartens?|restaurants?|nursery|preschool|bakery|cafe|kitchen|pharmacy|workshop|factory|university|college|laboratory|lab|agency|studio',
-  'remote|person|practice|cash',
+  'remote|person|practice|cash|contractor',
 ].join('|') + ')$');
 
 const IT_CODES = new Set(['133', '212', '215', '216', '242', '251', '252', '351', '352']);
@@ -956,7 +968,7 @@ const BARE_SPECIALISATION = new RegExp('^(?:' + [
   // Polish school subjects (nominative and genitive forms).
   'matematyk\\w*|fizyk\\w*|chemi\\w*|biologi\\w*|geografi\\w*|histori\\w*|informatyk\\w*',
   'polskiego|angielskiego|niemieckiego|francuskiego|hiszpanskiego|wloskiego|rosyjskiego',
-  'wf|wfu|plastyk\\w*|muzyk\\w*|religi\\w*|etyk\\w*|przyrod\\w*|wos|wosu|filozofi\\w*|ekonomi\\w*|przedsiebiorczosci|techniki|edukacji',
+  `wf|wfu|plastyk\\w*|muzyk\\w*|religi\\w*|etyk\\w*|przyrod\\w*|wos|wosu|filozofi\\w*|ekonomi\\w*|przedsiebiorczosci|techniki|${SHARED_WORK_STEMS.education}i`,
   // English school subjects.
   'math|maths|mathematics|physics|chemistry|biology|geography|history|literature|science|art|music|economics|philosophy|spanish|french|italian|polish',
   // Common Polish specialisation adjectives (all genders/cases).
@@ -966,7 +978,7 @@ const BARE_SPECIALISATION = new RegExp('^(?:' + [
   'anestezjologiczn\\w*|ortopedyczn\\w*|neurologiczn\\w*|terenow\\w*|zawodow\\w*|miedzynarodow\\w*|krajow\\w*',
   'hotelow\\w*|restauracyjn\\w*|mobiln\\w*|webow\\w*|chmurow\\w*|systemow\\w*|sieciow\\w*|bazodanow\\w*',
   'sanitarn\\w*|elektryczn\\w*|mechaniczn\\w*|chemiczn\\w*|gospodarcz\\w*|procesow\\w*|biznesow\\w*',
-  'manualn\\w*|behawioraln\\w*|wspomagajac\\w*|dyplomowan\\w*|mianowan\\w*|kontraktow\\w*|etatow\\w*|zmianow\\w*',
+  'manualn\\w*|behawioraln\\w*|wspomagajac\\w*|dyplomowan\\w*|mianowan\\w*|kontraktow\\w*|etatow\\w*|zmianow\\w*|stacjonarnie',
   // Common English specialisation adjectives.
   'industrial|commercial|residential|clinical|pediatric|paediatric|surgical|dental|medical|cardiac|psychiatric',
   'orthopedic|orthopaedic|neurological|forensic|corporate|criminal|family|tax|financial|elementary|primary|secondary',
@@ -974,7 +986,8 @@ const BARE_SPECIALISATION = new RegExp('^(?:' + [
   'structural|environmental|chemical|aerospace|marine|offshore|domestic|international|regional|local|hybrid|onsite|on-site',
 ].join('|') + ')$');
 
-const POLISH_MASCULINE_ADJ = /(?:owy|iczny|yczny|yjny|alny|arny|szkolny|budowlany|mianowany|dyplomowany|wspomagajacy)$/;
+const POLISH_ADJ = /(?:ow[yae]|iczn[yae]|yczn[yae]|yjn[yae]|aln[yae]|arn[yae]|szkoln[yae]|budowlan[yae]|mianowan[yae]|dyplomowan[yae]|wspomagajac[yae])$/;
+const BARE_CAREER_STAGE = new RegExp(`^(?:${SHARED_WORK_STEMS.resident}(?:k[ai])?|${SHARED_WORK_STEMS.internship}yst(?:a|ka)|contractor)$`);
 
 // Recognized technical/domain acronyms that may trail an occupation without a preposition,
 // mapped to the GUS occupation groups where each acronym actually fits (excluding geographic
@@ -1015,7 +1028,7 @@ function isBareNonPlaceToken(tail: string, key: string, roleCodes: Set<string>):
   if (allowedCodes && !/^\p{Lu}\p{Ll}/u.test(tail) && hasAnyCode(roleCodes, allowedCodes)) return true;
   if (!/^\p{Lu}/u.test(tail) && HEALTH_BARE_SPECIALITIES.has(key) && hasAnyCode(roleCodes, HEALTH_CODES)) return true;
   if (BARE_SPECIALISATION.test(key)) return true;
-  if (!/^\p{Lu}/u.test(tail) && POLISH_MASCULINE_ADJ.test(key)) return true;
+  if (!/^\p{Lu}/u.test(tail) && (BARE_CAREER_STAGE.test(key) || POLISH_ADJ.test(key))) return true;
   return false;
 }
 
@@ -1408,7 +1421,7 @@ const STATUTORY_INFLECTION_ENDING_RX =
 // English institution noun that is edit-distance 1 from Polish genitive "ministra".
 const STATUTORY_FUZZY_BLOCK = new Set(['ministry']);
 // Different words one edit away from a statutory title (e.g. rezydent vs prezydent, premie vs premier).
-const STATUTORY_FUZZY_BLOCK_RX = /^(?:rezydent\w*|premi(?:e|i|om|ami|ach))$/;
+const STATUTORY_FUZZY_BLOCK_RX = new RegExp(`^(?:${SHARED_WORK_STEMS.resident}\\w*|premi(?:e|i|om|ami|ach))$`);
 const STATUTORY_FOLLOWING_QUALIFIER_RX =
   /^(?:of (?:a |the )?)?(?:firm[ayie]?|spolk[aiye]|spolek|korporacj[ai]|przedsiebiorstw[ao]|zarzad[u]?|grup[ay]|bank[u]?|holding[u]?|fundacj[ai]|stowarzyszeni[ae]|klub[u]?|uczelni|uniwersytet[u]?|company|corp|corporation|enterprise|group|board|foundation|association|university|film(?:u|ow[aej])?|gr[ay]|ksiazk[ai]|serial[u]?|spektakl[u]?|sztuk[ai]|teatraln[aej]|plyt[ay]|album[u]?|utwor[u]?|produkt[u]?|telefon[u]?|aut[ao]|samochod[u]?|model[u]?|kolekcj[ai]|sezon[u]?|odcink[au]|aplikacj[ai]|uslug[ai]|wydarzeni[ae]|mark[ai]|kinow[aej]|movie|game|book|series|show|product|launch|release|season|episode|app)\b/;
 
@@ -1649,6 +1662,8 @@ const SALARY_ALLOWED_KEYS = ['slug', 'code', 'level', 'region'] as const;
 const GUS_TABLES = 'Table 13 (deciles by occupation group); Table 2 (regional wages in the private sector)';
 const SEARCH_FALLBACK_URL = withUtm('/widelki-dla-stanowiska/');
 
+const B2B_CONTRACT_RX = new RegExp(`\\bb2b\\b|kontrakt|${SHARED_WORK_STEMS.invoice}|\\b(invoice|invoicing|self[ -]employed)\\b`);
+
 export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnvelope<SearchOccupationResult> {
   assertAllowedKeys(rawArgs, SEARCH_ALLOWED_KEYS, 'find_occupation');
 
@@ -1708,7 +1723,7 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
   const unresolvedLocation = unknownPlaces.length > 0 && !explicitBroaderScope;
   const isDeclaredDomestic = !hasComparisonCue && locations.some(({ region }) => region === 'polska');
   let detectedContract: 'uop' | 'b2b' = 'uop';
-  if (/\bb2b\b|kontrakt|faktur|\b(invoice|invoicing|self[ -]employed)\b/.test(qNorm)) detectedContract = 'b2b';
+  if (B2B_CONTRACT_RX.test(qNorm)) detectedContract = 'b2b';
 
   const detectedContext = { level: detectedLevel, region: detectedRegion, contract: detectedContract };
   const availableRegions = ['polska', ...Object.keys(gus.regions)];
