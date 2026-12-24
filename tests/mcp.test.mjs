@@ -581,15 +581,23 @@ test('Penny-level parity across 20 amounts: 2026/2027 employment, PPK, youth rel
     assert.equal(envPpk.data.employerCostAvgMonthly, expected26Ppk.erCost);
 
     const { envelope: envYoung } = await callToolHttp('calculate_net_pay', { amount: gross, year: 2026, under26: true });
+    const expectedYouthMonth = zlecenie(gross, { under26: true }, T).youthMonth;
+    const monthNames = [
+      'January', 'February', 'March', 'April', 'May', 'June',
+      'July', 'August', 'September', 'October', 'November', 'December',
+    ];
     assert.equal(envYoung.data.net, expected26Young.net);
     assert.deepEqual(envYoung.data.months, expected26Young.months);
-    assert.equal(envYoung.data.youthMonth, expected26Young.youthMonth);
-    if (expected26Young.youthMonth) {
-      assert.match(envYoung.explanation, /Under-26 tax relief \(85,528 PLN annual limit\) ends in [A-Z][a-z]+/);
+    assert.equal(envYoung.data.youthMonth, expectedYouthMonth);
+    if (expectedYouthMonth) {
+      assert.match(
+        envYoung.explanation,
+        new RegExp(`Under-26 tax relief \\(85,528 PLN annual limit\\) ends in ${monthNames[expectedYouthMonth - 1]}\\b`),
+      );
       assert.equal(
         envYoung.explanation.match(/take-home pay changes from/g)?.length ?? 0,
-        1,
-        `expected a single January-to-December net change note for ${gross} gross under26`,
+        expected26Young.months[0] === expected26Young.months[11] ? 0 : 1,
+        `expected January-to-December net change note count to match pay change for ${gross} gross under26`,
       );
     } else {
       assert.doesNotMatch(envYoung.explanation, /Under-26 tax relief .* ends in/);
@@ -824,9 +832,27 @@ test('Contract comparison enforces 12-month mandate annual caps (youth, 32% PIT,
     under26: true,
     mandatePit2: true,
   });
+  assert.equal(youngPit2.data.uop.youthMonth, 11);
   assert.equal(youngPit2.data.mandate.selected.youthMonth, 11);
   assert.match(youngPit2.data.assumptions.mandate.note, /85,528 PLN youth, 120,000 PLN PIT, 282,600 PLN ZUS/);
   assert.match(youngPit2.explanation, /month 11/i);
+
+  const { envelope: youngPpk } = await callToolHttp('compare_contracts', {
+    gross: 7_700,
+    year: 2026,
+    under26: true,
+    ppk: true,
+  });
+  assert.equal(youngPpk.data.uop.youthMonth, 11);
+  assert.equal(youngPpk.data.mandate.selected.youthMonth, 12);
+
+  const { envelope: notYoung } = await callToolHttp('compare_contracts', {
+    gross: 8_000,
+    year: 2026,
+    under26: false,
+  });
+  assert.equal(notYoung.data.uop.youthMonth, null);
+  assert.equal(notYoung.data.mandate.selected.youthMonth, null);
 
   const { envelope: student } = await callToolHttp('compare_contracts', {
     gross: 10_000,
@@ -4130,17 +4156,41 @@ test('calculate_net_pay explanation reports under-26 relief expiry without dupli
   );
   assert.equal(envNet.explanation.match(/take-home pay changes from/g)?.length, 1);
 
-  // Relief-end month follows cumulative eligible revenue even when PIT withholding starts a month later (or not at all).
+  // Relief-end month and data.youthMonth both follow cumulative eligible revenue even when PIT withholding starts a month later (or not at all).
   const { envelope: env7850 } = await callToolHttp('calculate_net_pay', {
     amount: 7_850,
     mode: 'gross',
     year: 2027,
     under26: true,
   });
-  assert.equal(env7850.data.youthMonth, 12);
+  assert.equal(env7850.data.youthMonth, 11);
   assert.match(
     env7850.explanation,
     /Under-26 tax relief \(85,528 PLN annual limit\) ends in November, and take-home pay changes from 6,164\.12 PLN in January to 5,681\.12 PLN in December\./,
+  );
+
+  const { envelope: env8000 } = await callToolHttp('calculate_net_pay', {
+    amount: 8_000,
+    mode: 'gross',
+    year: 2027,
+    under26: true,
+  });
+  assert.equal(env8000.data.youthMonth, 11);
+  assert.match(
+    env8000.explanation,
+    /Under-26 tax relief \(85,528 PLN annual limit\) ends in November, and take-home pay changes from/,
+  );
+
+  const { envelope: env8600 } = await callToolHttp('calculate_net_pay', {
+    amount: 8_600,
+    mode: 'gross',
+    year: 2027,
+    under26: true,
+  });
+  assert.equal(env8600.data.youthMonth, 10);
+  assert.match(
+    env8600.explanation,
+    /Under-26 tax relief \(85,528 PLN annual limit\) ends in October, and take-home pay changes from/,
   );
 
   const { envelope: env11k } = await callToolHttp('calculate_net_pay', {
@@ -4149,7 +4199,7 @@ test('calculate_net_pay explanation reports under-26 relief expiry without dupli
     year: 2027,
     under26: true,
   });
-  assert.equal(env11k.data.youthMonth, 9);
+  assert.equal(env11k.data.youthMonth, 8);
   assert.match(
     env11k.explanation,
     /Under-26 tax relief \(85,528 PLN annual limit\) ends in August, and take-home pay changes from 8,637\.63 PLN in January to 7,828\.63 PLN in December\./,
@@ -4161,7 +4211,7 @@ test('calculate_net_pay explanation reports under-26 relief expiry without dupli
     year: 2027,
     under26: true,
   });
-  assert.equal(env7200.data.youthMonth, null);
+  assert.equal(env7200.data.youthMonth, 12);
   assert.equal(env7200.data.deductionsAvgMonthly.pit, 0);
   assert.match(
     env7200.explanation,
@@ -4187,7 +4237,7 @@ test('calculate_net_pay explanation reports under-26 relief expiry without dupli
     under26: true,
     ppk: true,
   });
-  assert.equal(env7100Ppk.data.youthMonth, null);
+  assert.equal(env7100Ppk.data.youthMonth, 12);
   assert.match(
     env7100Ppk.explanation,
     /Under-26 tax relief \(85,528 PLN annual limit\) ends in December\./,
@@ -4214,7 +4264,7 @@ test('calculate_net_pay explanation reports under-26 relief expiry without dupli
     under26: true,
     ppk: true,
   });
-  assert.equal(env7700Ppk.data.youthMonth, 12);
+  assert.equal(env7700Ppk.data.youthMonth, 11);
   assert.match(
     env7700Ppk.explanation,
     /Under-26 tax relief \(85,528 PLN annual limit\) ends in November, and take-home pay changes from/,
