@@ -1860,9 +1860,23 @@ test('Occupation pay handles conflicting identifiers, statutory roles, source da
 
   const { rawResult: mismatchPolice } = await callToolHttp('get_occupation_salary', { slug: 'policjant', code: '541' });
   assert.equal(mismatchPolice.isError, true);
+  assert.match(mismatchPolice.structuredContent.error, /Pass slug "policjant" or code "541" separately/);
+
+  const { rawResult: invalidPolice } = await callToolHttp('get_occupation_salary', { slug: 'policjant', code: '999' });
+  assert.equal(invalidPolice.isError, true);
+  assert.match(invalidPolice.structuredContent.error, /"999" is not a valid GUS group code/);
+  assert.match(invalidPolice.structuredContent.error, /Pass only slug "policjant" or call find_occupation/);
+  assert.doesNotMatch(invalidPolice.structuredContent.error, /code "999" separately/);
 
   const { rawResult: mismatchJudge } = await callToolHttp('get_occupation_salary', { slug: 'sedzia', code: '331' });
   assert.equal(mismatchJudge.isError, true);
+  assert.match(mismatchJudge.structuredContent.error, /Call the tool with slug "sedzia" or code "331" separately/);
+
+  const { rawResult: invalidJudge } = await callToolHttp('get_occupation_salary', { slug: 'sedzia', code: '999' });
+  assert.equal(invalidJudge.isError, true);
+  assert.match(invalidJudge.structuredContent.error, /unknown GUS group code "999"/);
+  assert.match(invalidJudge.structuredContent.error, /Pass only slug "sedzia" or call find_occupation/);
+  assert.doesNotMatch(invalidJudge.structuredContent.error, /code "999" separately/);
 
   const { envelope: searchPolice } = await callToolHttp('find_occupation', { query: 'policjant' });
   assert.equal(searchPolice.data.matches[0].kind, 'statutory_uniformed');

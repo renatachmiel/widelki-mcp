@@ -2206,7 +2206,9 @@ export function getOccupationSalaries(rawArgs: Record<string, unknown>): McpTool
   if (slug && uniformedBySlug.has(slug)) {
     if (rawCode) {
       throw new ToolInputError(
-        `"${slug}" has no GUS survey group. Pass slug "${slug}" or code "${rawCode}" separately.`,
+        byCode.has(rawCode)
+          ? `"${slug}" has no GUS survey group. Pass slug "${slug}" or code "${rawCode}" separately.`
+          : `"${slug}" has no GUS survey group, and "${rawCode}" is not a valid GUS group code. Pass only slug "${slug}" or call find_occupation for a valid code.`,
       );
     }
     return buildStatutoryResponse(uniformedBySlug.get(slug)!, 'statutory_uniformed', salaryContext);
@@ -2218,7 +2220,9 @@ export function getOccupationSalaries(rawArgs: Record<string, unknown>): McpTool
     const hintCode = OFFICIAL_GUS_HINTS[slug];
     if (rawCode && rawCode !== hintCode) {
       throw new ToolInputError(
-        `"${slug}" does not match GUS group code "${rawCode}". Call the tool with slug "${slug}" or code "${rawCode}" separately.`,
+        byCode.has(rawCode)
+          ? `"${slug}" does not match GUS group code "${rawCode}". Call the tool with slug "${slug}" or code "${rawCode}" separately.`
+          : `"${slug}" does not match unknown GUS group code "${rawCode}". Pass only slug "${slug}" or call find_occupation for a valid code.`,
       );
     }
     return buildStatutoryResponse(off, 'statutory_official', salaryContext, hintCode);
