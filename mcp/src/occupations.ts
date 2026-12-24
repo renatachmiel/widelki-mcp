@@ -784,9 +784,12 @@ function employerTail(raw: string, end: number): string {
 function comparisonLocations(query: string, matches: ReturnType<typeof matchedLocations>) {
   if (matches.length < 2) return [];
   const separator = /^\s*(?:(?:i|oraz|czy|lub|vs|versus|a|albo|kontra|w porownaniu z|and|or)(?:\s+(?:we?|in|na|z|ze))?\s*|\/\s*)$/;
+  const leadingGap = /^\s+(?:(?:we?|in|na|z|ze)\s+)?$/;
+  const lastGapIndex = matches.length - 2;
   const connected = matches.slice(1).every(({ index }, i) => {
     const previous = matches[i];
-    return separator.test(query.slice(previous.index + previous.phrase.length, index));
+    const gap = query.slice(previous.index + previous.phrase.length, index);
+    return separator.test(gap) || (i < lastGapIndex && leadingGap.test(gap));
   });
   const explicit = /\b(?:porownaj|porownanie|compare|roznica)\b/.test(query);
   if (!connected && !explicit) return [];
