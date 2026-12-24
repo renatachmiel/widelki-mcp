@@ -2316,7 +2316,7 @@ export function getOccupationSalaries(rawArgs: Record<string, unknown>): McpTool
       checked: UPDATED,
       note: `Average monthly enterprise-sector wage: ${to}, ${fmtPln(INDEX.to.value)}, up from ${fmtPln(INDEX.from.value)} in ${from}; adjustment factor ${fmtNum(INDEX.factor)}.`,
     },
-    ...netPaySources(currentYear, false, false, false),
+    ...netPaySources(currentYear),
   ];
 
   if (matchedRole?.minimum) {

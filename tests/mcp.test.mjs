@@ -473,18 +473,14 @@ test('Rate limit responses include retry and provenance; binding failures hide d
 
 test('Rate year follows the selected ruleset, including on errors, independently of the GUS observation period', async () => {
   const net = (args) => callToolHttp('calculate_net_pay', args);
-  const checkRates = (payload, year, { isComparison = false, isNetPay = false, b2bForm = 'flat_rate' } = {}) => {
+  const checkRates = (payload, year, { isComparison = false, b2bForm = 'flat_rate' } = {}) => {
     assertProvenance(payload, year);
     const sources = payload.source.sources.map((s) => s.url);
     assert.ok(sources.includes(S[`min${year}`].url));
     assert.ok(sources.includes(S[`cap${year}`].url));
     assert.ok(!sources.includes(S[`min${year === 2027 ? 2026 : 2027}`].url));
     if (year === 2027) {
-      if (isNetPay || PIT2027.inForce) {
-        assert.ok(sources.includes(S.pit2027.url), '2027 calculate_net_pay must cite pit2027');
-      } else {
-        assert.ok(!sources.includes(S.pit2027.url), 'non-net-pay 2027 response must omit vetoed pit2027');
-      }
+      assert.ok(sources.includes(S.pit2027.url), '2027 response must cite pit2027 (Sejm print 3293)');
     }
     if (isComparison) {
       if (year === 2027) {
@@ -502,16 +498,17 @@ test('Rate year follows the selected ruleset, including on errors, independently
   };
   const year = 2027;
   const employment = (await net({ amount: 10_000 })).envelope;
-  checkRates(employment, year, { isNetPay: true });
+  checkRates(employment, year);
   const comparisonSteps = employment.nextSteps.filter(({ tool }) => tool === 'compare_contracts');
   assert.equal(comparisonSteps.length, 1);
   assert.match(comparisonSteps[0].description, /2027 rates/);
   assert.equal(comparisonSteps[0].arguments.year, year);
-  checkRates((await net({})).envelope, year, { isNetPay: true });
+  checkRates((await net({})).envelope, year);
   const search = await callToolHttp('find_occupation', { query: 'programista' });
   assertProvenance(search.envelope, null);
   const gus = (await callToolHttp('get_occupation_salary', { code: '251' })).envelope;
   checkRates(gus, year);
+  assert.ok(gus.source.sources.some((s) => s.url === S.pit2027.url), 'get_occupation_salary({code: "251"}) must cite pit2027');
   assert.equal(gus.data.rawDeciles2024.period, '2024-10');
   assert.equal(gus.data.netAndEmployerCostAtMedian.ratesYear, year);
   assert.match(gus.nextSteps.find(({ tool }) => tool === 'compare_contracts').description, /2027 rates/);
@@ -523,17 +520,20 @@ test('Rate year follows the selected ruleset, including on errors, independently
   assert.equal(autoCmp.ratesYear, year);
   assert.equal(autoCmp.data.ratesYear, undefined);
   assert.equal(autoCmp.asOfDate, employment.asOfDate);
+  const cmp8000 = (await callToolHttp('compare_contracts', { gross: 8000, year: 2027 })).envelope;
+  checkRates(cmp8000, 2027, { isComparison: true, b2bForm: 'flat_rate' });
+  assert.ok(cmp8000.source.sources.some((s) => s.url === S.pit2027.url), 'compare_contracts({gross: 8000, year: 2027}) must cite pit2027');
   for (const b2bForm of ['flat_rate', 'flat_tax', 'progressive']) {
     const formCmp = (await callToolHttp('compare_contracts', { gross: 10_000, year: 2027, b2bForm })).envelope;
     checkRates(formCmp, 2027, { isComparison: true, b2bForm });
   }
   for (const explicit of [2026, 2027]) {
     const netRes = (await net({ amount: 10_000, year: explicit })).envelope;
-    checkRates(netRes, explicit, { isNetPay: true });
+    checkRates(netRes, explicit);
     const { rawResult, envelope } = await net({ amount: -1, year: explicit });
     assert.equal(rawResult.isError, true);
     assert.equal(envelope.data, undefined);
-    checkRates(envelope, explicit, { isNetPay: true });
+    checkRates(envelope, explicit);
     const cmpRes = (await callToolHttp('compare_contracts', { gross: 10_000, year: explicit })).envelope;
     checkRates(cmpRes, explicit, { isComparison: true, b2bForm: 'flat_rate' });
     const expectedAsOf = explicit === 2027 ? PIT2027.checked : netRes.source.sources.map((s) => s.checked).sort()[0];

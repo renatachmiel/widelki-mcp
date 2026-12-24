@@ -184,17 +184,10 @@ function englishSource(key: keyof typeof S): SourceItem {
   return { ...S[key], note: SOURCE_NOTES[key] };
 }
 
-export function netPaySources(
-  year: RatesYear,
-  ppk = false,
-  under26 = false,
-  includePit2027 = true,
-): SourceItem[] {
+export function netPaySources(year: RatesYear, ppk = false, under26 = false): SourceItem[] {
   const keys: (keyof typeof S)[] = [
     'zusRates', 'pitScale', 'pitAct', 'healthAct',
-    ...(year === 2026
-      ? (['min2026', 'cap2026'] as const)
-      : (['min2027', 'cap2027', ...(includePit2027 || PIT2027.inForce ? (['pit2027'] as const) : [])] as const)),
+    ...(year === 2026 ? (['min2026', 'cap2026'] as const) : (['min2027', 'cap2027', 'pit2027'] as const)),
   ];
   if (ppk) keys.push('ppkWho');
   if (under26) keys.push('youth', 'kasU26');
@@ -212,7 +205,7 @@ function comparisonSources(year: RatesYear, youth = false, ppk = false, b2bForm?
           'min2027',
           'cap2027',
           ...(b2bForm === 'liniowy' ? (['healthDeduct2027'] as const) : []),
-          ...(PIT2027.inForce ? (['pit2027'] as const) : []),
+          'pit2027',
         ] as const)),
   ];
   if (ppk) keys.push('ppkWho');
