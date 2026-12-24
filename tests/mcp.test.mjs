@@ -4459,3 +4459,90 @@ test('find_occupation slices places by offset and routes Polish regional/nationa
     assert.deepEqual(envelope.nextSteps, [], query);
   }
 });
+
+test('Streamable HTTP accepts valid JSON-RPC 2.0 responses with 202, rejects malformed ones, caps protocol header errors, and exposes schema defaults', async () => {
+  // Standalone JSON-RPC 2.0 result and error responses return HTTP 202 Accepted.
+  for (const [payload, headers, expectedProtocol] of [
+    [{ jsonrpc: '2.0', id: 1, result: {} }, {}, '2025-11-25'],
+    [{ jsonrpc: '2.0', id: 'req-2', result: null }, { 'MCP-Protocol-Version': '2025-03-26' }, '2025-03-26'],
+    [{ jsonrpc: '2.0', id: null, result: { ok: true } }, {}, '2025-11-25'],
+    [{ jsonrpc: '2.0', id: 3, error: { code: -32601, message: 'Method not found' } }, {}, '2025-11-25'],
+    [{ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error', data: { detail: 'eof' } } }, { 'MCP-Protocol-Version': '2024-11-05' }, '2024-11-05'],
+  ]) {
+    const res = await mcpPost(payload, headers);
+    await assertEmptyResponse(res, 202);
+    assert.equal(res.headers.get('MCP-Protocol-Version'), expectedProtocol);
+  }
+
+  // Batches containing only responses (or responses and notifications) return HTTP 202 Accepted.
+  const responseOnlyBatch = await mcpPost([
+    { jsonrpc: '2.0', id: 10, result: {} },
+    { jsonrpc: '2.0', id: '11', error: { code: -32602, message: 'Invalid params' } },
+    { jsonrpc: '2.0', method: 'notifications/initialized' },
+  ]);
+  await assertEmptyResponse(responseOnlyBatch, 202);
+
+  // Mixed batches return HTTP 200 with responses only for requests.
+  const mixedBatch = await mcpPost([
+    { jsonrpc: '2.0', id: 'resp-1', result: { accepted: true } },
+    { jsonrpc: '2.0', id: 101, method: 'ping' },
+    { jsonrpc: '2.0', id: 'resp-2', error: { code: -32000, message: 'Client error' } },
+    { jsonrpc: '2.0', method: 'notifications/initialized' },
+    { jsonrpc: '2.0', id: 102, method: 'tools/list' },
+  ]);
+  assert.equal(mixedBatch.status, 200);
+  const mixedBatchBody = await mixedBatch.json();
+  assert.deepEqual(mixedBatchBody.map(({ id }) => id), [101, 102]);
+  assert.deepEqual(mixedBatchBody[0], { jsonrpc: '2.0', id: 101, result: {} });
+  assert.equal(mixedBatchBody[1].result.tools.length, 4);
+
+  // Malformed response payloads are rejected with JSON-RPC -32600.
+  for (const invalidResponse of [
+    { jsonrpc: '2.0', id: 1, result: {}, error: { code: -32600, message: 'Both present' } },
+    { jsonrpc: '2.0', id: 1 },
+    { jsonrpc: '2.0', result: {} },
+    { jsonrpc: '2.0', error: { code: -32600, message: 'Missing id' } },
+    { jsonrpc: '2.0', id: [], result: {} },
+    { jsonrpc: '2.0', id: {}, result: {} },
+    { jsonrpc: '2.0', id: true, result: {} },
+    { jsonrpc: '2.0', id: 1, error: null },
+    { jsonrpc: '2.0', id: 1, error: 'not an object' },
+    { jsonrpc: '2.0', id: 1, error: [] },
+    { jsonrpc: '2.0', id: 1, error: { code: 1.5, message: 'Non-integer code' } },
+    { jsonrpc: '2.0', id: 1, error: { code: '-32600', message: 'String code' } },
+    { jsonrpc: '2.0', id: 1, error: { message: 'Missing code' } },
+    { jsonrpc: '2.0', id: 1, error: { code: -32600, message: 123 } },
+    { jsonrpc: '2.0', id: 1, error: { code: -32600 } },
+    { jsonrpc: '1.0', id: 1, result: {} },
+  ]) {
+    await assertRpcError(await mcpPost(invalidResponse), 200, -32600, null);
+  }
+
+  // Oversized MCP-Protocol-Version headers are truncated to MAX_KEY_LENGTH in HTTP 400 errors.
+  const longProtocol = 'v'.repeat(500);
+  const longProtocolRes = await mcpPost(
+    { jsonrpc: '2.0', id: 1, method: 'ping' },
+    { 'MCP-Protocol-Version': longProtocol },
+  );
+  assert.equal(longProtocolRes.headers.get('MCP-Protocol-Version'), '2025-11-25');
+  const longProtocolBody = await longProtocolRes.clone().json();
+  assert.equal(
+    longProtocolBody.error.message,
+    `Unsupported MCP protocol version: ${'v'.repeat(MAX_KEY_LENGTH)}`,
+  );
+  const longProtocolData = await assertRpcError(longProtocolRes, 400, -32600, null);
+  assert.deepEqual(longProtocolData.supported, workerModule.SUPPORTED_PROTOCOL_VERSIONS);
+
+  // tools/list exposes minLength: 1 on slug/code and default: 2027 on year without top-level anyOf.
+  const listRes = await mcpPost({ jsonrpc: '2.0', id: 304, method: 'tools/list' });
+  assert.equal(listRes.status, 200);
+  const listBody = await listRes.json();
+  const byName = Object.fromEntries(listBody.result.tools.map((t) => [t.name, t]));
+  assert.equal(byName.get_occupation_salary.inputSchema.properties.slug.minLength, 1);
+  assert.equal(byName.get_occupation_salary.inputSchema.properties.code.minLength, 1);
+  assert.equal(byName.calculate_net_pay.inputSchema.properties.year.default, 2027);
+  assert.equal(byName.compare_contracts.inputSchema.properties.year.default, 2027);
+  for (const tool of listBody.result.tools) {
+    assert.equal(Object.prototype.hasOwnProperty.call(tool.inputSchema, 'anyOf'), false, tool.name);
+  }
+});

@@ -85,11 +85,13 @@ export const TOOLS: McpToolDefinition[] = [
         slug: {
           type: 'string',
           description: 'Canonical occupation slug from find_occupation, e.g. "programista", "ksiegowa", "pielegniarka", "nauczyciel", "policjant" or "sedzia".',
+          minLength: 1,
           maxLength: MAX_SLUG_LENGTH,
         },
         code: {
           type: 'string',
           description: 'GUS occupation group code (KZiS) from find_occupation, e.g. "251", "241", "331" or "222".',
+          minLength: 1,
           maxLength: MAX_CODE_LENGTH,
         },
         level: {
@@ -136,6 +138,7 @@ export const TOOLS: McpToolDefinition[] = [
           type: 'integer',
           enum: [2026, 2027],
           description: 'Tax and contribution rate year (2026 or 2027). Defaults to 2027.',
+          default: 2027,
         },
         ppk: {
           type: 'boolean',
@@ -173,6 +176,7 @@ export const TOOLS: McpToolDefinition[] = [
           type: 'integer',
           enum: [2026, 2027],
           description: 'Tax and contribution rate year (2026 or 2027). Defaults to 2027.',
+          default: 2027,
         },
         gross: {
           type: 'number',
