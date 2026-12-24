@@ -141,8 +141,8 @@ function parseFlatRate(val: unknown): number {
       'Enter the flat rate in b2bFlatRate as a decimal (for example, 0.12 for 12% or 0.085 for 8.5%).',
     );
   }
-  const normalized = val >= 2 && val <= 17 ? Math.round((val / 100) * 10_000) / 10_000 : Math.round(val * 10_000) / 10_000;
-  const matched = ALLOWED_FLAT_RATES.find((r) => Math.abs(r - normalized) < 1e-6);
+  const normalized = val >= 2 && val <= 17 ? val / 100 : val;
+  const matched = ALLOWED_FLAT_RATES.find((r) => Math.abs(r - normalized) < 1e-9);
   if (!matched) {
     throw new ToolInputError(
       'Unsupported value for b2bFlatRate. Statutory flat rates: 0.02 (2%), 0.03 (3%), 0.055 (5.5%), 0.085 (8.5%), 0.10 (10%), 0.12 (12%), 0.125 (12.5%), 0.14 (14%), 0.15 (15%), 0.17 (17%).',

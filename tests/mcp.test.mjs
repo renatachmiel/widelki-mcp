@@ -2433,6 +2433,43 @@ test('compare_contracts b2bFlatRate schema stays compatible with percent-form in
   }
 });
 
+test('compare_contracts b2bFlatRate accepts all statutory rates in decimal and percent forms and rejects non-statutory boundary values', async () => {
+  const statutoryRates = [
+    [2, 0.02],
+    [3, 0.03],
+    [5.5, 0.055],
+    [8.5, 0.085],
+    [10, 0.1],
+    [12, 0.12],
+    [12.5, 0.125],
+    [14, 0.14],
+    [15, 0.15],
+    [17, 0.17],
+  ];
+
+  for (const [percentRate, decimalRate] of statutoryRates) {
+    for (const inputRate of [decimalRate, percentRate]) {
+      const { rawResult, envelope } = await callToolHttp('compare_contracts', {
+        gross: 15_000,
+        b2bForm: 'flat_rate',
+        b2bFlatRate: inputRate,
+      });
+      assert.equal(rawResult.isError, undefined, `Expected statutory b2bFlatRate ${inputRate} to succeed`);
+      assert.equal(envelope.data.assumptions.b2b.flatRate, decimalRate);
+    }
+  }
+
+  for (const invalidRate of [12.004, 0.12004, 11.996, 8.504, 2.004, 1.996, 16.996, 17.004]) {
+    const { rawResult, envelope } = await callToolHttp('compare_contracts', {
+      gross: 15_000,
+      b2bForm: 'flat_rate',
+      b2bFlatRate: invalidRate,
+    });
+    assert.equal(rawResult.isError, true, `Expected non-statutory b2bFlatRate ${invalidRate} to be rejected`);
+    assert.match(envelope.error, /Unsupported value for b2bFlatRate/);
+  }
+});
+
 test('Indexed phrase and region lookups preserve multi-cue comparisons, punctuation, English suppression, and multi-target aliases', async () => {
   // Multi-cue comparison across many cities; repeated calls confirm hoisted global regex never leaks lastIndex.
   const multiCue = 'Porównaj zarobki: pielęgniarka w Warszawie czy w Krakowie albo w Gdańsku i w Gdyni lub we Wrocławiu vs w Poznaniu oraz w Szczecinie, czy w Lublinie i w Łodzi';
