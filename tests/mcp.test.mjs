@@ -4459,3 +4459,64 @@ test('find_occupation slices places by offset and routes Polish regional/nationa
     assert.deepEqual(envelope.nextSteps, [], query);
   }
 });
+
+test('find_occupation strips compatible location qualifiers without breaking statutory titles or conflicting regions', async () => {
+  // Qualified single-place average pay queries route to regional_pay and preserve primary city URLs.
+  for (const [query, expectedPath] of [
+    ['average salary in Warsaw, Poland', '/zarobki-w-regionie/warszawa/'],
+    ['średnia pensja w Krakowie, Polska', '/zarobki-w-regionie/krakow/'],
+    ['średnia pensja w Krakowie, województwo małopolskie', '/zarobki-w-regionie/krakow/'],
+    ['ile wynosi średnie wynagrodzenie w Gdańsku, pomorskie?', '/zarobki-w-regionie/'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, 'regional_pay', query);
+    assert.equal(new URL(envelope.url).pathname, expectedPath, query);
+    assert.deepEqual(envelope.data.matches, [], query);
+    assert.deepEqual(envelope.nextSteps, [], query);
+  }
+
+  // Qualified single-place median pay query routes to median_pay with the #mediana anchor.
+  {
+    const query = 'mediana zarobków w Warszawie w Polsce';
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, 'median_pay', query);
+    const parsedUrl = new URL(envelope.url);
+    assert.equal(parsedUrl.pathname, '/srednia-krajowa/', query);
+    assert.equal(parsedUrl.hash, '#mediana', query);
+    assert.deepEqual(envelope.data.matches, [], query);
+    assert.deepEqual(envelope.nextSteps, [], query);
+  }
+
+  // Qualified single-place numeric GUS code lookup strips both city and country spans.
+  {
+    const query = '251 w Krakowie, Polska';
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, undefined, query);
+    assert.equal(envelope.data.detectedContext.region, 'małopolskie', query);
+    assert.equal(envelope.data.matches[0]?.kind, 'gus', query);
+    assert.equal(envelope.data.matches[0]?.code, '251', query);
+    assert.equal(envelope.data.matches[0]?.matchQuality, 'exact', query);
+    assert.ok(envelope.nextSteps.length > 0, query);
+  }
+
+  // Statutory official titles containing Poland / Polski continue to match verbatim.
+  for (const query of ['prezydent polski', 'president of poland']) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, undefined, query);
+    assert.equal(envelope.data.matches[0]?.kind, 'statutory_official', query);
+    assert.equal(envelope.data.matches[0]?.roleSlug, 'prezydent', query);
+  }
+
+  // Conflicting non-comparison regions must not silently collapse into one regional average.
+  {
+    const query = 'average salary Warsaw Krakow';
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.notEqual(envelope.data.intent, 'regional_pay', query);
+    assert.notEqual(envelope.data.intent, 'median_pay', query);
+  }
+});
