@@ -3981,11 +3981,28 @@ test('Pre-strip city-mayor routing and bidirectional statutory guards prevent mi
     ['sędzia', 'sedzia'],
     ['sędzia sądu rejonowego', 'sedzia'],
     ['mayor', 'burmistrz'],
+    ['minister finansów', 'minister'],
+    ['minister of finance', 'minister'],
+    ['wiceminister finansów', 'minister'],
+    ['deputy minister of finance', 'minister'],
   ]) {
     const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
     assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, undefined, query);
     assert.equal(envelope.data.matches[0]?.kind, 'statutory_official', query);
     assert.equal(envelope.data.matches[0]?.roleSlug, expectedSlug, query);
+    assert.equal(envelope.data.matches[0]?.matchQuality, 'statutory', query);
+    assert.equal(envelope.data.ambiguous, false, query);
+  }
+
+  // Sports qualifiers only disqualify sedzia/judge, not uniformed statutory roles like policjant
+  {
+    const query = 'policjant sportowy';
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, undefined, query);
+    assert.equal(envelope.data.matches[0]?.kind, 'statutory_uniformed', query);
+    assert.equal(envelope.data.matches[0]?.roleSlug, 'policjant', query);
     assert.equal(envelope.data.matches[0]?.matchQuality, 'statutory', query);
     assert.equal(envelope.data.ambiguous, false, query);
   }

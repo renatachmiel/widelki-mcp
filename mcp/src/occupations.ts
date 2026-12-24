@@ -437,14 +437,13 @@ function startsWithPhrase(text: string): boolean {
 
 function endsWithPhrase(text: string, followingText = ''): boolean {
   if (!text) return false;
-  const disqualifiesStatutory = Boolean(followingText && STATUTORY_FOLLOWING_QUALIFIER_RX.test(followingText));
   let start = text.length;
   for (let count = 0; count < MAX_PHRASE_WORDS; count++) {
     if (start <= 0) return false;
     start = text.lastIndexOf(' ', start - 1);
     const suffix = start < 0 ? text : text.slice(start + 1);
     const beforeSuffix = start < 0 ? '' : text.slice(0, start);
-    const disqualifiedStatutory = disqualifiesStatutory || STATUTORY_PRECEDING_QUALIFIER_RX.test(beforeSuffix);
+    const disqualifiedStatutory = isStatutoryDisqualified(suffix, beforeSuffix, followingText);
     if (PHRASE_SET.has(suffix) && (!disqualifiedStatutory || PHRASE_CODES.has(suffix))) return true;
     if (start < 0) return false;
   }
@@ -1412,14 +1411,44 @@ const STATUTORY_INFLECTION_ENDING_RX =
 const STATUTORY_FUZZY_BLOCK = new Set(['ministry']);
 // Different words one edit away from a statutory title (e.g. rezydent vs prezydent, premie vs premier).
 const STATUTORY_FUZZY_BLOCK_RX = /^(?:rezydent\w*|premi(?:e|i|om|ami|ach))$/;
-const STATUTORY_PRECEDING_QUALIFIER_RX =
-  /(?:^|\s)(?:(?:senior|executive|assistant)\s+vice|vice|wice|corporate|company|sports|football|soccer|basketball|tennis|boxing|match)$/;
+const STATUTORY_PRESIDENT_PHRASE_RX = /\b(?:prezydent\w*|president\w*)\b/;
+const STATUTORY_JUDGE_PHRASE_RX = /\b(?:sedzi\w*|judges?)\b/;
+const STATUTORY_PRECEDING_QUALIFIER_RX = /(?:^|\s)(?:corporate|company)$/;
+const STATUTORY_PRESIDENT_PRECEDING_QUALIFIER_RX =
+  /(?:^|\s)(?:(?:senior|executive|assistant)\s+vice|vice|wice)$/;
+const STATUTORY_JUDGE_PRECEDING_QUALIFIER_RX =
+  /(?:^|\s)(?:sports|football|soccer|basketball|tennis|boxing|match)$/;
 const STATUTORY_FOLLOWING_QUALIFIER_RX =
-  /^(?:(?:of (?:a |the )?)|(?:ds|do spraw) )?(?:firm[ayie]?|spolk[aiye]|spolek|korporacj[ai]|przedsiebiorstw[ao]|zarzad[u]?|grup[ay]|bank[u]?|holding[u]?|fundacj[ai]|stowarzyszeni[ae]|klub[u]?|uczelni|uniwersytet[u]?|company|corp|corporation|enterprise|group|board|foundation|association|university|engineering|sales|marketing|finance|operations|technology|hr|sprzedazy|finansow|marketingu|operacji|sportow\w*|pilkars(?:k\w*|cy)|tenisow\w*|siatkars(?:k\w*|cy)|koszykars(?:k\w*|cy)|hokejow\w*|boksers(?:k\w*|cy)|zawodow|mecz(?:u|ow)?|sports|football|soccer|basketball|tennis|boxing|match|film(?:u|ow[aej])?|gr[ay]|ksiazk[ai]|serial[u]?|spektakl[u]?|sztuk[ai]|teatraln[aej]|plyt[ay]|album[u]?|utwor[u]?|produkt[u]?|telefon[u]?|aut[ao]|samochod[u]?|model[u]?|kolekcj[ai]|sezon[u]?|odcink[au]|aplikacj[ai]|uslug[ai]|wydarzeni[ae]|mark[ai]|kinow[aej]|movie|game|book|series|show|product|launch|release|season|episode|app)\b/;
+  /^(?:of (?:a |the )?)?(?:firm[ayie]?|spolk[aiye]|spolek|korporacj[ai]|przedsiebiorstw[ao]|zarzad[u]?|grup[ay]|bank[u]?|holding[u]?|fundacj[ai]|stowarzyszeni[ae]|klub[u]?|uczelni|uniwersytet[u]?|company|corp|corporation|enterprise|group|board|foundation|association|university|film(?:u|ow[aej])?|gr[ay]|ksiazk[ai]|serial[u]?|spektakl[u]?|sztuk[ai]|teatraln[aej]|plyt[ay]|album[u]?|utwor[u]?|produkt[u]?|telefon[u]?|aut[ao]|samochod[u]?|model[u]?|kolekcj[ai]|sezon[u]?|odcink[au]|aplikacj[ai]|uslug[ai]|wydarzeni[ae]|mark[ai]|kinow[aej]|movie|game|book|series|show|product|launch|release|season|episode|app)\b/;
+const STATUTORY_PRESIDENT_FOLLOWING_QUALIFIER_RX =
+  /^(?:(?:of (?:a |the )?)|(?:ds|do spraw) )?(?:engineering|sales|marketing|finance|operations|technology|hr|sprzedazy|finansow|marketingu|operacji)\b/;
+const STATUTORY_JUDGE_FOLLOWING_QUALIFIER_RX =
+  /^(?:of (?:a |the )?)?(?:sportow\w*|pilkars(?:k\w*|cy)|tenisow\w*|siatkars(?:k\w*|cy)|koszykars(?:k\w*|cy)|hokejow\w*|boksers(?:k\w*|cy)|zawodow|mecz(?:u|ow)?|sports|football|soccer|basketball|tennis|boxing|match)\b/;
 const PREZYDENT_CITY_BEFORE_RX =
   /\bprezydent(?:a|em|owi|ow|om|ami|ach|k[ai]|ek|ce|cie)?(?:\s+(?:miasta|m\s*st))?$/;
 
-function hasStatutoryDisqualifier(text: string, phrase: string): boolean {
+function isStatutoryDisqualified(phrase: string, head: string, tail: string, roleSlug?: string | null): boolean {
+  if ((head && STATUTORY_PRECEDING_QUALIFIER_RX.test(head)) || (tail && STATUTORY_FOLLOWING_QUALIFIER_RX.test(tail))) {
+    return true;
+  }
+  const isPresident = roleSlug ? roleSlug === 'prezydent' : STATUTORY_PRESIDENT_PHRASE_RX.test(phrase);
+  if (isPresident && (
+    (head && STATUTORY_PRESIDENT_PRECEDING_QUALIFIER_RX.test(head))
+    || (tail && STATUTORY_PRESIDENT_FOLLOWING_QUALIFIER_RX.test(tail))
+  )) {
+    return true;
+  }
+  const isJudge = roleSlug ? roleSlug === 'sedzia' : STATUTORY_JUDGE_PHRASE_RX.test(phrase);
+  if (isJudge && (
+    (head && STATUTORY_JUDGE_PRECEDING_QUALIFIER_RX.test(head))
+    || (tail && STATUTORY_JUDGE_FOLLOWING_QUALIFIER_RX.test(tail))
+  )) {
+    return true;
+  }
+  return false;
+}
+
+function hasStatutoryDisqualifier(text: string, phrase: string, roleSlug?: string | null): boolean {
   if (!phrase) return false;
   let foundAny = false;
   for (let start = 0; ;) {
@@ -1432,7 +1461,7 @@ function hasStatutoryDisqualifier(text: string, phrase: string): boolean {
       foundAny = true;
       const head = text.slice(0, i).trimEnd();
       const tail = text.slice(afterIdx).trimStart();
-      if (!STATUTORY_PRECEDING_QUALIFIER_RX.test(head) && !STATUTORY_FOLLOWING_QUALIFIER_RX.test(tail)) return false;
+      if (!isStatutoryDisqualified(phrase, head, tail, roleSlug)) return false;
     }
     start = i + 1;
   }
@@ -1486,7 +1515,7 @@ function suggestCodes(raw: string, maxCount = 5, fullNormalized?: string): Fuzzy
     let sc = 0;
     for (let wi = 0; wi < wordCount; wi++) {
       const w = words[wi];
-      if (isStatutory && hasStatutoryDisqualifier(disqualifierText, w)) continue;
+      if (isStatutory && hasStatutoryDisqualifier(disqualifierText, w, candidate.roleSlug)) continue;
       let bestWordScore = 0;
       for (let ti = 0; ti < tokenCount; ti++) {
         const s = isStatutory ? nearStatutory(w, tokens[ti]) : near(w, tokens[ti]);
@@ -1729,7 +1758,7 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
     const beforeLoc = qNorm.slice(0, index).trimEnd();
     if (!PREZYDENT_CITY_BEFORE_RX.test(beforeLoc)) return false;
     const beforePrezydent = beforeLoc.replace(PREZYDENT_CITY_BEFORE_RX, '').trimEnd();
-    return !STATUTORY_PRECEDING_QUALIFIER_RX.test(beforePrezydent);
+    return !isStatutoryDisqualified('prezydent', beforePrezydent, '', 'prezydent');
   });
   const withoutKnownPlace = compared.length > 1
     ? [...locations].reverse().reduce((remaining, { index, phrase }) =>
@@ -1915,7 +1944,7 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
       !known.addedEnglish && known.phrase.length > cand.phrase.length && hasWord(known.phrase, cand.phrase))) continue;
     if (isCityMayorQuery && cand.kind === 'statutory_official' && cand.roleSlug === 'prezydent') continue;
     if ((cand.kind === 'statutory_uniformed' || cand.kind === 'statutory_official') && (
-      hasStatutoryDisqualifier(qNorm, cand.phrase) ||
+      hasStatutoryDisqualifier(qNorm, cand.phrase, cand.roleSlug) ||
       phraseMatches.some((longer) =>
         (longer.kind === 'statutory_uniformed' || longer.kind === 'statutory_official')
         && longer.phrase.length > cand.phrase.length && hasWord(longer.phrase, cand.phrase))
