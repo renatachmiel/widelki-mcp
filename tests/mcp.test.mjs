@@ -53,7 +53,7 @@ const { group, employerCost, INDEX, UPDATED } = await import('../src/lib/pay.ts'
 const { zlecenie } = await import('../src/lib/zlecenie.ts');
 const { assertAllowedKeys, createEnvelope, getCurrentRatesYear, MAX_KEY_LENGTH, provenance, SITE_ORIGIN, ToolInputError, withUtm } = await import('../mcp/src/envelope.ts');
 const { callMcpTool } = await import('../mcp/src/tools.ts');
-const { ALIASES } = await import('../mcp/src/occupations.ts');
+const { ALIASES, searchOccupations } = await import('../mcp/src/occupations.ts');
 const { describeRole, describeStatutory, roleCopyRevision, statutoryCopyRevision } = await import('../mcp/src/occupation-copy.ts');
 const { reviewedRoleCopy, reviewedStatutoryCopy } = await import('../mcp/src/occupation-copy-revisions.ts');
 const workerModule = await import('../mcp/src/index.ts');
@@ -4458,4 +4458,85 @@ test('find_occupation slices places by offset and routes Polish regional/nationa
     assert.deepEqual(envelope.data.matches, [], query);
     assert.deepEqual(envelope.nextSteps, [], query);
   }
+});
+
+test('Indexed fuzzy search preserves exact, prefix, 1-edit, statutory inflection, disqualifier, and tie-break parity', () => {
+  // Short 3-char exact token in fuzzy fallback (must score exact = 2 before skipping fuzzy buckets).
+  const shortExact = searchOccupations({ query: 'r&d qqqzzz' });
+  assert.deepEqual(shortExact.data.matches.slice(0, 2).map((m) => [m.code, m.matchQuality]), [
+    ['122', 'fuzzy'],
+    ['214', 'fuzzy'],
+  ]);
+
+  // Front-4 character substitution and deletion typos (exercising GUS_DEL1 and GUS_EXACT deletion lookups).
+  for (const query of ['xrogramista', 'pogramista']) {
+    const res = searchOccupations({ query });
+    assert.deepEqual(res.data.matches.slice(0, 3).map((m) => m.code), ['251', '215', '722'], query);
+    assert.ok(res.data.matches.every((m) => m.matchQuality === 'fuzzy'), query);
+  }
+
+  // Adjacent front transposition must NOT match 1-edit GUS or statutory lookups.
+  for (const query of ['rpogramista', 'owjt']) {
+    const res = searchOccupations({ query });
+    assert.deepEqual(res.data.matches, [], query);
+  }
+
+  // Statutory 1-edit typos (4-char and 5-char tokens) and 5-char prefix inflection.
+  for (const [query, expectedSlug] of [
+    ['xojt', 'wojt'],
+    ['xosel', 'posel'],
+    ['psel', 'posel'],
+    ['xrezydent', 'prezydent'],
+    ['prezydentowi', 'prezydent'],
+  ]) {
+    const res = searchOccupations({ query });
+    assert.equal(res.data.matches[0]?.kind, 'statutory_official', query);
+    assert.equal(res.data.matches[0]?.roleSlug, expectedSlug, query);
+    assert.equal(res.data.matches[0]?.matchQuality, 'fuzzy', query);
+  }
+
+  // Blocked statutory lookalikes and disqualified statutory contexts.
+  for (const query of ['ministry', 'rezydent', 'premie', 'premiera gry', 'nieistniejacyzawodxyz qwertzuiop']) {
+    const res = searchOccupations({ query });
+    assert.deepEqual(res.data.matches, [], query);
+  }
+  const disqualifiedStatutory = searchOccupations({ query: 'prezydent firmy' });
+  assert.deepEqual(disqualifiedStatutory.data.matches.map((m) => [m.kind, m.code, m.matchQuality]), [
+    ['gus', '112', 'fuzzy'],
+  ]);
+
+  // Repeated query words and multi-word fuzzy tie-breaking preserve exact ordering.
+  const repeated = searchOccupations({ query: 'progrmista progrmista' });
+  assert.deepEqual(repeated.data.matches.slice(0, 3).map((m) => m.code), ['251', '215', '242']);
+  const multiWord = searchOccupations({ query: 'programistka fullstak w lubuskim' });
+  assert.deepEqual(multiWord.data.matches.map((m) => m.code), ['251', '215', '242', '722', '133']);
+});
+
+test('Indexed fuzzy search keeps 4-query corpus mean latency below 0.25 ms target', () => {
+  const corpus = [
+    'programista',
+    'programistka fullstak w lubuskim',
+    'nieistniejacyzawodxyz qwertzuiop',
+    'prezydenta warszawy',
+  ];
+  // Warm up V8 JIT.
+  for (let i = 0; i < 100; i++) {
+    for (const query of corpus) searchOccupations({ query });
+  }
+  // Take the median across 5 rounds of 200 iterations to dampen GC/scheduler jitter.
+  const roundMeans = [];
+  const iterations = 200;
+  for (let r = 0; r < 5; r++) {
+    const started = performance.now();
+    for (let i = 0; i < iterations; i++) {
+      for (const query of corpus) searchOccupations({ query });
+    }
+    roundMeans.push((performance.now() - started) / (iterations * corpus.length));
+  }
+  roundMeans.sort((a, b) => a - b);
+  const medianMeanMs = roundMeans[Math.floor(roundMeans.length / 2)];
+  assert.ok(
+    medianMeanMs < 0.25,
+    `Expected 4-query corpus median mean latency < 0.25 ms, got ${medianMeanMs.toFixed(4)} ms (rounds: ${roundMeans.map((v) => v.toFixed(4)).join(', ')})`,
+  );
 });

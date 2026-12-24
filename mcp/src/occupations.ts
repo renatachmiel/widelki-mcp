@@ -1272,6 +1272,82 @@ for (const g of gusGroups) {
   }
 }
 
+interface IndexedTokenBucket {
+  token: string;
+  candidates: number[];
+}
+
+const GUS_EXACT = new Map<string, number[]>();
+const STATUTORY_EXACT = new Map<string, number[]>();
+for (let ci = 0; ci < FUZZY_CANDIDATES.length; ci++) {
+  const candidate = FUZZY_CANDIDATES[ci];
+  const exactMap = candidate.kind === 'gus' ? GUS_EXACT : STATUTORY_EXACT;
+  const tokens = candidate.tokens;
+  for (let ti = 0; ti < tokens.length; ti++) {
+    const token = tokens[ti];
+    if (!token) continue;
+    let list = exactMap.get(token);
+    if (!list) {
+      list = [ci];
+      exactMap.set(token, list);
+    } else if (list[list.length - 1] !== ci) {
+      list.push(ci);
+    }
+  }
+}
+
+function addTokenBucket(
+  map: Map<string, IndexedTokenBucket[]>,
+  key: string,
+  entry: IndexedTokenBucket,
+): void {
+  let list = map.get(key);
+  if (!list) {
+    list = [entry];
+    map.set(key, list);
+  } else {
+    list.push(entry);
+  }
+}
+
+const GUS_PREFIX4 = new Map<string, IndexedTokenBucket[]>();
+const GUS_DEL1 = new Map<string, IndexedTokenBucket[]>();
+for (const [token, candidates] of GUS_EXACT) {
+  if (token.length < 4) continue;
+  const entry: IndexedTokenBucket = { token, candidates };
+  addTokenBucket(GUS_PREFIX4, token.slice(0, 4), entry);
+  if (token.length >= 5) {
+    let prevD = '';
+    for (let p = 0; p < 4; p++) {
+      const d = token.slice(0, p) + token.slice(p + 1);
+      if (d === prevD) continue;
+      prevD = d;
+      addTokenBucket(GUS_DEL1, d, entry);
+    }
+  }
+}
+
+const STATUTORY_PREFIX5 = new Map<string, IndexedTokenBucket[]>();
+const STATUTORY_DEL1 = new Map<string, IndexedTokenBucket[]>();
+for (const [token, candidates] of STATUTORY_EXACT) {
+  if (token.length < 4) continue;
+  const entry: IndexedTokenBucket = { token, candidates };
+  if (token.length >= 5) {
+    addTokenBucket(STATUTORY_PREFIX5, token.slice(0, 5), entry);
+  }
+  const maxP = token.length < 5 ? token.length : 5;
+  let prevD = '';
+  for (let p = 0; p < maxP; p++) {
+    const d = token.slice(0, p) + token.slice(p + 1);
+    if (d === prevD) continue;
+    prevD = d;
+    addTokenBucket(STATUTORY_DEL1, d, entry);
+  }
+}
+
+const fuzzyWordScore = new Uint8Array(FUZZY_CANDIDATES.length);
+const fuzzyTotalScore = new Uint16Array(FUZZY_CANDIDATES.length);
+
 function hasWord(text: string, phrase: string): boolean {
   if (!phrase) return false;
   for (let start = 0; ;) {
@@ -1461,35 +1537,143 @@ function nearStatutory(word: string, token: string): number {
   return 0;
 }
 
+function applyFuzzyScore(
+  candidates: number[],
+  score: number,
+  wordTouched: number[],
+): void {
+  for (let i = 0; i < candidates.length; i++) {
+    const ci = candidates[i];
+    const prev = fuzzyWordScore[ci];
+    if (score > prev) {
+      if (prev === 0) wordTouched.push(ci);
+      fuzzyWordScore[ci] = score;
+    }
+  }
+}
+
 function suggestCodes(raw: string, maxCount = 5): FuzzySuggestion[] {
   const normalized = norm(raw);
   const words = normalized
     .split(' ')
     .filter((w) => w.length > 2 && !STOP.has(w) && !CITY_WORDS.has(w) && !LEVEL_RX.some(([, rx]) => rx.test(w)));
   if (!words.length) return [];
-  const best = new Map<string, { candidate: FuzzyCandidate; score: number }>();
+
+  const touched: number[] = [];
+  const wordTouched: number[] = [];
   const wordCount = words.length;
-  for (let c = 0; c < FUZZY_CANDIDATES.length; c++) {
-    const candidate = FUZZY_CANDIDATES[c];
-    const isStatutory = candidate.kind !== 'gus';
-    const tokens = candidate.tokens;
-    const tokenCount = tokens.length;
-    let sc = 0;
-    for (let wi = 0; wi < wordCount; wi++) {
-      const w = words[wi];
-      if (isStatutory && isFollowedByStatutoryDisqualifier(normalized, w)) continue;
-      let bestWordScore = 0;
-      for (let ti = 0; ti < tokenCount; ti++) {
-        const s = isStatutory ? nearStatutory(w, tokens[ti]) : near(w, tokens[ti]);
-        if (s > bestWordScore) {
-          bestWordScore = s;
-          if (s === 2) break;
+
+  for (let wi = 0; wi < wordCount; wi++) {
+    const w = words[wi];
+    const len = w.length;
+
+    // 1. GUS candidates: exact match (all lengths), 4-char prefix bucket, and front-4 1-edit deletions.
+    const gusExact = GUS_EXACT.get(w);
+    if (gusExact) applyFuzzyScore(gusExact, 2, wordTouched);
+    if (len >= 4) {
+      const pref4 = GUS_PREFIX4.get(w.slice(0, 4));
+      if (pref4) {
+        for (let i = 0; i < pref4.length; i++) {
+          const entry = pref4[i];
+          if (entry.token === w) continue;
+          const s = near(w, entry.token);
+          if (s > 0) applyFuzzyScore(entry.candidates, s, wordTouched);
         }
       }
-      sc += bestWordScore;
+      if (len >= 5) {
+        const delSelf = GUS_DEL1.get(w);
+        if (delSelf) {
+          for (let i = 0; i < delSelf.length; i++) {
+            const entry = delSelf[i];
+            const s = near(w, entry.token);
+            if (s > 0) applyFuzzyScore(entry.candidates, s, wordTouched);
+          }
+        }
+        let prevD = '';
+        for (let p = 0; p < 4; p++) {
+          const d = w.slice(0, p) + w.slice(p + 1);
+          if (d === prevD) continue;
+          prevD = d;
+          const delExact = GUS_EXACT.get(d);
+          if (delExact) applyFuzzyScore(delExact, 1, wordTouched);
+          const delBucket = GUS_DEL1.get(d);
+          if (delBucket) {
+            for (let i = 0; i < delBucket.length; i++) {
+              const entry = delBucket[i];
+              if (entry.token === w) continue;
+              const s = near(w, entry.token);
+              if (s > 0) applyFuzzyScore(entry.candidates, s, wordTouched);
+            }
+          }
+        }
+      }
     }
-    if (!sc) continue;
-    const v = sc + candidate.bonus - 0.05 * tokenCount;
+
+    // 2. Statutory candidates: hoist disqualifier check once per query word.
+    if (!isFollowedByStatutoryDisqualifier(normalized, w)) {
+      const statExact = STATUTORY_EXACT.get(w);
+      if (statExact) applyFuzzyScore(statExact, 2, wordTouched);
+      if (len >= 4 && !STATUTORY_FUZZY_BLOCK.has(w) && !STATUTORY_FUZZY_BLOCK_RX.test(w)) {
+        if (len >= 5) {
+          const pref5 = STATUTORY_PREFIX5.get(w.slice(0, 5));
+          if (pref5) {
+            for (let i = 0; i < pref5.length; i++) {
+              const entry = pref5[i];
+              if (entry.token === w) continue;
+              const s = nearStatutory(w, entry.token);
+              if (s > 0) applyFuzzyScore(entry.candidates, s, wordTouched);
+            }
+          }
+        }
+        const statDelSelf = STATUTORY_DEL1.get(w);
+        if (statDelSelf) {
+          for (let i = 0; i < statDelSelf.length; i++) {
+            const entry = statDelSelf[i];
+            const s = nearStatutory(w, entry.token);
+            if (s > 0) applyFuzzyScore(entry.candidates, s, wordTouched);
+          }
+        }
+        const maxP = len < 5 ? len : 5;
+        let prevD = '';
+        for (let p = 0; p < maxP; p++) {
+          const d = w.slice(0, p) + w.slice(p + 1);
+          if (d === prevD) continue;
+          prevD = d;
+          if (len >= 5) {
+            const delExact = STATUTORY_EXACT.get(d);
+            if (delExact) applyFuzzyScore(delExact, 1, wordTouched);
+          }
+          const delBucket = STATUTORY_DEL1.get(d);
+          if (delBucket) {
+            for (let i = 0; i < delBucket.length; i++) {
+              const entry = delBucket[i];
+              if (entry.token === w) continue;
+              const s = nearStatutory(w, entry.token);
+              if (s > 0) applyFuzzyScore(entry.candidates, s, wordTouched);
+            }
+          }
+        }
+      }
+    }
+
+    for (let i = 0; i < wordTouched.length; i++) {
+      const ci = wordTouched[i];
+      if (fuzzyTotalScore[ci] === 0) touched.push(ci);
+      fuzzyTotalScore[ci] += fuzzyWordScore[ci];
+      fuzzyWordScore[ci] = 0;
+    }
+    wordTouched.length = 0;
+  }
+
+  if (!touched.length) return [];
+
+  const best = new Map<string, { candidate: FuzzyCandidate; score: number }>();
+  for (let i = 0; i < touched.length; i++) {
+    const ci = touched[i];
+    const sc = fuzzyTotalScore[ci];
+    fuzzyTotalScore[ci] = 0;
+    const candidate = FUZZY_CANDIDATES[ci];
+    const v = sc + candidate.bonus - 0.05 * candidate.tokens.length;
     const prev = best.get(candidate.key);
     if (!prev || v > prev.score) best.set(candidate.key, { candidate, score: v });
   }
