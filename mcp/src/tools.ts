@@ -85,13 +85,11 @@ export const TOOLS: McpToolDefinition[] = [
         slug: {
           type: 'string',
           description: 'Canonical occupation slug from find_occupation, e.g. "programista", "ksiegowa", "pielegniarka", "nauczyciel", "policjant" or "sedzia".',
-          minLength: 1,
           maxLength: MAX_SLUG_LENGTH,
         },
         code: {
           type: 'string',
           description: 'GUS occupation group code (KZiS) from find_occupation, e.g. "251", "241", "331" or "222".',
-          minLength: 1,
           maxLength: MAX_CODE_LENGTH,
         },
         level: {

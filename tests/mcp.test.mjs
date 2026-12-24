@@ -4533,16 +4533,27 @@ test('Streamable HTTP accepts valid JSON-RPC 2.0 responses with 202, rejects mal
   const longProtocolData = await assertRpcError(longProtocolRes, 400, -32600, null);
   assert.deepEqual(longProtocolData.supported, workerModule.SUPPORTED_PROTOCOL_VERSIONS);
 
-  // tools/list exposes minLength: 1 on slug/code and default: 2027 on year without top-level anyOf.
+  // tools/list omits minLength on get_occupation_salary slug/code (server accepts empty string next to the other identifier)
+  // and exposes default: 2027 on year without top-level anyOf.
   const listRes = await mcpPost({ jsonrpc: '2.0', id: 304, method: 'tools/list' });
   assert.equal(listRes.status, 200);
   const listBody = await listRes.json();
   const byName = Object.fromEntries(listBody.result.tools.map((t) => [t.name, t]));
-  assert.equal(byName.get_occupation_salary.inputSchema.properties.slug.minLength, 1);
-  assert.equal(byName.get_occupation_salary.inputSchema.properties.code.minLength, 1);
+  assert.equal(Object.prototype.hasOwnProperty.call(byName.get_occupation_salary.inputSchema.properties.slug, 'minLength'), false);
+  assert.equal(Object.prototype.hasOwnProperty.call(byName.get_occupation_salary.inputSchema.properties.code, 'minLength'), false);
   assert.equal(byName.calculate_net_pay.inputSchema.properties.year.default, 2027);
   assert.equal(byName.compare_contracts.inputSchema.properties.year.default, 2027);
   for (const tool of listBody.result.tools) {
     assert.equal(Object.prototype.hasOwnProperty.call(tool.inputSchema, 'anyOf'), false, tool.name);
+  }
+
+  // get_occupation_salary accepts an empty string alongside the other identifier.
+  for (const args of [
+    { slug: '', code: '251' },
+    { slug: 'programista', code: '' },
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', args);
+    assert.equal(rawResult.isError, undefined, JSON.stringify(args));
+    assert.equal(envelope.data.code, '251', JSON.stringify(args));
   }
 });
