@@ -1112,6 +1112,31 @@ test('Occupation search computes ambiguity and comparison eligibility before sli
   assert.match(multiCompare.explanation, /Clarify the occupation before comparing the locations\./);
 });
 
+test('Fuzzy occupation search filters aggregate pay words while keeping valid typos', async () => {
+  for (const query of ['średnia pensja dla Wrocławia', 'średnia pensja dla kryptoanalityka']) {
+    const { envelope } = await callToolHttp('find_occupation', { query });
+    assert.deepEqual(envelope.data.matches, [], `${query}: pay words must not produce false fuzzy matches`);
+    assert.equal(envelope.data.ambiguous, false, `${query}: zero matches must not be ambiguous`);
+  }
+
+  const { envelope: typo } = await callToolHttp('find_occupation', { query: 'kosmetyczkaa' });
+  assert.equal(typo.data.matches[0]?.code, '514');
+  assert.equal(typo.data.matches[0]?.matchQuality, 'fuzzy');
+
+  const { envelope: typoWithPayWords } = await callToolHttp('find_occupation', {
+    query: 'średnia pensja dla naucziciela szkoły średniej',
+  });
+  assert.ok(typoWithPayWords.data.matches.length > 0, 'misspelled occupation with pay words should still match');
+  assert.ok(typoWithPayWords.data.matches.some((m) => m.code === '233'), 'should include secondary school teachers (233)');
+  assert.ok(typoWithPayWords.data.matches.every((m) => m.matchQuality === 'fuzzy'));
+
+  const { envelope: typoSingleWithPayWords } = await callToolHttp('find_occupation', {
+    query: 'średnia pensja dla kosmetyczkaa',
+  });
+  assert.equal(typoSingleWithPayWords.data.matches[0]?.code, '514');
+  assert.equal(typoSingleWithPayWords.data.matches[0]?.matchQuality, 'fuzzy');
+});
+
 // Set MCP_REGRESSION_URL to the local Wrangler endpoint to run these same
 // protocol assertions over HTTP in the Workers runtime.
 function callRegionalTool(name, args) {

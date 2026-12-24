@@ -943,7 +943,7 @@ const STOP = new Set([
 ]);
 
 const REGIONAL_PAY_TOKEN = new RegExp(`^${REGIONAL_PAY_WORDS.source}$`);
-const EXTRA_PAY_WORDS = /^(?:compensation|remuneration|income|rates?|ranges?|bands?|brackets?|benchmarks?|bonuses?|stawk\w*|stawek|widelk\w*|widelek|dochod\w*|premi\w*|dodatk\w*)$/;
+const EXTRA_PAY_WORDS = /^(?:compensation|remuneration|income|rates?|ranges?|bands?|brackets?|benchmarks?|bonuses?|stawk\w*|stawek|widelk\w*|widelek|dochod\w*|premi(?:a|i|e|o|om|ami|ach|ow\w*)|dodatk\w*)$/;
 
 function isPayOrQueryWord(key: string): boolean {
   if (STOP.has(key) || REGIONAL_PAY_TOKEN.test(key) || EXTRA_PAY_WORDS.test(key)) return true;
@@ -1465,7 +1465,7 @@ function suggestCodes(raw: string, maxCount = 5): FuzzySuggestion[] {
   const normalized = norm(raw);
   const words = normalized
     .split(' ')
-    .filter((w) => w.length > 2 && !STOP.has(w) && !CITY_WORDS.has(w) && !LEVEL_RX.some(([, rx]) => rx.test(w)));
+    .filter((w) => w.length > 2 && !isPayOrQueryWord(w) && !CITY_WORDS.has(w) && !LEVEL_RX.some(([, rx]) => rx.test(w)));
   if (!words.length) return [];
   const best = new Map<string, { candidate: FuzzyCandidate; score: number }>();
   const wordCount = words.length;
@@ -1944,7 +1944,7 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
 
   // Fall back to fuzzy matching for typos or inflected words.
   if (allMatches.length === 0) {
-    for (const suggestion of suggestCodes(place ? occupationQuery : query, limit)) {
+    for (const suggestion of suggestCodes(occupationQuery, limit)) {
       if (suggestion.kind === 'statutory_uniformed' || suggestion.kind === 'statutory_official') {
         const statutoryMatch = buildStatutoryMatch(suggestion.kind, suggestion.roleSlug!, 'fuzzy');
         if (statutoryMatch) pushMatch(statutoryMatch);
