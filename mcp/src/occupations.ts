@@ -790,9 +790,12 @@ function employerTail(raw: string, end: number): string {
 function comparisonLocations(query: string, matches: ReturnType<typeof matchedLocations>) {
   if (matches.length < 2) return [];
   const separator = /^\s*(?:(?:i|oraz|czy|lub|vs|versus|a|albo|kontra|w porownaniu z|and|or)(?:\s+(?:we?|in|na|z|ze))?\s*|\/\s*)$/;
+  const leadingGap = /^\s+(?:(?:we?|in|na|z|ze)\s+)?$/;
+  const lastGapIndex = matches.length - 2;
   const connected = matches.slice(1).every(({ index }, i) => {
     const previous = matches[i];
-    return separator.test(query.slice(previous.index + previous.phrase.length, index));
+    const gap = query.slice(previous.index + previous.phrase.length, index);
+    return separator.test(gap) || (i < lastGapIndex && leadingGap.test(gap));
   });
   const explicit = /\b(?:porownaj|porownanie|compare|roznica)\b/.test(query);
   if (!connected && !explicit) return [];
@@ -839,6 +842,16 @@ function matchMazoviaScope(query: string) {
   const capital = CAPITAL_REGION.exec(query);
   if (capital) return { region: 'warszawa', name: 'Warsaw capital region', match: capital };
   return null;
+}
+
+function stripLocationSpans(text: string, spans: readonly { index: number; phrase: string }[]): string {
+  return [...spans]
+    .sort((a, b) => b.index - a.index)
+    .reduce(
+      (remaining, { index, phrase }) =>
+        remaining.slice(0, index) + ' ' + remaining.slice(index + phrase.length),
+      text,
+    );
 }
 
 function findRegion(query: string, locations = matchedLocations(query)): { slug: string | null; phrase: string; index: number } {
@@ -949,7 +962,7 @@ const STOP = new Set([
 ]);
 
 const REGIONAL_PAY_TOKEN = new RegExp(`^${REGIONAL_PAY_WORDS.source}$`);
-const EXTRA_PAY_WORDS = /^(?:compensation|remuneration|income|rates?|ranges?|bands?|brackets?|benchmarks?|bonuses?|stawk\w*|stawek|widelk\w*|widelek|dochod\w*|premi\w*|dodatk\w*)$/;
+const EXTRA_PAY_WORDS = /^(?:compensation|remuneration|income|rates?|ranges?|bands?|brackets?|benchmarks?|bonuses?|stawk\w*|stawek|widelk\w*|widelek|dochod\w*|premi(?:a|i|e|o|om|ami|ach|ow\w*)|dodatk\w*)$/;
 
 function isPayOrQueryWord(key: string): boolean {
   if (STOP.has(key) || REGIONAL_PAY_TOKEN.test(key) || EXTRA_PAY_WORDS.test(key)) return true;
@@ -1471,7 +1484,7 @@ function suggestCodes(raw: string, maxCount = 5): FuzzySuggestion[] {
   const normalized = norm(raw);
   const words = normalized
     .split(' ')
-    .filter((w) => w.length > 2 && !STOP.has(w) && !CITY_WORDS.has(w) && !LEVEL_RX.some(([, rx]) => rx.test(w)));
+    .filter((w) => w.length > 2 && !isPayOrQueryWord(w) && !CITY_WORDS.has(w) && !LEVEL_RX.some(([, rx]) => rx.test(w)));
   if (!words.length) return [];
   const best = new Map<string, { candidate: FuzzyCandidate; score: number }>();
   const wordCount = words.length;
@@ -1720,21 +1733,29 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
   const availableRegions = ['polska', ...Object.keys(gus.regions)];
   const availableLevels: LevelKey[] = ['typical', 'junior', 'mid', 'senior', 'lead'];
   const searchBase = { query, detectedContext, availableRegions, availableLevels };
+  const compatibleLocations =
+    detectedRegion !== null &&
+    locations.every(({ region }) => region === detectedRegion || region === 'polska');
   const withoutKnownPlace = compared.length > 1
-    ? [...locations].reverse().reduce((remaining, { index, phrase }) =>
-        remaining.slice(0, index) + ' ' + remaining.slice(index + phrase.length), qNorm)
-    : place && placeIndex >= 0 && detectedRegion !== 'polska'
-      ? qNorm.slice(0, placeIndex) + ' ' + qNorm.slice(placeIndex + place.length)
-      : qNorm;
+    ? stripLocationSpans(qNorm, locations)
+    : compatibleLocations
+      ? stripLocationSpans(qNorm, locations.filter(({ region }) => region !== 'polska'))
+      : place && placeIndex >= 0 && detectedRegion !== 'polska'
+        ? qNorm.slice(0, placeIndex) + ' ' + qNorm.slice(placeIndex + place.length)
+        : qNorm;
   const withoutPlace = explicitBroaderScope ? withoutKnownPlace.replace(norm(unknownPlaces[0]), ' ') : withoutKnownPlace;
   const occupationQuery = withoutPlace.replace(REGIONAL_PAY_WORDS, ' ').replace(/\s+/g, ' ').trim();
 
   const median = /\bmedian(?:a|y|e|ie|owi)?\b/.test(qNorm);
   const average = /\b(?:sredni\w*|przecietn\w*|average|mean)\b/.test(qNorm);
+  const aggregateBase = compatibleLocations ? stripLocationSpans(qNorm, locations) : null;
+  const aggregateWithoutPlace = aggregateBase !== null
+    ? (explicitBroaderScope ? aggregateBase.replace(norm(unknownPlaces[0]), ' ') : aggregateBase)
+    : null;
   const aggregateQuery = compared.length > 1
     ? occupationQuery.replace(/\b(?:czy|albo|lub|oraz|porownaj|porownanie|compare|vs|versus|and|or|a|kontra)\b/g, ' ')
-    : place && placeIndex >= 0 && detectedRegion === 'polska'
-      ? (qNorm.slice(0, placeIndex) + ' ' + qNorm.slice(placeIndex + place.length))
+    : aggregateWithoutPlace !== null
+      ? aggregateWithoutPlace
           .replace(REGIONAL_PAY_WORDS, ' ')
           .replace(/\s+/g, ' ')
           .trim()
@@ -1950,7 +1971,7 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
 
   // Fall back to fuzzy matching for typos or inflected words.
   if (allMatches.length === 0) {
-    for (const suggestion of suggestCodes(place ? occupationQuery : query, limit)) {
+    for (const suggestion of suggestCodes(occupationQuery, limit)) {
       if (suggestion.kind === 'statutory_uniformed' || suggestion.kind === 'statutory_official') {
         const statutoryMatch = buildStatutoryMatch(suggestion.kind, suggestion.roleSlug!, 'fuzzy');
         if (statutoryMatch) pushMatch(statutoryMatch);
@@ -2214,7 +2235,9 @@ export function getOccupationSalaries(rawArgs: Record<string, unknown>): McpTool
   if (slug && uniformedBySlug.has(slug)) {
     if (rawCode) {
       throw new ToolInputError(
-        `"${slug}" has no GUS survey group. Pass slug "${slug}" or code "${rawCode}" separately.`,
+        byCode.has(rawCode)
+          ? `"${slug}" has no GUS survey group. Pass slug "${slug}" or code "${rawCode}" separately.`
+          : `"${slug}" has no GUS survey group, and "${rawCode}" is not a valid GUS group code. Pass only slug "${slug}" or call find_occupation for a valid code.`,
       );
     }
     return buildStatutoryResponse(uniformedBySlug.get(slug)!, 'statutory_uniformed', salaryContext);
@@ -2226,7 +2249,9 @@ export function getOccupationSalaries(rawArgs: Record<string, unknown>): McpTool
     const hintCode = OFFICIAL_GUS_HINTS[slug];
     if (rawCode && rawCode !== hintCode) {
       throw new ToolInputError(
-        `"${slug}" does not match GUS group code "${rawCode}". Call the tool with slug "${slug}" or code "${rawCode}" separately.`,
+        byCode.has(rawCode)
+          ? `"${slug}" does not match GUS group code "${rawCode}". Call the tool with slug "${slug}" or code "${rawCode}" separately.`
+          : `"${slug}" does not match unknown GUS group code "${rawCode}". Pass only slug "${slug}" or call find_occupation for a valid code.`,
       );
     }
     return buildStatutoryResponse(off, 'statutory_official', salaryContext, hintCode);
@@ -2309,7 +2334,7 @@ export function getOccupationSalaries(rawArgs: Record<string, unknown>): McpTool
   const method =
     `${SOURCE.name} (${GUS_TABLES}; group ${code}: ${g0.name}). The survey covers full-time employment contracts in firms with at least 10 employees and includes bonuses and allowances paid in ${observationPeriod}. ` +
     `We adjusted the ${observationPeriod} figures using the change in average enterprise-sector pay from ${from} (${fmtPln(INDEX.from.value)}) to ${to} (${fmtPln(INDEX.to.value)}; factor ${fmtNum(INDEX.factor)}, +${pctGrowth}%), then rounded to the nearest PLN 10` +
-    (floored ? ` and raised values below the current full-time minimum wage to ${fmtPln(floor)} gross.` : '.');
+    (floored || bandFloored ? ` and raised values below the current full-time minimum wage to ${fmtPln(floor)} gross.` : '.');
 
   const sources: SourceItem[] = [
     {
