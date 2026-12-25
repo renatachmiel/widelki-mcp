@@ -441,22 +441,6 @@ function startsWithPhrase(text: string): boolean {
   return false;
 }
 
-function startsWithPhraseCodes(text: string): Set<string> {
-  const codes = new Set<string>();
-  if (!text) return codes;
-  let end = -1;
-  for (let count = 0; count < MAX_PHRASE_WORDS; count++) {
-    end = text.indexOf(' ', end + 1);
-    const prefix = end < 0 ? text : text.slice(0, end);
-    const matched = PHRASE_CODES.get(prefix);
-    if (matched) {
-      for (const code of matched) codes.add(code);
-    }
-    if (end < 0) break;
-  }
-  return codes;
-}
-
 function endsWithPhrase(text: string, followingText = ''): boolean {
   if (!text) return false;
   const disqualifiesStatutory = Boolean(followingText && STATUTORY_FOLLOWING_QUALIFIER_RX.test(followingText));
@@ -549,23 +533,23 @@ const AMOUNT_CUE_RX = /\b(?:brutto|netto|gross|net|na rek[ei]|na rece|na rok|mie
 const PAY_WORDING_RX = /\b(?:pensj\w*|wynagrodzen\w*|zarobk\w*|plac[aeoy]|zarabia|sredni\w*|przecietn\w*|median\w*|pay|earnings|wages?|salar(?:y|ies)|average|mean)\b/;
 
 const CITIES: Record<string, string[]> = {
-  warszawa: ['warszawa', 'warszawie', 'warszawy', 'warsaw', 'praga-polnoc', 'pradze-polnoc', 'praga-poludnie', 'pradze-poludnie', 'piaseczno', 'piasecznie', 'pruszkow', 'pruszkowie', 'legionowo', 'legionowie', 'otwock', 'otwocku', 'grodzisk mazowiecki', 'grodzisku mazowieckim'],
-  'mazowieckie-reg': ['radom', 'radomiu', 'plock', 'plocku', 'siedlce', 'siedlcach', 'ostroleka', 'ostrolece', 'ciechanow', 'ciechanowie'],
-  'małopolskie': ['krakow', 'krakowie', 'krakowa', 'cracow', 'tarnow', 'tarnowie', 'nowy sacz', 'nowym saczu', 'malopolska', 'malopolsce', 'malopolskie'],
-  'dolnośląskie': ['wroclaw', 'wroclawiu', 'legnica', 'legnicy', 'walbrzych', 'walbrzychu', 'jelenia gora', 'jeleniej gorze', 'dolnoslaskie', 'dolny slask', 'dolnym slasku'],
-  wielkopolskie: ['poznan', 'poznaniu', 'kalisz', 'kaliszu', 'konin', 'koninie', 'pila', 'pile', 'leszno', 'lesznie', 'tarnowo podgorne', 'tarnowie podgornym', 'wielkopolska', 'wielkopolsce', 'wielkopolskie'],
-  pomorskie: ['gdansk', 'gdansku', 'gdynia', 'gdyni', 'sopot', 'sopocie', 'trojmiasto', 'trojmiescie', 'slupsk', 'slupsku', 'pomorze', 'pomorzu', 'pomorskie'],
-  'łódzkie': ['lodz', 'lodzi', 'piotrkow', 'piotrkowie', 'pabianice', 'pabianicach', 'lodzkie'],
-  'śląskie': ['katowice', 'katowicach', 'gliwice', 'gliwicach', 'zabrze', 'zabrzu', 'bytom', 'bytomiu', 'sosnowiec', 'sosnowcu', 'tychy', 'tychach', 'bielsko-biala', 'bielsku-bialej', 'bielsko', 'bielsku', 'rybnik', 'rybniku', 'czestochowa', 'czestochowie', 'slask', 'slasku', 'slaskie'],
-  lubelskie: ['lublin', 'lublinie', 'zamosc', 'zamosciu', 'chelm', 'chelmie', 'opole lubelskie', 'opolu lubelskim', 'lubelszczyzna', 'lubelszczyznie', 'lubelskie'],
-  podlaskie: ['bialystok', 'bialymstoku', 'suwalki', 'suwalkach', 'lomza', 'lomzy', 'bielsk podlaski', 'bielsku podlaskim', 'podlasie', 'podlasiu', 'podlaskie'],
-  podkarpackie: ['rzeszow', 'rzeszowie', 'przemysl', 'przemyslu', 'krosno', 'krosnie', 'mielec', 'mielcu', 'podkarpacie', 'podkarpaciu', 'podkarpackie'],
-  zachodniopomorskie: ['szczecin', 'szczecinie', 'koszalin', 'koszalinie', 'pomorze zachodnie', 'pomorzu zachodnim', 'kalisz pomorski', 'kaliszu pomorskim', 'zachodniopomorskie'],
-  'kujawsko-pomorskie': ['bydgoszcz', 'bydgoszczy', 'torun', 'toruniu', 'wloclawek', 'wloclawku', 'grudziadz', 'grudziadzu', 'piotrkow kujawski', 'piotrkowie kujawskim', 'kujawsko-pomorskie'],
-  'świętokrzyskie': ['kielce', 'kielcach', 'swietokrzyskie'],
-  'warmińsko-mazurskie': ['olsztyn', 'olsztynie', 'elblag', 'elblagu', 'warminsko-mazurskie'],
-  opolskie: ['opole', 'opolu', 'slask opolski', 'slasku opolskim', 'opolskie'],
-  lubuskie: ['zielona gora', 'zielonej gorze', 'gorzow', 'gorzowie', 'gorzow wielkopolski', 'gorzowie wielkopolskim', 'krosno odrzanskie', 'krosnie odrzanskim', 'bytom odrzanski', 'bytomiu odrzanskim', 'lubuskie'],
+  warszawa: ['warszawa', 'warszawie', 'warszawy', 'warsaw', 'praga-polnoc', 'pradze-polnoc', 'praga-poludnie', 'pradze-poludnie', 'piaseczno', 'piasecznie', 'piaseczna', 'pruszkow', 'pruszkowie', 'pruszkowa', 'legionowo', 'legionowie', 'legionowa', 'otwock', 'otwocku', 'otwocka', 'grodzisk mazowiecki', 'grodzisku mazowieckim', 'grodziska mazowieckiego'],
+  'mazowieckie-reg': ['radom', 'radomiu', 'radomia', 'plock', 'plocku', 'plocka', 'siedlce', 'siedlcach', 'siedlec', 'ostroleka', 'ostrolece', 'ostroleki', 'ciechanow', 'ciechanowie', 'ciechanowa'],
+  'małopolskie': ['krakow', 'krakowie', 'krakowa', 'cracow', 'tarnow', 'tarnowie', 'tarnowa', 'nowy sacz', 'nowym saczu', 'nowego sacza', 'malopolska', 'malopolsce', 'malopolski', 'malopolskie'],
+  'dolnośląskie': ['wroclaw', 'wroclawiu', 'wroclawia', 'legnica', 'legnicy', 'walbrzych', 'walbrzychu', 'walbrzycha', 'jelenia gora', 'jeleniej gorze', 'jeleniej gory', 'dolnoslaskie', 'dolny slask', 'dolnym slasku', 'dolnego slaska'],
+  wielkopolskie: ['poznan', 'poznaniu', 'poznania', 'kalisz', 'kaliszu', 'kalisza', 'konin', 'koninie', 'konina', 'pila', 'pile', 'leszno', 'lesznie', 'leszna', 'tarnowo podgorne', 'tarnowie podgornym', 'tarnowa podgornego', 'wielkopolska', 'wielkopolsce', 'wielkopolski', 'wielkopolskie'],
+  pomorskie: ['gdansk', 'gdansku', 'gdanska', 'gdynia', 'gdyni', 'sopot', 'sopocie', 'sopotu', 'trojmiasto', 'trojmiescie', 'trojmiasta', 'slupsk', 'slupsku', 'slupska', 'pomorze', 'pomorzu', 'pomorza', 'pomorskie'],
+  'łódzkie': ['lodz', 'lodzi', 'piotrkow', 'piotrkowie', 'piotrkowa', 'pabianice', 'pabianicach', 'pabianic', 'lodzkie'],
+  'śląskie': ['katowice', 'katowicach', 'katowic', 'gliwice', 'gliwicach', 'gliwic', 'zabrze', 'zabrzu', 'zabrza', 'bytom', 'bytomiu', 'bytomia', 'sosnowiec', 'sosnowcu', 'sosnowca', 'tychy', 'tychach', 'tychow', 'bielsko-biala', 'bielsku-bialej', 'bielska-bialej', 'bielsko', 'bielsku', 'bielska', 'rybnik', 'rybniku', 'rybnika', 'czestochowa', 'czestochowie', 'czestochowy', 'slask', 'slasku', 'slaska', 'slaskie'],
+  lubelskie: ['lublin', 'lublinie', 'lublina', 'zamosc', 'zamosciu', 'zamoscia', 'chelm', 'chelmie', 'chelma', 'opole lubelskie', 'opolu lubelskim', 'opola lubelskiego', 'lubelszczyzna', 'lubelszczyznie', 'lubelszczyzny', 'lubelskie'],
+  podlaskie: ['bialystok', 'bialymstoku', 'bialegostoku', 'suwalki', 'suwalkach', 'suwalk', 'lomza', 'lomzy', 'bielsk podlaski', 'bielsku podlaskim', 'bielska podlaskiego', 'podlasie', 'podlasiu', 'podlasia', 'podlaskie'],
+  podkarpackie: ['rzeszow', 'rzeszowie', 'rzeszowa', 'przemysl', 'przemyslu', 'przemysla', 'krosno', 'krosnie', 'mielec', 'mielcu', 'mielca', 'podkarpacie', 'podkarpaciu', 'podkarpacia', 'podkarpackie'],
+  zachodniopomorskie: ['szczecin', 'szczecinie', 'szczecina', 'koszalin', 'koszalinie', 'koszalina', 'pomorze zachodnie', 'pomorzu zachodnim', 'pomorza zachodniego', 'kalisz pomorski', 'kaliszu pomorskim', 'kalisza pomorskiego', 'zachodniopomorskie'],
+  'kujawsko-pomorskie': ['bydgoszcz', 'bydgoszczy', 'torun', 'toruniu', 'torunia', 'wloclawek', 'wloclawku', 'wloclawka', 'grudziadz', 'grudziadzu', 'grudziadza', 'piotrkow kujawski', 'piotrkowie kujawskim', 'piotrkowa kujawskiego', 'kujawsko-pomorskie'],
+  'świętokrzyskie': ['kielce', 'kielcach', 'kielc', 'swietokrzyskie'],
+  'warmińsko-mazurskie': ['olsztyn', 'olsztynie', 'olsztyna', 'elblag', 'elblagu', 'elblaga', 'warminsko-mazurskie'],
+  opolskie: ['opole', 'opolu', 'opola', 'slask opolski', 'slasku opolskim', 'slaska opolskiego', 'opolskie'],
+  lubuskie: ['zielona gora', 'zielonej gorze', 'zielonej gory', 'gorzow', 'gorzowie', 'gorzowa', 'gorzow wielkopolski', 'gorzowie wielkopolskim', 'gorzowa wielkopolskiego', 'krosno odrzanskie', 'krosnie odrzanskim', 'krosna odrzanskiego', 'bytom odrzanski', 'bytomiu odrzanskim', 'bytomia odrzanskiego', 'lubuskie'],
 };
 
 const ENGLISH_REGIONS = [
@@ -635,12 +619,12 @@ const MAX_REGION_WORDS = Math.max(...[...REGION_ALIASES.keys()].map((k) => k.spl
 const LOCATION_NAMES = new Map(([
   ['Warszawa', ['warszawa', 'warszawie', 'warszawy', 'warsaw']],
   ['Kraków', ['krakow', 'krakowie', 'krakowa', 'cracow']],
-  ['Gdańsk', ['gdansk', 'gdansku']],
+  ['Gdańsk', ['gdansk', 'gdansku', 'gdanska']],
   ['Gdynia', ['gdynia', 'gdyni']],
-  ['Wrocław', ['wroclaw', 'wroclawiu']],
+  ['Wrocław', ['wroclaw', 'wroclawiu', 'wroclawia']],
   ['Łódź', ['lodz', 'lodzi']],
-  ['Poznań', ['poznan', 'poznaniu']],
-  ['Szczecin', ['szczecin', 'szczecinie']],
+  ['Poznań', ['poznan', 'poznaniu', 'poznania']],
+  ['Szczecin', ['szczecin', 'szczecinie', 'szczecina']],
   ['Polska', ['polska', 'polsce', 'polski', 'poland']],
 ] as const).flatMap(([name, aliases]) => [...aliases].map((alias) => [alias, name] as [string, string])));
 
@@ -899,16 +883,57 @@ function regionalPayPath(place: string): string {
 
 // Word boundaries and short clauses keep a pay/industry qualifier from becoming a place.
 const PLACE_CUE = /(?<![\p{L}\p{N}])(?:(?:miejsce pracy|miasto|work location|city)\s*:\s*|(?:w|we|in|na|z|ze|from)\s+)/giu;
+const ORIGIN_PLACE_CUE = /^(?:z|ze|from)\s+/iu;
 const PLACE_COMPARISON = /(?<![\p{L}\p{N}])(?:czy|albo|lub|vs\.?|versus|kontra|or|and|i|oraz)\s+|\/\s*/giu;
 const PLACE_CLAUSE_END = /[?,;:!()]|\s+(?:czy|albo|lub|vs\.?|versus|kontra|or|and|i|oraz|we?|in|na|dla|for|z|ze|from|przy|wedlug|według|at|per|za|woj\.?|województw\p{L}*|voivodeship|brutto|netto|obecnie|aktualnie|dzisiaj|currently|today)(?=\s|$)/iu;
 const PLACE_PREFIX = /^(?:(?:w|we|in|na|z|ze|from)\s+)?(?:(?:mieście|miescie|miasto|miasta|miejscowości|miejscowosci|wsi|gminie|gminy|powiecie|powiatu|woj\.?|województwie|wojewodztwie|województwa|wojewodztwa|okolicach|okolic|city of|the city of|the region of)\s+)/iu;
 const EXPLICIT_LOCATION_CUE = /^(?:miejsce pracy|miasto|work location|city)\s*:/iu;
 const EXPLICIT_LOCATION_PREFIX = /^(?:(?:w|we|in|na|z|ze|from)\s+)?(?:(?:mieście|miescie|miasto|miasta|miejscowości|miejscowosci|wsi|gminie|gminy|powiecie|powiatu|woj\.?|województwie|wojewodztwie|województwa|wojewodztwa|city of|the city of|the region of)\s+)/iu;
+// Positive place-name signals for leading, parenthesized, and z/ze/from cues so ordinary qualifiers
+// ("Dobra księgowa", "lekarz (rezydent)", "kierowca z kat. C") are not treated as places.
+const UNMAPPED_POLISH_PLACES = new RegExp('^(?:' + [
+  'zakopan(?:e|ego|em|emu)|kolobrzeg(?:u|iem|owi)?|czechowic(?:e|ach)?-dziedzic(?:e|ach)?|swinoujsci(?:e|a|u)',
+  'sandomierz(?:a|u|em)?|now(?:y|ego|ym) targ(?:u|iem)?|karpacz(?:a|u|em)?|szklarsk(?:a|iej) poreb(?:a|y|ie)',
+  'krynic(?:a|y|e)-zdroj(?:u)?|mikolaj(?:ki|ek|kach)|gizyck(?:o|a|u)|mragow(?:o|a|ie)|elk(?:u|iem)?|augustow(?:a|ie|em)?',
+  'gniezn(?:o|a|ie)|inowroclaw(?:ia|iu|iem)?|tczew(?:a|ie|em)?|malbork(?:a|u|iem)?|wejherow(?:o|a|ie)|rumi[aei]',
+  'starogard(?:u|zie)? gdansk(?:i|iego|im)|chojnic(?:e|ach)?|lebork(?:a|u|iem)?|ust(?:ka|ki|ce)|wladyslawow(?:o|a|ie)|leb(?:a|y|ie)',
+  'stargard(?:u|zie)?|szczecink(?:a|u)|szczecinek|miedzyzdroj(?:e|ow|ach)|swidnic(?:a|y|e)|lubin(?:a|ie|em)?|glogow(?:a|ie|em)?',
+  'boleslaw(?:iec|ca|cu)|olesnic(?:a|y|e)|klodzk(?:o|a|u)|zgorzel(?:ec|ca|cu)|nys(?:a|y|ie)|kedzierzyn(?:a|ie)?-kozl(?:e|a|u)',
+  'now(?:a|ej) sol(?:i)?|zary|zarach|zagan(?:ia|iu)|slubic(?:e|ach)?|chorzow(?:a|ie|em)?|rud(?:a|y|zie) slask(?:a|iej)',
+  'dabrow(?:a|y|ie) gornicz(?:a|ej)|jaworzn(?:o|a|ie)|jastrzebi(?:e|a|u)-zdroj(?:u)?|myslowic(?:e|ach)?',
+  'siemianowic(?:e|ach)? slask(?:ie|ich)|tarnowsk(?:ie|ich) gor(?:y|ach)?|zor(?:y|ach)|raciborz(?:a|u|em)?|zawierci(?:e|a|u)',
+  'bedzin(?:a|ie|em)?|cieszyn(?:a|ie|em)?|mikolow(?:a|ie|em)?|zywc(?:a|u)|zywiec|pszczyn(?:a|y|ie)|oswiecim(?:ia|iu|iem)?',
+  'chrzanow(?:a|ie|em)?|olkusz(?:a|u|em)?|wieliczk(?:a|i|e)|wieliczce|bochni(?:a|i|e)?|wadowic(?:e|ach)?|gorlic(?:e|ach)?',
+  'stalow(?:a|ej) wol(?:a|i|e)|tarnobrzeg(?:a|u|iem)?|debic(?:a|y|e)|jaroslaw(?:ia|iu|iem)?|sanok(?:a|u|iem)?|jasl(?:o|a|e)',
+  'ostrow(?:iec|ca|cu) swietokrzysk(?:i|iego|im)|starachowic(?:e|ach)?|skarzysk(?:o|a|u)-kamienn(?:a|ej)|busk(?:o|a|u)-zdroj(?:u)?',
+  'pulaw(?:y|ach)?|bial(?:a|ej) podlask(?:a|iej)|swidnik(?:a|u|iem)?|krasnik(?:a|u|iem)?|tomaszow(?:a|ie)? mazowieck(?:i|iego|im)',
+  'belchatow(?:a|ie|em)?|zgierz(?:a|u|em)?|skierniewic(?:e|ach)?|kutn(?:o|a|ie)|zdunsk(?:a|iej) wol(?:a|i|e)|sieradz(?:a|u|em)?',
+  'radomsk(?:o|a|u)|opoczn(?:o|a|ie)|minsk(?:a|u)? mazowieck(?:i|iego|im)|wolomin(?:a|ie|em)?|zyrardow(?:a|ie|em)?',
+  'sochaczew(?:a|ie|em)?|now(?:y|ego|ym) dwor(?:u|ze)? mazowieck(?:i|iego|im)|ostrow(?:a|ie)? wielkopolsk(?:i|iego|im)',
+  'srem(?:u|ie|em)?|jarocin(?:a|ie|em)?|swarzedz(?:a|u|em)?|ostrod(?:a|y|zie)|ilaw(?:a|y|ie)|brodnic(?:a|y|e)|chelmn(?:o|a|ie)',
+].join('|') + ')$');
+const PLACE_CONNECTOR_WORDS = new Set([
+  'nad', 'pod', 'kolo', 'koło', 'przy', 'w', 'we', 'z', 'ze', 'na', 'u',
+  'of', 'on', 'upon', 'in', 'by', 'the', 'de', 'la', 'le', 'du', 'des', 'am', 'an', 'im', 'der', 'und', 'di', 'da', 'del',
+]);
+const TITLE_CASE_WORD = /^\p{Lu}\p{Ll}[\p{L}\p{M}]*(?:-\p{Lu}\p{Ll}[\p{L}\p{M}]*)?$/u;
+
+function isKnownUnmappedPlace(key: string): boolean {
+  return UNMAPPED_POLISH_PLACES.test(key);
+}
+
+function isTitleCasePlace(label: string): boolean {
+  const words = label.trim().split(/\s+/);
+  if (!words.length || words.length > 4) return false;
+  if (!TITLE_CASE_WORD.test(words[0])) return false;
+  return words.every((word, idx) =>
+    TITLE_CASE_WORD.test(word) || (idx > 0 && idx < words.length - 1 && PLACE_CONNECTOR_WORDS.has(word.toLowerCase())),
+  );
+}
+
 // Common uses of the same prepositions that express work context rather than geography.
 const NON_PLACE_CONTEXT = new RegExp('^(?:' + [
   'b2b|uop|ppk|pit|zus|bez|z|ze|(?:(?:pol|czesc|czesci|pelen|pelny|pelnym|niepelny|niepelnym) )?etat\\w*|kontrak\\w*|umow\\w*|zlecen\\w*',
-  'znajomosci\\w*|doswiadczeni\\w*|uprawnieni\\w*|certyfikat\\w*|wyksztalceni\\w*|prawem jazdy|kategori\\w*|stazem|specjalizacj\\w*|nadgodzin\\w*',
-  'wykluczeniem|porownaniu|tytulem|dyplomem|zakresu|obszaru|dziedziny|rynku|(?:angielsk|niemieck|francusk|hiszpansk|wlosk|rosyjsk)(?:im|iego)',
   'branz\\w*|sektor\\w*|zawod\\w*|rol[iea]|stanowisk\\w*|firm(?:a|y|ie|e|ach|ami|om)?|spol(?:ce|ki|ka|kach|ke)|korporacj(?:i|a|e|ach|ami)?|korpo',
   'bank(?:u|ach|iem|i|ow|owosci)?|sklep(?:ie|u|ach|y|em|ow)?|magazyn(?:ie|u|ach|y|em|ow)?|biur(?:ze|a|o|ach|em)?|szpital(?:u|ach|a|e|em|i|ny\\w*)?|szkol(?:e|y|a|ach|ni\\w*|eni\\w*)?|urzed(?:zie|u|ach|y|em|ow)?|fabry(?:ce|ki|ka|k|kach|ke)|gastronomi[ia]',
   'przedszkol(?:u|e|a|ach|i)?|hotel(?:u|e|i|ach|em|arstw\\w*)?|startup(?:ie|u|y|ach|em|ow)?|software[ -]hous(?:e|ie|u|em|ach|y|ow)?|agencj(?:i|a|e|ach|ami)?|galeri(?:i|a|e|ach|ami)? handlow\\w*|aso|restauracj(?:i|a|e|ach|ami)?|zlobk(?:u|ach|i|iem|ow)?|apte(?:ce|ki|ka|k|kach|ke)|kancelari(?:i|a|e|ach|ami)?|gabine(?:cie|tu|ty|tach|tem|tow|t)|warszta(?:cie|tu|ty|tach|tem|tow|t)',
@@ -931,7 +956,7 @@ const NON_PLACE_CONTEXT = new RegExp('^(?:' + [
 const NON_PLACE_EXACT = new RegExp('^(?:' + [
   'tech|industry|sector|finance|marketing|sales|healthcare|health care|hospitals?|company|firm|office|warehouse|school|clinic|english|german',
   'kindergartens?|restaurants?|nursery|preschool|bakery|cafe|kitchen|pharmacy|workshop|factory|university|college|laboratory|lab|agency|studio',
-  'remote|person|practice|cash|home',
+  'remote|person|practice|cash',
 ].join('|') + ')$');
 
 const IT_CODES = new Set(['133', '212', '215', '216', '242', '251', '252', '351', '352']);
@@ -1137,6 +1162,8 @@ function unresolvedWorkPlaces(query: string) {
     const key = labelNorm.replace(/^(?:calym|calej|calego|caly|the) /, '');
     const prefix = precomputed ? precomputed.prefix : norm(query.slice(0, cue.index));
     if (!key || !/^\p{L}/u.test(label)
+      || (!fromComparison && ORIGIN_PLACE_CUE.test(cue[0]) && !explicitLocation
+        && !isKnownUnmappedPlace(key) && !isTitleCasePlace(label))
       || (!explicitLocation && (isNonPlaceContext(key, label) || isPayOrQueryWord(key)
         || LEVEL_RX.some(([, pattern]) => pattern.test(key))
         || isTechContextForRole(key, matchedOccupationCodes(prefix))
@@ -1174,12 +1201,16 @@ function unresolvedWorkPlaces(query: string) {
     }
   }
   if (!hints.length) {
-    // A parenthesized location such as "programista (Zakopane)" can specify the work place.
+    // A parenthesized location such as "programista (Zakopane)" can specify the work place
+    // when it carries a positive place signal (explicit location prefix, known unmapped place, or Title-Case proper name).
     for (const paren of query.matchAll(/\(\s*([^()]+?)\s*\)/g)) {
       const inner = paren[1].trim();
+      const hasGeoQualifier = /^[\p{L}\p{M} -]+,\s*[A-Z]{2}$/u.test(inner);
+      const explicitLocation = EXPLICIT_LOCATION_CUE.test(inner) || EXPLICIT_LOCATION_PREFIX.test(inner) || hasGeoQualifier;
       const label = workPlacePhrase(inner);
       const key = norm(label);
       if (!key || !/^\p{L}[\p{L}\p{M}\s-]*$/u.test(label)) continue;
+      if (!explicitLocation && !isKnownUnmappedPlace(key) && !isTitleCasePlace(label)) continue;
       const outside = norm(`${query.slice(0, paren.index)} ${query.slice(paren.index + paren[0].length)}`);
       const roleCodes = matchedOccupationCodes(outside);
       const keyCodes = PHRASE_CODES.get(key);
@@ -1221,30 +1252,26 @@ function unresolvedWorkPlaces(query: string) {
       }
     }
     if (!hints.length) {
-      const leadMatch = /^(\p{Lu}[\p{L}\p{M}]+(?:-\p{L}[\p{L}\p{M}]+)?)\s+(.+)$/u.exec(shortQuery);
-      if (leadMatch) {
-        const [, head, rest] = leadMatch;
-        const key = norm(head);
-        const restNorm = norm(rest);
-        const shortNorm = norm(shortQuery);
-        const restAfterLevel = restNorm.replace(LEVEL_STRIP_RX, ' ').replace(/\s+/g, ' ').trim();
-        const roleAfter = startsWithPhrase(restNorm)
-          || (restAfterLevel !== restNorm && startsWithPhrase(restAfterLevel));
-        if (roleAfter && !startsWithPhrase(shortNorm)) {
-          const roleCodes = startsWithPhraseCodes(restNorm);
-          if (!roleCodes.size && restAfterLevel !== restNorm) {
-            for (const code of startsWithPhraseCodes(restAfterLevel)) roleCodes.add(code);
-          }
-          const keyCodes = PHRASE_CODES.get(key);
-          const sharesRoleCode = Boolean(keyCodes && hasAnyCode(roleCodes, keyCodes));
-          if (!LEVEL_RX.some(([, pattern]) => pattern.test(key))
-            && !isNonPlaceContext(key, head)
-            && !isPayOrQueryWord(key)
-            && !isTechContextForRole(key, roleCodes)
-            && !isBareNonPlaceToken(head, key, roleCodes)
-            && !matchedLocations(key).length
-            && !sharesRoleCode) {
+      // Sentence-initial capitalization is not a proper-noun signal, so a leading token before
+      // a role only counts as an unresolved place when it matches a positive known-place signal.
+      const shortNorm = norm(shortQuery);
+      if (!startsWithPhrase(shortNorm)) {
+        const leadingCandidates = [
+          /^(\p{L}[\p{L}\p{M}]+(?:-\p{L}[\p{L}\p{M}]+)?\s+\p{L}[\p{L}\p{M}]+(?:-\p{L}[\p{L}\p{M}]+)?)\s+(.+)$/u.exec(shortQuery),
+          /^(\p{L}[\p{L}\p{M}]+(?:-\p{L}[\p{L}\p{M}]+)?)\s+(.+)$/u.exec(shortQuery),
+        ];
+        for (const leadMatch of leadingCandidates) {
+          if (!leadMatch) continue;
+          const [, head, rest] = leadMatch;
+          const key = norm(head);
+          if (!isKnownUnmappedPlace(key) || matchedLocations(key).length) continue;
+          const restNorm = norm(rest);
+          const restAfterLevel = restNorm.replace(LEVEL_STRIP_RX, ' ').replace(/\s+/g, ' ').trim();
+          const roleAfter = startsWithPhrase(restNorm)
+            || (restAfterLevel !== restNorm && startsWithPhrase(restAfterLevel));
+          if (roleAfter) {
             hints.push({ label: head, end: head.length });
+            break;
           }
         }
       }

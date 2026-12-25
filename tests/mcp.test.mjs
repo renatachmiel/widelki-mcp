@@ -4763,10 +4763,10 @@ test('find_occupation catches leading, parenthesized, and z/ze/from cities witho
     ['programista z Zakopanego', 'Zakopanego'],
     ['kelner z Kołobrzegu', 'Kołobrzegu'],
     ['programista (Zakopane)', 'Zakopane'],
-    ['Augsburg software engineer', 'Augsburg'],
     ['programista (Augsburg)', 'Augsburg'],
     ['software engineer from Augsburg', 'Augsburg'],
     ['Czechowice-Dziedzice programista', 'Czechowice-Dziedzice'],
+    ['Nowy Targ programista', 'Nowy Targ'],
   ]) {
     const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
     assert.equal(rawResult.isError, undefined, query);
@@ -4778,10 +4778,13 @@ test('find_occupation catches leading, parenthesized, and z/ze/from cities witho
     assert.ok(envelope.explanation.includes(expectedLabel), query);
   }
 
-  // Known Polish locations in parenthesized and z-prefixed phrasing resolve to their supported region.
+  // Known Polish locations in parenthesized and z-prefixed genitive phrasing resolve to their supported region.
   for (const [query, expectedRegion, expectedCode] of [
     ['programista (Warszawa)', 'warszawa', '251'],
     ['lekarz z Krakowa', 'małopolskie', '221'],
+    ['Programista z Gdańska', 'pomorskie', '251'],
+    ['Programista z Wrocławia', 'dolnośląskie', '251'],
+    ['Programista z Katowic', 'śląskie', '251'],
   ]) {
     const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
     assert.equal(rawResult.isError, undefined, query);
@@ -4791,8 +4794,23 @@ test('find_occupation catches leading, parenthesized, and z/ze/from cities witho
     assert.ok(envelope.nextSteps.length > 0, query);
   }
 
-  // Capitalized tech/seniority/acronym roles, employer-origin clauses, parenthesized non-places, and Polish z/ze complements resolve without clarify_region.
+  // Capitalized qualifiers/modifiers, tech/seniority/acronym roles, employer-origin clauses, parenthesized non-places, and Polish z/ze complements resolve without clarify_region.
   for (const [query, expectedCode] of [
+    ['Dobra księgowa', '331'],
+    ['Prywatny lekarz', '221'],
+    ['Wojskowy lekarz', '221'],
+    ['Sądowy tłumacz', '264'],
+    ['Certyfikowany księgowy', '331'],
+    ['Naczelna pielęgniarka', '222'],
+    ['lekarz (rezydent)', '221'],
+    ['kierowca z kat. C', '832'],
+    ['opiekunka z zamieszkaniem', '341'],
+    ['Technical recruiter', '242'],
+    ['Solutions architect', '216'],
+    ['Digital marketing specialist', '243'],
+    ['Programista (praca zdalna)', '251'],
+    ['Księgowa (pełna księgowość)', '331'],
+    ['Dyrektor (zarząd)', '112'],
     ['Java developer', '251'],
     ['DevOps engineer', '251'],
     ['QA automation tester', '251'],
