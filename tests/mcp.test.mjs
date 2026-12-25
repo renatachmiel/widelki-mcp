@@ -4725,3 +4725,47 @@ test('find_occupation strips compatible location qualifiers without breaking sta
     assert.notEqual(envelope.data.intent, 'median_pay', query);
   }
 });
+
+test('get_occupation_salary emits exact 4-decimal regionFactor values and preserves PLN 10 salary bands across all regions', async () => {
+  const r10 = (v) => Math.round(v / 10) * 10;
+  const g251 = group('251');
+  const floor = (getCurrentRatesYear() === 2027 ? T2027 : T).minWage;
+
+  const expectedDriftRegions = {
+    podkarpackie: 0.783,
+    podlaskie: 0.837,
+    pomorskie: 0.994,
+    'świętokrzyskie': 0.869,
+    'warmińsko-mazurskie': 0.803,
+  };
+
+  const regionCases = [
+    ['polska', 1],
+    ...Object.entries(gusJson.regions).map(([slug, entry]) => [slug, Number((entry.i / 100).toFixed(4))]),
+  ];
+  assert.equal(regionCases.length, 19);
+
+  for (const [regionSlug, expectedFactor] of regionCases) {
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', {
+      code: '251',
+      region: regionSlug,
+    });
+    assert.equal(rawResult.isError, undefined, regionSlug);
+
+    const { bandEstimate } = envelope.data;
+    assert.equal(bandEstimate.region, regionSlug, regionSlug);
+    assert.equal(bandEstimate.regionFactor, expectedFactor, regionSlug);
+    assert.equal(String(bandEstimate.regionFactor), String(expectedFactor), regionSlug);
+    if (Object.prototype.hasOwnProperty.call(expectedDriftRegions, regionSlug)) {
+      assert.equal(bandEstimate.regionFactor, expectedDriftRegions[regionSlug], regionSlug);
+    }
+
+    const legacyFactor = regionSlug === 'polska' ? 1 : gusJson.regions[regionSlug].i / 100;
+    const expectedLow = Math.max(r10(((g251.raw[1] + g251.raw[2]) / 2) * INDEX.factor * legacyFactor), floor);
+    const expectedMid = Math.max(r10(g251.raw[4] * INDEX.factor * legacyFactor), floor);
+    const expectedHigh = Math.max(r10(((g251.raw[6] + g251.raw[7]) / 2) * INDEX.factor * legacyFactor), floor);
+    assert.equal(bandEstimate.lowGross, expectedLow, `${regionSlug} lowGross`);
+    assert.equal(bandEstimate.midGross, expectedMid, `${regionSlug} midGross`);
+    assert.equal(bandEstimate.highGross, expectedHigh, `${regionSlug} highGross`);
+  }
+});

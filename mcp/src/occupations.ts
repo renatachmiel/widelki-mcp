@@ -2304,7 +2304,7 @@ export function getOccupationSalaries(rawArgs: Record<string, unknown>): McpTool
   const levelInfo = LEVELS[levelKey];
   const regionsMap = gus.regions as Record<string, { n: string; i: number }>;
   const regionName = dataRegionName(regionSlug);
-  const regionFactor = regionSlug === 'polska' ? 1 : regionsMap[regionSlug].i / 100;
+  const regionFactor = regionSlug === 'polska' ? 1 : Math.round(regionsMap[regionSlug].i * 100) / 10_000;
   const scaleFactor = INDEX.factor * regionFactor;
   const r10 = (v: number) => Math.round(v / 10) * 10;
   const scaledRaw = g0.raw.map((v) => v * scaleFactor);
