@@ -4725,3 +4725,138 @@ test('find_occupation strips compatible location qualifiers without breaking sta
     assert.notEqual(envelope.data.intent, 'median_pay', query);
   }
 });
+
+test('find_occupation catches leading, parenthesized, and z/ze/from cities without false clarify_region on valid queries', async () => {
+  // Foreign hub queries in leading, parenthesized, and from-prefixed phrasing return unsupported_geography.
+  for (const [query, expectedForeign] of [
+    ['Amsterdam software engineer', 'Amsterdam'],
+    ['Tokyo software engineer', 'Tokyo'],
+    ['Dublin software engineer', 'Dublin'],
+    ['software engineer from Amsterdam', 'Amsterdam'],
+    ['programista (Amsterdam)', 'Amsterdam'],
+    ['programista w Wiedniu', 'Vienna'],
+    ['programista w Zurychu', 'Zurich'],
+    ['programista w Brukseli', 'Brussels'],
+    ['programista w Madrycie', 'Madrid'],
+    ['programista w Barcelonie', 'Barcelona'],
+    ['programista w Rzymie', 'Rome'],
+    ['programista w Mediolanie', 'Milan'],
+    ['programista w Sztokholmie', 'Stockholm'],
+    ['programista w Oslo', 'Oslo'],
+    ['programista w Kopenhadze', 'Copenhagen'],
+    ['software engineer in New York', 'New York'],
+    ['programista w Nowym Jorku', 'New York'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, 'unsupported_geography', query);
+    assert.equal(envelope.data.detectedContext.region, null, query);
+    assert.deepEqual(envelope.data.matches, [], query);
+    assert.deepEqual(envelope.nextSteps, [], query);
+    assert.ok(envelope.data.foreignPlaces?.includes(expectedForeign), query);
+  }
+
+  // Unmapped Polish towns and explicit-location-prefixed places in leading, parenthesized, and z/from phrasing return clarify_region.
+  for (const [query, expectedLabel] of [
+    ['Zakopane programista', 'Zakopane'],
+    ['Kołobrzeg kelner', 'Kołobrzeg'],
+    ['programista z Zakopanego', 'Zakopanego'],
+    ['kelner z Kołobrzegu', 'Kołobrzegu'],
+    ['programista (Zakopane)', 'Zakopane'],
+    ['programista (miasto Augsburg)', 'Augsburg'],
+    ['software engineer from city of Augsburg', 'Augsburg'],
+    ['programista (Austin, TX)', 'Austin'],
+    ['Czechowice-Dziedzice programista', 'Czechowice-Dziedzice'],
+    ['Nowy Targ programista', 'Nowy Targ'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, 'clarify_region', query);
+    assert.equal(envelope.data.detectedContext.region, null, query);
+    assert.equal(envelope.data.ambiguous, true, query);
+    assert.deepEqual(envelope.data.matches, [], query);
+    assert.deepEqual(envelope.nextSteps, [], query);
+    assert.ok(envelope.explanation.includes(expectedLabel), query);
+  }
+
+  // Known Polish locations in parenthesized and z-prefixed genitive phrasing resolve to their supported region.
+  for (const [query, expectedRegion, expectedCode] of [
+    ['programista (Warszawa)', 'warszawa', '251'],
+    ['lekarz z Krakowa', 'małopolskie', '221'],
+    ['Programista z Gdańska', 'pomorskie', '251'],
+    ['Programista z Wrocławia', 'dolnośląskie', '251'],
+    ['Programista z Katowic', 'śląskie', '251'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, undefined, query);
+    assert.equal(envelope.data.detectedContext.region, expectedRegion, query);
+    assert.equal(envelope.data.matches[0]?.code, expectedCode, query);
+    assert.ok(envelope.nextSteps.length > 0, query);
+  }
+
+  // Capitalized qualifiers/modifiers, tools, employers, tech/seniority/acronym roles, employer-origin clauses, parenthesized non-places, and Polish z/ze complements resolve without clarify_region.
+  for (const [query, expectedCode] of [
+    ['Dobra księgowa', '331'],
+    ['Prywatny lekarz', '221'],
+    ['Wojskowy lekarz', '221'],
+    ['Sądowy tłumacz', '264'],
+    ['Certyfikowany księgowy', '331'],
+    ['Naczelna pielęgniarka', '222'],
+    ['lekarz (rezydent)', '221'],
+    ['kierowca z kat. C', '832'],
+    ['opiekunka z zamieszkaniem', '341'],
+    ['Technical recruiter', '242'],
+    ['Solutions architect', '216'],
+    ['Digital marketing specialist', '243'],
+    ['Programista (praca zdalna)', '251'],
+    ['Księgowa (pełna księgowość)', '331'],
+    ['Dyrektor (zarząd)', '112'],
+    ['Java developer', '251'],
+    ['DevOps engineer', '251'],
+    ['QA automation tester', '251'],
+    ['Senior Java developer', '251'],
+    ['Python developer', '251'],
+    ['Księgowa ze znajomością niemieckiego', '331'],
+    ['programista, firma z Berlina', '251'],
+    ['programista z doświadczeniem', '251'],
+    ['elektryk z uprawnieniami', '741'],
+    ['software engineer from home', '251'],
+    ['programista (B2B)', '251'],
+    ['programista (Java)', '251'],
+    ['programista z Pythonem', '251'],
+    ['księgowa z Excelem', '331'],
+    ['grafik z Photoshopem', '216'],
+    ['tester z Selenium', '251'],
+    ['księgowa z Symfonią', '331'],
+    ['engineer from Microsoft', '214'],
+    ['programista z Allegro', '251'],
+    ['konsultant z Deloitte', '242'],
+    ['tester (Manual)', '251'],
+    ['analityk (Excel)', '241'],
+    ['kierowca (Tir)', '833'],
+    ['pielęgniarka (Oddziałowa)', '222'],
+    ['kasjer (Biedronka)', '523'],
+    ['nauczyciel (Angielski)', '234'],
+    ['Programista (Praca Zdalna)', '251'],
+    ['Lekarz z Doświadczeniem', '221'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, undefined, query);
+    assert.equal(envelope.data.detectedContext.region, 'polska', query);
+    assert.equal(envelope.data.matches[0]?.code, expectedCode, query);
+    assert.ok(envelope.nextSteps.length > 0, query);
+  }
+
+  // get_occupation_salary (normalizeRegion) continues to reject foreign and unmapped region inputs.
+  for (const invalidRegion of ['Amsterdam', 'Zakopane', 'z Zakopanego', 'from Augsburg', '(Zakopane)']) {
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', {
+      slug: 'programista',
+      region: invalidRegion,
+    });
+    assert.equal(rawResult.isError, true, invalidRegion);
+    assert.equal(envelope.data, undefined, invalidRegion);
+  }
+});
+
