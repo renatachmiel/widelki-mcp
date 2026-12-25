@@ -211,6 +211,7 @@ interface PhraseCandidate {
   roleSlug: string | null;
   priority: number; // Tie breaker: role page, then public office, then general alias.
   addedEnglish?: true;
+  fromRolePhrases?: true;
 }
 
 const RAW_PHRASE_CANDIDATES: PhraseCandidate[] = [];
@@ -629,10 +630,16 @@ const ROLE_PHRASES: Record<string, string[]> = {
 
 // Occupation pages.
 for (const r of ROLES) {
-  for (const p of [r.slug, norm(r.name), norm(r.q), ...(ROLE_PHRASES[r.slug] ?? [])]) {
+  for (const p of [r.slug, norm(r.name), norm(r.q)]) {
     const normalized = norm(p);
     if (normalized) {
       RAW_PHRASE_CANDIDATES.push({ phrase: normalized, kind: 'gus', code: r.code, roleSlug: r.slug, priority: 2 });
+    }
+  }
+  for (const p of ROLE_PHRASES[r.slug] ?? []) {
+    const normalized = norm(p);
+    if (normalized) {
+      RAW_PHRASE_CANDIDATES.push({ phrase: normalized, kind: 'gus', code: r.code, roleSlug: r.slug, priority: 2, fromRolePhrases: true });
     }
   }
 }
@@ -820,7 +827,18 @@ function matchesMultiWordPhraseEndingWith(text: string, suffix: string): boolean
   if (!candidates) return false;
   const normalized = norm(text);
   const tailWithSpace = ' ' + suffix;
-  return candidates.some((phrase) => phrase.endsWith(tailWithSpace) && hasWord(normalized, phrase));
+  const queryPrefixWords = normalized.endsWith(tailWithSpace)
+    ? normalized.slice(0, -tailWithSpace.length).split(' ')
+    : null;
+  return candidates.some((phrase) => {
+    if (!phrase.endsWith(tailWithSpace)) return false;
+    if (hasWord(normalized, phrase)) return true;
+    if (!queryPrefixWords) return false;
+    const phrasePrefixWords = phrase.slice(0, -tailWithSpace.length).split(' ');
+    if (queryPrefixWords.length < phrasePrefixWords.length) return false;
+    const offset = queryPrefixWords.length - phrasePrefixWords.length;
+    return phrasePrefixWords.every((pw, i) => near(queryPrefixWords[offset + i], pw) > 0);
+  });
 }
 
 function matchingPhraseCandidates(text: string): PhraseCandidate[] {
@@ -1226,7 +1244,7 @@ const NON_PLACE_CONTEXT = new RegExp('^(?:' + [
   'medycyn\\w*|budownictw\\w*|logistyc\\w*|transpor(?:cie|tu|tem|t)|produkc\\w*|jezyk\\w*|pracy|ochronie zdrowia|it|qa|hr',
   'finans\\w*|marketing\\w*|sprzedaz\\w*|administrac\\w*|ubezpieczen\\w*|ksiegowosci|podatk\\w*',
   'zdaln\\w*|hybryd\\w*|tryb\\w*|form\\w*|system\\w*|wymiar\\w*|godzin\\w*|miesiac\\w*|rok\\w*|czas\\w*',
-  'okres(?:ie|u|em)? (?:probn\\w*|wypowiedzenia)|start|trakcie (?:studiow|nauki|pracy|stazu|praktyk|szkolenia|kursu)',
+  'okres(?:ie|u|em)? (?:probn\\w*|wypowiedzenia)|start|studi(?:a|ow|ach)|trakcie (?:studiow|nauki|pracy|stazu|praktyk|szkolenia|kursu)',
   '(?:(?:nocn\\w*|dzienn\\w*|porann\\w*|popoludniow\\w*|pierwsz\\w*|drug\\w*|trzeci\\w*) )?zmian(?:e|y|a|ie|ach|ami|om)?',
   'stycz\\w*|lut\\w*|marcu|kwiet\\w*|maju|czerwc\\w*|lipcu|sierp\\w*|wrzes\\w*|pazdzier\\w*|listopad\\w*|grud\\w*',
   'nocy|dzien|weekend\\w*|okolic[ey]|zlot\\w*|zl|pln|euro|eur|usd|gbp|chf|czk|jpy|sek|nok|dkk|cad|aud|huf',
@@ -1333,7 +1351,7 @@ const BARE_SPECIALISATION = new RegExp('^(?:' + [
   'structural|environmental|chemical|aerospace|marine|offshore|domestic|international|regional|local|hybrid|onsite|on-site',
 ].join('|') + ')$');
 
-const POLISH_MASCULINE_ADJ = /(?:owy|iczny|yczny|yjny|alny|arny|szkolny|budowlany|mianowany|dyplomowany|wspomagajacy)$/;
+const POLISH_ADJ = /(?:ow(?:y|a|e|ego|ej|ych)|iczn(?:y|a|e|ego|ej|ych)|yczn(?:y|a|e|ego|ej|ych)|yjn(?:y|a|e|ego|ej|ych)|aln(?:y|a|e|ego|ej|ych)|arn(?:y|a|e|ego|ej|ych)|szkoln(?:y|a|e|ego|ej|ych)|budowlan(?:y|a|e|ego|ej|ych)|mianowan(?:y|a|e|ego|ej|ych)|dyplomowan(?:y|a|e|ego|ej|ych)|wspomagajac(?:y|a|e|ego|ej|ych))$/;
 
 // Recognized technical/domain acronyms that may trail an occupation without a preposition,
 // mapped to the GUS occupation groups where each acronym actually fits (excluding geographic
@@ -1375,7 +1393,7 @@ function isBareNonPlaceToken(tail: string, key: string, roleCodes: Set<string>):
   if (allowedCodes && !/^\p{Lu}\p{Ll}/u.test(tail) && hasAnyCode(roleCodes, allowedCodes)) return true;
   if (!/^\p{Lu}/u.test(tail) && HEALTH_BARE_SPECIALITIES.has(key) && hasAnyCode(roleCodes, HEALTH_CODES)) return true;
   if (BARE_SPECIALISATION.test(key)) return true;
-  if (!/^\p{Lu}/u.test(tail) && POLISH_MASCULINE_ADJ.test(key)) return true;
+  if (!/^\p{Lu}/u.test(tail) && POLISH_ADJ.test(key)) return true;
   return false;
 }
 
@@ -1771,6 +1789,27 @@ const STATUTORY_FUZZY_BLOCK = new Set(['ministry']);
 const STATUTORY_FUZZY_BLOCK_RX = /^(?:rezydent\w*|premi(?:e|i|om|ami|ach))$/;
 const STATUTORY_FOLLOWING_QUALIFIER_RX =
   /^(?:of (?:a |the )?)?(?:firm[ayie]?|spolk[aiye]|spolek|korporacj[ai]|przedsiebiorstw[ao]|zarzad[u]?|grup[ay]|bank[u]?|holding[u]?|fundacj[ai]|stowarzyszeni[ae]|klub[u]?|uczelni|uniwersytet[u]?|company|corp|corporation|enterprise|group|board|foundation|association|university|film(?:u|ow[aej])?|gr[ay]|ksiazk[ai]|serial[u]?|spektakl[u]?|sztuk[ai]|teatraln[aej]|plyt[ay]|album[u]?|utwor[u]?|produkt[u]?|telefon[u]?|aut[ao]|samochod[u]?|model[u]?|kolekcj[ai]|sezon[u]?|odcink[au]|aplikacj[ai]|uslug[ai]|wydarzeni[ae]|mark[ai]|kinow[aej]|movie|game|book|series|show|product|launch|release|season|episode|app)\b/;
+
+// Head nouns that govern a following role noun in the genitive (e.g. "asystenta nauczyciela",
+// "pomocnika kucharza"), so the head noun takes precedence over the genitive role phrase after it.
+const GENITIVE_HEAD_NOUN_RX = /(?:^|\s)(?:asystent(?:a|ki|ce|ke|ow|ek)?|pomocnik(?:a|ow)?|pomocnic(?:y|a|e|ek)?|pomoc(?:y)?|praktykant(?:a|ki|ow|ek)?|stazyst(?:a|y|ki|ow|ek)?|zastepc(?:a|y|ow)?)$/;
+
+function isPrecededByGenitiveHeadNoun(text: string, phrase: string): boolean {
+  if (!phrase) return false;
+  let foundAny = false;
+  for (let start = 0; ;) {
+    const i = text.indexOf(phrase, start);
+    if (i < 0) return foundAny;
+    const beforeChar = i === 0 ? ' ' : text[i - 1];
+    const afterChar = text[i + phrase.length] || ' ';
+    if (!/[a-z0-9]/.test(beforeChar) && !/[a-z0-9]/.test(afterChar)) {
+      foundAny = true;
+      const prefix = text.slice(0, i).trimEnd();
+      if (!GENITIVE_HEAD_NOUN_RX.test(prefix)) return false;
+    }
+    start = i + 1;
+  }
+}
 
 function isFollowedByStatutoryDisqualifier(text: string, phrase: string): boolean {
   if (!phrase) return false;
@@ -2265,6 +2304,7 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
   for (const cand of phraseMatches) {
     if (cand.addedEnglish && phraseMatches.some((known) =>
       !known.addedEnglish && known.phrase.length > cand.phrase.length && hasWord(known.phrase, cand.phrase))) continue;
+    if (cand.fromRolePhrases && isPrecededByGenitiveHeadNoun(withoutPlace, cand.phrase)) continue;
     if ((cand.kind === 'statutory_uniformed' || cand.kind === 'statutory_official') && (
       isFollowedByStatutoryDisqualifier(withoutPlace, cand.phrase) ||
       phraseMatches.some((longer) =>

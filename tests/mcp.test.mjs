@@ -4945,7 +4945,7 @@ test('Curated Polish genitive and feminine role phrases resolve with roleSlug, s
     assert.equal(envelope.data.matches[0]?.matchQuality, 'fuzzy', query);
   }
 
-  // Subordinate multi-word aliases still win when explicitly queried.
+  // Subordinate multi-word aliases still win when explicitly queried (nominative and inflected head nouns).
   for (const [query, expectedCode] of [
     ['asystent nauczyciela', '531'],
     ['pomocnik kucharza', '941'],
@@ -4953,5 +4953,43 @@ test('Curated Polish genitive and feminine role phrases resolve with roleSlug, s
     const { envelope } = await callToolHttp('find_occupation', { query });
     assert.equal(envelope.data.matches[0]?.code, expectedCode, query);
     assert.equal(envelope.data.matches[0]?.matchQuality, 'alias', query);
+  }
+  for (const [query, expectedCode] of [
+    ['zarobki asystenta nauczyciela', '531'],
+    ['zarobki asystentki nauczyciela', '531'],
+    ['zarobki pomocnika kucharza', '941'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, undefined, query);
+    assert.equal(envelope.data.matches[0]?.code, expectedCode, `${query}: head noun must win over genitive after it`);
+  }
+
+  // Trailing Polish feminine/genitive adjectives, study context, and inflected multi-word tails do not trigger clarify_region.
+  for (const [query, expectedCode] of [
+    ['hydraulika siłowa', '712'],
+    ['mechatronika studia', '742'],
+    ['architekta wnętrz', '216'],
+    ['kurierka rowerowa', '832'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, undefined, `${query}: must not trigger clarify_region`);
+    assert.equal(envelope.data.matches[0]?.code, expectedCode, `${query}: must preserve main GUS match`);
+  }
+
+  // Unchanged controls remain identical to main.
+  for (const [query, expectedCode, expectedQuality, expectedAmbiguous] of [
+    ['architekt wnętrz', '216', 'alias', false],
+    ['pilot wycieczek', '511', 'alias', true],
+    ['mechanika kwantowa', '723', 'fuzzy', true],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, undefined, query);
+    assert.equal(envelope.data.ambiguous, expectedAmbiguous, query);
+    assert.equal(envelope.data.matches[0]?.code, expectedCode, query);
+    assert.equal(envelope.data.matches[0]?.roleSlug, null, query);
+    assert.equal(envelope.data.matches[0]?.matchQuality, expectedQuality, query);
   }
 });
