@@ -522,9 +522,13 @@ export const LEVELS: Record<LevelKey, { n: string; lo: number; mid: number; hi: 
   lead: { n: 'Lead', lo: 70, mid: 80, hi: 90 },
 };
 
+const ELDERLY_PERSON_NOUN =
+  '(?:osob(?:a|y|ie|e|o)|pan(?:a|u|em|ie|ia|i)?|kobiet(?:a|y|e|o)|kobiecie|czlowiek(?:a|owi|iem|u)?|malzenstw(?:o|a|u|em|ie))';
+const SENIOR_STARSZ_RX = `(?<!\\b${ELDERLY_PERSON_NOUN} )starsz(?:y|a|ej|ego)(?! ${ELDERLY_PERSON_NOUN}\\b)`;
+
 const LEVEL_RX: [LevelKey, RegExp][] = [
   ['lead', /\b(lead|leader|principal|staff|ekspert|ekspertka|ekspertki|expert|glowny|glowna|glownej|glownego|naczelny|naczelna|naczelnej|naczelnego)\b/],
-  ['senior', /\b(senior|sr|starszy|starsza|(?<!\bosoby )starszej(?! osoby\b)|(?<!\bpana )starszego(?! pana\b)|doswiadczony|doswiadczona|doswiadczonej|doswiadczonego)\b/],
+  ['senior', new RegExp(`\\b(senior|sr|${SENIOR_STARSZ_RX}|doswiadczony|doswiadczona|doswiadczonej|doswiadczonego)\\b`)],
   ['junior', /\b(junior|jr|mlodszy|mlodsza|mlodszej|mlodszego|poczatkujacy|poczatkujaca|entry[ -]level|stazysta|stazystka|staz|intern|internship|trainee|praktykant|praktykantka|praktykantki|asystent|absolwent|absolwentka|absolwentki)\b/],
   ['mid', /\b(mid|regular|samodzielny|samodzielna|samodzielnej|samodzielnego)\b/],
 ];
@@ -1483,8 +1487,9 @@ function nearStatutory(word: string, token: string): number {
 function suggestCodes(raw: string, maxCount = 5): FuzzySuggestion[] {
   const normalized = norm(raw);
   const words = normalized
+    .replace(LEVEL_STRIP_RX, ' ')
     .split(' ')
-    .filter((w) => w.length > 2 && !isPayOrQueryWord(w) && !CITY_WORDS.has(w) && !LEVEL_RX.some(([, rx]) => rx.test(w)));
+    .filter((w) => w.length > 2 && !isPayOrQueryWord(w) && !CITY_WORDS.has(w));
   if (!words.length) return [];
   const best = new Map<string, { candidate: FuzzyCandidate; score: number }>();
   const wordCount = words.length;

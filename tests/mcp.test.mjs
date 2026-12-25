@@ -4735,6 +4735,7 @@ test('find_occupation detects feminine and oblique Polish seniority forms while 
     ['absolwentka prawa', 'junior'],
     ['starszej księgowej', 'senior'],
     ['pensja starszej księgowej', 'senior'],
+    ['starszego specjalisty', 'senior'],
     ['zarobki starszego programisty', 'senior'],
     ['zarobki młodszej księgowej', 'junior'],
     ['pensja młodszego programisty', 'junior'],
@@ -4757,7 +4758,25 @@ test('find_occupation detects feminine and oblique Polish seniority forms while 
     assert.equal(envelope.data.matches[0]?.code, '331', query);
   }
 
-  // Standalone curated roles must remain typical.
+  // Elderly-care queries must keep level "typical" and preserve "starszej"/"starszego" during fuzzy matching.
+  const elderlyCareCases = [
+    ['opiekunka do starszej pani', '341'],
+    ['opiekunka starszej kobiety', '341'],
+    ['opiekun starszego człowieka', '341'],
+    ['opiekunka do starszego małżeństwa', '341'],
+    ['opiekun starszego pana', '341'],
+    ['pomoc dla starszej pani', '941'],
+    ['towarzyszka starszej pani', '341'],
+  ];
+
+  for (const [query, expectedCode] of elderlyCareCases) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.detectedContext.level, 'typical', query);
+    assert.equal(envelope.data.matches[0]?.code, expectedCode, query);
+  }
+
+  // Standalone curated roles and reversed elderly-care word orders must remain typical.
   for (const query of [
     'asystentka stomatologiczna',
     'asystentka zarządu',
@@ -4765,9 +4784,12 @@ test('find_occupation detects feminine and oblique Polish seniority forms while 
     'opiekunka osoby starszej',
     'opiekun starszej osoby',
     'opiekunka starszej osoby',
-    'opiekun starszego pana',
     'opiekunka starszego pana',
     'opiekun pana starszego',
+    'opiekunka pani starszej',
+    'opiekunka kobiety starszej',
+    'opiekun człowieka starszego',
+    'opiekunka małżeństwa starszego',
   ]) {
     const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
     assert.equal(rawResult.isError, undefined, query);
