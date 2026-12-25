@@ -179,7 +179,6 @@ const ROLE_SYNONYMS: Record<string, string> = {
   dietetyczka: 'dietetyk',
   terapeutka: 'terapeuta',
   informatyczka: 'informatyk',
-  kurierka: 'kurier',
   aktorka: 'aktor',
   dziennikarka: 'dziennikarz',
   listonoszka: 'listonosz',
@@ -478,15 +477,18 @@ const ROLE_PHRASES: Record<string, string[]> = {
     'terapeutka zajeciowa', 'terapeutki zajeciowej', 'terapeutek zajeciowych',
   ],
   hydraulik: [
-    'hydraulika', 'hydraulikow',
+    'zarobki hydraulika', 'pensja hydraulika', 'wynagrodzenie hydraulika',
+    'hydraulikow',
     'hydrauliczka', 'hydrauliczki', 'hydrauliczek',
   ],
   automatyk: [
-    'automatyka', 'automatykow',
+    'zarobki automatyka', 'pensja automatyka', 'wynagrodzenie automatyka',
+    'automatykow',
     'automatyczka', 'automatyczki', 'automatyczek',
   ],
   mechatronik: [
-    'mechatronika', 'mechatronikow',
+    'zarobki mechatronika', 'pensja mechatronika', 'wynagrodzenie mechatronika',
+    'mechatronikow',
     'montera mechatronika', 'monterow mechatronikow',
     'mechatroniczka', 'mechatroniczki', 'mechatroniczek',
   ],
@@ -519,7 +521,7 @@ const ROLE_PHRASES: Record<string, string[]> = {
   ],
   kurier: [
     'kuriera', 'kurierow',
-    'kurierka', 'kurierki', 'kurierek',
+    'kurierki', 'kurierek',
   ],
   aktor: [
     'aktora', 'aktorow',
@@ -1811,6 +1813,31 @@ function isPrecededByGenitiveHeadNoun(text: string, phrase: string): boolean {
   }
 }
 
+// Following qualifiers that change the occupation meaning of a ROLE_PHRASES entry
+// (e.g. "architekta wnętrz" is an interior designer, not the licensed building architect page).
+const ROLE_PHRASE_FOLLOWING_DISQUALIFIERS: Record<string, RegExp> = {
+  architekt: /^wnetrz\b/,
+};
+
+function isFollowedByRoleDisqualifier(text: string, roleSlug: string | null, phrase: string): boolean {
+  if (!roleSlug || !phrase) return false;
+  const rx = ROLE_PHRASE_FOLLOWING_DISQUALIFIERS[roleSlug];
+  if (!rx) return false;
+  let foundAny = false;
+  for (let start = 0; ;) {
+    const i = text.indexOf(phrase, start);
+    if (i < 0) return foundAny;
+    const beforeChar = i === 0 ? ' ' : text[i - 1];
+    const afterChar = text[i + phrase.length] || ' ';
+    if (!/[a-z0-9]/.test(beforeChar) && !/[a-z0-9]/.test(afterChar)) {
+      foundAny = true;
+      const tail = text.slice(i + phrase.length).trimStart();
+      if (!rx.test(tail)) return false;
+    }
+    start = i + 1;
+  }
+}
+
 function isFollowedByStatutoryDisqualifier(text: string, phrase: string): boolean {
   if (!phrase) return false;
   let foundAny = false;
@@ -2304,7 +2331,10 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
   for (const cand of phraseMatches) {
     if (cand.addedEnglish && phraseMatches.some((known) =>
       !known.addedEnglish && known.phrase.length > cand.phrase.length && hasWord(known.phrase, cand.phrase))) continue;
-    if (cand.fromRolePhrases && isPrecededByGenitiveHeadNoun(withoutPlace, cand.phrase)) continue;
+    if (cand.fromRolePhrases && (
+      isPrecededByGenitiveHeadNoun(withoutPlace, cand.phrase) ||
+      isFollowedByRoleDisqualifier(withoutPlace, cand.roleSlug, cand.phrase)
+    )) continue;
     if ((cand.kind === 'statutory_uniformed' || cand.kind === 'statutory_official') && (
       isFollowedByStatutoryDisqualifier(withoutPlace, cand.phrase) ||
       phraseMatches.some((longer) =>

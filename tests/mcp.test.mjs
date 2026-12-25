@@ -4849,7 +4849,6 @@ test('Curated Polish genitive and feminine role phrases resolve with roleSlug, s
     ['hydrauliczka', 'hydraulik', '712'],
     ['dyrektorka szkoły', 'dyrektor-szkoly', '134'],
     ['informatyczka', 'informatyk', '351'],
-    ['kurierka', 'kurier', '832'],
     ['aktorka', 'aktor', '265'],
     ['krupierka', 'krupier', '421'],
     ['dziennikarka', 'dziennikarz', '264'],
@@ -4965,17 +4964,28 @@ test('Curated Polish genitive and feminine role phrases resolve with roleSlug, s
     assert.equal(envelope.data.matches[0]?.code, expectedCode, `${query}: head noun must win over genitive after it`);
   }
 
-  // Trailing Polish feminine/genitive adjectives, study context, and inflected multi-word tails do not trigger clarify_region.
-  for (const [query, expectedCode] of [
-    ['hydraulika siłowa', '712'],
-    ['mechatronika studia', '742'],
-    ['architekta wnętrz', '216'],
-    ['kurierka rowerowa', '832'],
+  // Ambiguous nominatives (field/thing names) and "architekta wnętrz" must match main
+  // (same codes and fuzzy matchQuality, no roleSlug promotion, no clarify_region).
+  for (const [query, expectedCodes, expectedQuality] of [
+    ['hydraulika siłowa', ['712'], 'fuzzy'],
+    ['mechatronika studia', ['742', '311'], 'fuzzy'],
+    ['automatyka przemysłowa', ['311', '215', '313', '754', '932'], 'fuzzy'],
+    ['kurierka rowerowa', ['832', '441'], 'fuzzy'],
+    ['architekta wnętrz', ['216', '251'], 'fuzzy'],
   ]) {
     const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
     assert.equal(rawResult.isError, undefined, query);
     assert.equal(envelope.data.intent, undefined, `${query}: must not trigger clarify_region`);
-    assert.equal(envelope.data.matches[0]?.code, expectedCode, `${query}: must preserve main GUS match`);
+    assert.equal(envelope.data.ambiguous, true, `${query}: must preserve main ambiguity`);
+    assert.deepEqual(
+      envelope.data.matches.map((m) => m.code),
+      expectedCodes,
+      `${query}: must preserve main GUS codes`,
+    );
+    for (const match of envelope.data.matches) {
+      assert.equal(match.roleSlug, null, `${query}: must not promote roleSlug`);
+      assert.equal(match.matchQuality, expectedQuality, `${query}: must preserve main matchQuality`);
+    }
   }
 
   // Unchanged controls remain identical to main.
