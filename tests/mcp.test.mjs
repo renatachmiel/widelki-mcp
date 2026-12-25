@@ -4763,6 +4763,11 @@ test('find_occupation detects feminine and oblique Polish seniority forms while 
     'asystentka zarządu',
     'opiekun osoby starszej',
     'opiekunka osoby starszej',
+    'opiekun starszej osoby',
+    'opiekunka starszej osoby',
+    'opiekun starszego pana',
+    'opiekunka starszego pana',
+    'opiekun pana starszego',
   ]) {
     const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
     assert.equal(rawResult.isError, undefined, query);

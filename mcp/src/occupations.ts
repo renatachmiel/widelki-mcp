@@ -524,7 +524,7 @@ export const LEVELS: Record<LevelKey, { n: string; lo: number; mid: number; hi: 
 
 const LEVEL_RX: [LevelKey, RegExp][] = [
   ['lead', /\b(lead|leader|principal|staff|ekspert|ekspertka|ekspertki|expert|glowny|glowna|glownej|glownego|naczelny|naczelna|naczelnej|naczelnego)\b/],
-  ['senior', /\b(senior|sr|starszy|starsza|(?<!\bosoby )starszej|starszego|doswiadczony|doswiadczona|doswiadczonej|doswiadczonego)\b/],
+  ['senior', /\b(senior|sr|starszy|starsza|(?<!\bosoby )starszej(?! osoby\b)|(?<!\bpana )starszego(?! pana\b)|doswiadczony|doswiadczona|doswiadczonej|doswiadczonego)\b/],
   ['junior', /\b(junior|jr|mlodszy|mlodsza|mlodszej|mlodszego|poczatkujacy|poczatkujaca|entry[ -]level|stazysta|stazystka|staz|intern|internship|trainee|praktykant|praktykantka|praktykantki|asystent|absolwent|absolwentka|absolwentki)\b/],
   ['mid', /\b(mid|regular|samodzielny|samodzielna|samodzielnej|samodzielnego)\b/],
 ];
