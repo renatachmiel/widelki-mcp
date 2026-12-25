@@ -4756,15 +4756,16 @@ test('find_occupation catches leading, parenthesized, and z/ze/from cities witho
     assert.ok(envelope.data.foreignPlaces?.includes(expectedForeign), query);
   }
 
-  // Unmapped Polish towns and unmapped foreign cities in leading, parenthesized, and z/from phrasing return clarify_region.
+  // Unmapped Polish towns and explicit-location-prefixed places in leading, parenthesized, and z/from phrasing return clarify_region.
   for (const [query, expectedLabel] of [
     ['Zakopane programista', 'Zakopane'],
     ['Kołobrzeg kelner', 'Kołobrzeg'],
     ['programista z Zakopanego', 'Zakopanego'],
     ['kelner z Kołobrzegu', 'Kołobrzegu'],
     ['programista (Zakopane)', 'Zakopane'],
-    ['programista (Augsburg)', 'Augsburg'],
-    ['software engineer from Augsburg', 'Augsburg'],
+    ['programista (miasto Augsburg)', 'Augsburg'],
+    ['software engineer from city of Augsburg', 'Augsburg'],
+    ['programista (Austin, TX)', 'Austin'],
     ['Czechowice-Dziedzice programista', 'Czechowice-Dziedzice'],
     ['Nowy Targ programista', 'Nowy Targ'],
   ]) {
@@ -4794,7 +4795,7 @@ test('find_occupation catches leading, parenthesized, and z/ze/from cities witho
     assert.ok(envelope.nextSteps.length > 0, query);
   }
 
-  // Capitalized qualifiers/modifiers, tech/seniority/acronym roles, employer-origin clauses, parenthesized non-places, and Polish z/ze complements resolve without clarify_region.
+  // Capitalized qualifiers/modifiers, tools, employers, tech/seniority/acronym roles, employer-origin clauses, parenthesized non-places, and Polish z/ze complements resolve without clarify_region.
   for (const [query, expectedCode] of [
     ['Dobra księgowa', '331'],
     ['Prywatny lekarz', '221'],
@@ -4823,6 +4824,22 @@ test('find_occupation catches leading, parenthesized, and z/ze/from cities witho
     ['software engineer from home', '251'],
     ['programista (B2B)', '251'],
     ['programista (Java)', '251'],
+    ['programista z Pythonem', '251'],
+    ['księgowa z Excelem', '331'],
+    ['grafik z Photoshopem', '216'],
+    ['tester z Selenium', '251'],
+    ['księgowa z Symfonią', '331'],
+    ['engineer from Microsoft', '214'],
+    ['programista z Allegro', '251'],
+    ['konsultant z Deloitte', '242'],
+    ['tester (Manual)', '251'],
+    ['analityk (Excel)', '241'],
+    ['kierowca (Tir)', '833'],
+    ['pielęgniarka (Oddziałowa)', '222'],
+    ['kasjer (Biedronka)', '523'],
+    ['nauczyciel (Angielski)', '234'],
+    ['Programista (Praca Zdalna)', '251'],
+    ['Lekarz z Doświadczeniem', '221'],
   ]) {
     const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
     assert.equal(rawResult.isError, undefined, query);

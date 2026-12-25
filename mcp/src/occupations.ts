@@ -912,23 +912,8 @@ const UNMAPPED_POLISH_PLACES = new RegExp('^(?:' + [
   'sochaczew(?:a|ie|em)?|now(?:y|ego|ym) dwor(?:u|ze)? mazowieck(?:i|iego|im)|ostrow(?:a|ie)? wielkopolsk(?:i|iego|im)',
   'srem(?:u|ie|em)?|jarocin(?:a|ie|em)?|swarzedz(?:a|u|em)?|ostrod(?:a|y|zie)|ilaw(?:a|y|ie)|brodnic(?:a|y|e)|chelmn(?:o|a|ie)',
 ].join('|') + ')$');
-const PLACE_CONNECTOR_WORDS = new Set([
-  'nad', 'pod', 'kolo', 'koło', 'przy', 'w', 'we', 'z', 'ze', 'na', 'u',
-  'of', 'on', 'upon', 'in', 'by', 'the', 'de', 'la', 'le', 'du', 'des', 'am', 'an', 'im', 'der', 'und', 'di', 'da', 'del',
-]);
-const TITLE_CASE_WORD = /^\p{Lu}\p{Ll}[\p{L}\p{M}]*(?:-\p{Lu}\p{Ll}[\p{L}\p{M}]*)?$/u;
-
 function isKnownUnmappedPlace(key: string): boolean {
   return UNMAPPED_POLISH_PLACES.test(key);
-}
-
-function isTitleCasePlace(label: string): boolean {
-  const words = label.trim().split(/\s+/);
-  if (!words.length || words.length > 4) return false;
-  if (!TITLE_CASE_WORD.test(words[0])) return false;
-  return words.every((word, idx) =>
-    TITLE_CASE_WORD.test(word) || (idx > 0 && idx < words.length - 1 && PLACE_CONNECTOR_WORDS.has(word.toLowerCase())),
-  );
 }
 
 // Common uses of the same prepositions that express work context rather than geography.
@@ -1163,7 +1148,7 @@ function unresolvedWorkPlaces(query: string) {
     const prefix = precomputed ? precomputed.prefix : norm(query.slice(0, cue.index));
     if (!key || !/^\p{L}/u.test(label)
       || (!fromComparison && ORIGIN_PLACE_CUE.test(cue[0]) && !explicitLocation
-        && !isKnownUnmappedPlace(key) && !isTitleCasePlace(label))
+        && !isKnownUnmappedPlace(key))
       || (!explicitLocation && (isNonPlaceContext(key, label) || isPayOrQueryWord(key)
         || LEVEL_RX.some(([, pattern]) => pattern.test(key))
         || isTechContextForRole(key, matchedOccupationCodes(prefix))
@@ -1202,7 +1187,7 @@ function unresolvedWorkPlaces(query: string) {
   }
   if (!hints.length) {
     // A parenthesized location such as "programista (Zakopane)" can specify the work place
-    // when it carries a positive place signal (explicit location prefix, known unmapped place, or Title-Case proper name).
+    // when it carries a positive place signal (explicit location prefix or known unmapped place).
     for (const paren of query.matchAll(/\(\s*([^()]+?)\s*\)/g)) {
       const inner = paren[1].trim();
       const hasGeoQualifier = /^[\p{L}\p{M} -]+,\s*[A-Z]{2}$/u.test(inner);
@@ -1210,7 +1195,7 @@ function unresolvedWorkPlaces(query: string) {
       const label = workPlacePhrase(inner);
       const key = norm(label);
       if (!key || !/^\p{L}[\p{L}\p{M}\s-]*$/u.test(label)) continue;
-      if (!explicitLocation && !isKnownUnmappedPlace(key) && !isTitleCasePlace(label)) continue;
+      if (!explicitLocation && !isKnownUnmappedPlace(key)) continue;
       const outside = norm(`${query.slice(0, paren.index)} ${query.slice(paren.index + paren[0].length)}`);
       const roleCodes = matchedOccupationCodes(outside);
       const keyCodes = PHRASE_CODES.get(key);
