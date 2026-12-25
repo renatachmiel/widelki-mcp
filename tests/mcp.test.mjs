@@ -2899,9 +2899,11 @@ test('Every role, uniformed service, and official has reviewed English copy and 
   }
 });
 
-test('Synced snapshot serves 27.11.2026 PIT 2027 veto date, updated datasets, and newly added occupations', async () => {
-  assert.match(PIT2027.status, /27\.11\.2026/);
-  assert.match(S.pit2027.note, /27\.11\.2026/);
+test('Synced snapshot serves 22.11.2026 PIT 2027 veto date, updated datasets, and newly added occupations', async () => {
+  assert.match(PIT2027.status, /22\.11\.2026/);
+  assert.doesNotMatch(PIT2027.status, /27\.11\.2026/);
+  assert.match(S.pit2027.note, /22\.11\.2026/);
+  assert.doesNotMatch(S.pit2027.note, /27\.11\.2026/);
   assert.equal(ROLES.length, 69);
   assert.deepEqual(UNIFORMED.map((u) => u.slug), ['policjant', 'strazak', 'zolnierz', 'straznik-graniczny']);
 
