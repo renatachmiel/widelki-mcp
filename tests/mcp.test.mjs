@@ -4725,3 +4725,59 @@ test('find_occupation strips compatible location qualifiers without breaking sta
     assert.notEqual(envelope.data.intent, 'median_pay', query);
   }
 });
+
+test('get_occupation_salary trims region error echoes and preserves case for unresolvedWorkPlaces', async () => {
+  // Reversed comparison queries with a capitalized unsupported town yield symmetric unresolved-location errors.
+  for (const region of ['Zakopane vs Warszawa', 'Warszawa vs Zakopane']) {
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', {
+      slug: 'programista',
+      region,
+    });
+    assert.equal(rawResult.isError, true, region);
+    assert.equal(
+      envelope.error,
+      'Could not resolve every work location. Use find_occupation to clarify the place before requesting pay.',
+      region,
+    );
+  }
+
+  // Whitespace-padded unknown and foreign regions echo concise trimmed text without padding bloat.
+  {
+    const paddedUnknown = `${' '.repeat(500)}Nibylandia`;
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', {
+      slug: 'programista',
+      region: paddedUnknown,
+    });
+    assert.equal(rawResult.isError, true);
+    assert.equal(
+      envelope.error,
+      'Unknown region "Nibylandia". Use "polska" for all of Poland, "warszawa", "mazowieckie-reg", or a voivodeship name such as "małopolskie".',
+    );
+  }
+  {
+    const paddedForeign = `${' '.repeat(500)}Berlin`;
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', {
+      slug: 'programista',
+      region: paddedForeign,
+    });
+    assert.equal(rawResult.isError, true);
+    assert.equal(
+      envelope.error,
+      'The region "Berlin" is outside the scope of this tool. It covers Poland only.',
+    );
+  }
+
+  // Padded valid regions and whitespace-only inputs continue to resolve normally.
+  for (const [region, expectedRegion] of [
+    [`${' '.repeat(200)}Warszawa${' '.repeat(200)}`, 'warszawa'],
+    [`${' '.repeat(495)}małopolskie`, 'małopolskie'],
+    ['   ', 'polska'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', {
+      slug: 'programista',
+      region,
+    });
+    assert.equal(rawResult.isError, undefined, region);
+    assert.equal(envelope.data.bandEstimate.region, expectedRegion, region);
+  }
+});
