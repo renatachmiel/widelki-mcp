@@ -2773,11 +2773,11 @@ test('Fuzzy occupation search handles typos, inflections, stop/city/level filter
   assert.equal(missingChar.data.matches[0].code, '251');
   assert.equal(missingChar.data.matches[0].matchQuality, 'fuzzy');
 
-  // Inflected Polish titles via prefix matching
+  // Inflected Polish titles via prefix matching (non-curated dative forms)
   for (const [query, expectedCode] of [
     ['elektrykowi', '741'],
-    ['pielegniarek', '222'],
-    ['magazynierow', '432'],
+    ['pielegniarkom', '222'],
+    ['magazynierom', '432'],
   ]) {
     const { envelope } = await callToolHttp('find_occupation', { query });
     assert.equal(envelope.data.matches[0].code, expectedCode, query);
@@ -2786,20 +2786,20 @@ test('Fuzzy occupation search handles typos, inflections, stop/city/level filter
 
   // Multi-word typo with region and limit slicing
   const { envelope: fullFuzzy } = await callToolHttp('find_occupation', {
-    query: 'programistka fullstak w lubuskim',
+    query: 'programistce fullstak w lubuskim',
   });
   const fullCodes = fullFuzzy.data.matches.map((m) => m.code);
   assert.deepEqual(fullCodes, ['251', '215', '242', '722', '133']);
   assert.ok(fullFuzzy.data.matches.every((m) => m.matchQuality === 'fuzzy'));
 
   const { envelope: limited2 } = await callToolHttp('find_occupation', {
-    query: 'programistka fullstak w lubuskim',
+    query: 'programistce fullstak w lubuskim',
     limit: 2,
   });
   assert.deepEqual(limited2.data.matches.map((m) => m.code), fullCodes.slice(0, 2));
 
   const { envelope: limited1 } = await callToolHttp('find_occupation', {
-    query: 'programistka fullstak w lubuskim',
+    query: 'programistce fullstak w lubuskim',
     limit: 1,
   });
   assert.deepEqual(limited1.data.matches.map((m) => m.code), fullCodes.slice(0, 1));
@@ -4723,5 +4723,299 @@ test('find_occupation strips compatible location qualifiers without breaking sta
     assert.equal(rawResult.isError, undefined, query);
     assert.notEqual(envelope.data.intent, 'regional_pay', query);
     assert.notEqual(envelope.data.intent, 'median_pay', query);
+  }
+});
+
+test('Curated Polish genitive and feminine role phrases resolve with roleSlug, salary parity, compare_locations, and fuzzy tie-breaking guard', async () => {
+  const genitiveBySlug = {
+    nauczyciel: 'nauczyciela',
+    pielegniarka: 'pielęgniarki',
+    lekarz: 'lekarza',
+    'ratownik-medyczny': 'ratownika medycznego',
+    elektryk: 'elektryka',
+    ksiegowa: 'księgowej',
+    programista: 'programisty',
+    'sales-manager': 'sales managera',
+    stewardessa: 'stewardessy',
+    fizjoterapeuta: 'fizjoterapeuty',
+    psycholog: 'psychologa',
+    weterynarz: 'weterynarza',
+    prawnik: 'prawnika',
+    'opiekun-medyczny': 'opiekuna medycznego',
+    dentysta: 'dentysty',
+    farmaceuta: 'farmaceuty',
+    maszynista: 'maszynisty',
+    'kierowca-tira': 'kierowcy tira',
+    spawacz: 'spawacza',
+    architekt: 'architekta',
+    'inzynier-budownictwa': 'inżyniera budownictwa',
+    'mechanik-samochodowy': 'mechanika samochodowego',
+    polozna: 'położnej',
+    'operator-koparki': 'operatora koparki',
+    gornik: 'górnika',
+    'diagnosta-laboratoryjny': 'diagnosty laboratoryjnego',
+    dietetyk: 'dietetyka',
+    elektroradiolog: 'elektroradiologa',
+    logopeda: 'logopedy',
+    'kierowca-autobusu': 'kierowcy autobusu',
+    'opiekunka-w-zlobku': 'opiekunki w żłobku',
+    'opiekun-osob-starszych': 'opiekuna osób starszych',
+    terapeuta: 'terapeuty',
+    hydraulik: 'hydraulika',
+    automatyk: 'automatyka',
+    mechatronik: 'mechatronika',
+    'monter-instalacji': 'montera instalacji budowlanych',
+    'pilot-samolotu': 'pilota samolotu',
+    marynarz: 'marynarza',
+    'asystentka-stomatologiczna': 'asystentki stomatologicznej',
+    'dyrektor-szkoly': 'dyrektora szkoły',
+    informatyk: 'informatyka',
+    kurier: 'kuriera',
+    aktor: 'aktora',
+    kominiarz: 'kominiarza',
+    krupier: 'krupiera',
+    dziennikarz: 'dziennikarza',
+    listonosz: 'listonosza',
+    'instruktor-jazdy': 'instruktora jazdy',
+    fryzjer: 'fryzjera',
+    'kierownik-budowy': 'kierownika budowy',
+    'agent-nieruchomosci': 'agenta nieruchomości',
+    kucharz: 'kucharza',
+    kelner: 'kelnera',
+    stolarz: 'stolarza',
+    smieciarz: 'śmieciarza',
+    'przedstawiciel-handlowy': 'przedstawiciela handlowego',
+    magazynier: 'magazyniera',
+    kasjer: 'kasjera',
+    sprzedawca: 'sprzedawcy',
+    lesniczy: 'leśniczego',
+    'trener-personalny': 'trenera personalnego',
+    spedytor: 'spedytora',
+    fotograf: 'fotografa',
+    'technik-weterynarii': 'technika weterynarii',
+    cukiernik: 'cukiernika',
+    grabarz: 'grabarza',
+    ochroniarz: 'ochroniarza',
+    'doradca-podatkowy': 'doradcy podatkowego',
+  };
+
+  // Every curated role in ROLES must have a genitive test case and resolve cleanly.
+  assert.deepEqual(
+    Object.keys(genitiveBySlug).sort(),
+    ROLES.map((r) => r.slug).sort(),
+    'Genitive regression map must cover every slug in ROLES',
+  );
+  for (const role of ROLES) {
+    const query = `zarobki ${genitiveBySlug[role.slug]}`;
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    const top = envelope.data.matches[0];
+    assert.ok(top, `${query}: expected a match`);
+    assert.equal(top.roleSlug, role.slug, `${query}: wrong roleSlug`);
+    assert.equal(top.code, role.code, `${query}: wrong GUS code`);
+    assert.ok(
+      top.matchQuality === 'alias' || top.matchQuality === 'exact',
+      `${query}: expected non-fuzzy matchQuality, got ${top.matchQuality}`,
+    );
+    assert.equal(top.url, `${SITE_ORIGIN}/zarobki/${role.slug}/?utm_source=mcp`, `${query}: wrong curated URL`);
+  }
+
+  // Feminine occupation queries (nominative & genitive) across 39+ roles resolve to curated slugs.
+  const feminineCases = [
+    ['nauczycielka', 'nauczyciel', '234'],
+    ['lekarka', 'lekarz', '221'],
+    ['ratowniczka medyczna', 'ratownik-medyczny', '224'],
+    ['elektryczka', 'elektryk', '741'],
+    ['programistka', 'programista', '251'],
+    ['fizjoterapeutka', 'fizjoterapeuta', '229'],
+    ['psycholożka', 'psycholog', '263'],
+    ['weterynarka', 'weterynarz', '225'],
+    ['prawniczka', 'prawnik', '261'],
+    ['opiekunka medyczna', 'opiekun-medyczny', '532'],
+    ['dentystka', 'dentysta', '226'],
+    ['farmaceutka', 'farmaceuta', '228'],
+    ['maszynistka', 'maszynista', '831'],
+    ['spawaczka', 'spawacz', '721'],
+    ['architektka', 'architekt', '216'],
+    ['inżynierka budownictwa', 'inzynier-budownictwa', '214'],
+    ['operatorka koparki', 'operator-koparki', '834'],
+    ['górniczka', 'gornik', '811'],
+    ['diagnostka laboratoryjna', 'diagnosta-laboratoryjny', '227'],
+    ['dietetyczka', 'dietetyk', '322'],
+    ['elektroradiolożka', 'elektroradiolog', '321'],
+    ['logopedka', 'logopeda', '229'],
+    ['opiekunka osób starszych', 'opiekun-osob-starszych', '341'],
+    ['terapeutka', 'terapeuta', '325'],
+    ['hydrauliczka', 'hydraulik', '712'],
+    ['dyrektorka szkoły', 'dyrektor-szkoly', '134'],
+    ['informatyczka', 'informatyk', '351'],
+    ['aktorka', 'aktor', '265'],
+    ['krupierka', 'krupier', '421'],
+    ['dziennikarka', 'dziennikarz', '264'],
+    ['listonoszka', 'listonosz', '441'],
+    ['instruktorka jazdy', 'instruktor-jazdy', '516'],
+    ['fryzjerka', 'fryzjer', '514'],
+    ['kierowniczka budowy', 'kierownik-budowy', '132'],
+    ['agentka nieruchomości', 'agent-nieruchomosci', '244'],
+    ['zarobki agentki nieruchomości', 'agent-nieruchomosci', '244'],
+    ['kucharka', 'kucharz', '512'],
+    ['kelnerka', 'kelner', '513'],
+    ['przedstawicielka handlowa', 'przedstawiciel-handlowy', '332'],
+    ['magazynierka', 'magazynier', '432'],
+    ['kasjerka', 'kasjer', '523'],
+    ['sprzedawczyni', 'sprzedawca', '522'],
+    ['leśniczka', 'lesniczy', '314'],
+    ['trenerka personalna', 'trener-personalny', '342'],
+    ['spedytorka', 'spedytor', '333'],
+    ['fotografka', 'fotograf', '343'],
+    ['cukierniczka', 'cukiernik', '751'],
+    ['ochroniarka', 'ochroniarz', '541'],
+    ['doradczyni podatkowa', 'doradca-podatkowy', '241'],
+  ];
+  assert.ok(feminineCases.length >= 39);
+  for (const [query, expectedSlug, expectedCode] of feminineCases) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    const top = envelope.data.matches[0];
+    assert.ok(top, `${query}: expected a match`);
+    assert.equal(top.roleSlug, expectedSlug, `${query}: wrong roleSlug`);
+    assert.equal(top.code, expectedCode, `${query}: wrong GUS code`);
+    assert.ok(
+      top.matchQuality === 'alias' || top.matchQuality === 'exact',
+      `${query}: expected non-fuzzy matchQuality, got ${top.matchQuality}`,
+    );
+    assert.equal(top.url, `${SITE_ORIGIN}/zarobki/${expectedSlug}/?utm_source=mcp`, `${query}: wrong curated URL`);
+  }
+
+  // Salary parity for the 3 previously misrouted genitive queries (nauczyciel, kucharz, sprzedawca).
+  for (const [query, expectedSlug, expectedCode, expectStatutory] of [
+    ['zarobki nauczyciela', 'nauczyciel', '234', true],
+    ['zarobki kucharza', 'kucharz', '512', false],
+    ['zarobki sprzedawcy', 'sprzedawca', '522', false],
+  ]) {
+    const { envelope: found } = await callToolHttp('find_occupation', { query });
+    const top = found.data.matches[0];
+    assert.equal(top.roleSlug, expectedSlug, query);
+    assert.equal(top.code, expectedCode, query);
+    assert.equal(top.matchQuality, 'alias', query);
+    assert.deepEqual(found.nextSteps[0]?.arguments, { slug: expectedSlug }, query);
+
+    const { envelope: salary } = await callToolHttp('get_occupation_salary', found.nextSteps[0].arguments);
+    assert.equal(salary.data.code, expectedCode, query);
+    assert.equal(salary.data.roleSlug, expectedSlug, query);
+    if (expectStatutory) {
+      assert.ok(salary.data.statutoryMinimum?.rows?.length > 0, `${query}: statutoryMinimum must be populated`);
+      assert.equal(salary.data.rawDeciles2024.d5_median, 8651, `${query}: raw 2024 median mismatch`);
+      assert.equal(salary.data.decilesIndexed.d5_median, 9980, `${query}: indexed median mismatch`);
+    }
+  }
+
+  // Genitive compare_locations queries return unambiguous comparisons with 2 get_occupation_salary steps.
+  for (const [query, expectedSlug, expectedCode] of [
+    ['zarobki programisty Warszawa vs Kraków', 'programista', '251'],
+    ['zarobki lekarza Warszawa vs Kraków', 'lekarz', '221'],
+    ['zarobki nauczyciela Warszawa vs Kraków', 'nauczyciel', '234'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, 'compare_locations', query);
+    assert.equal(envelope.data.ambiguous, false, query);
+    assert.equal(envelope.data.matches[0]?.roleSlug, expectedSlug, query);
+    assert.equal(envelope.data.matches[0]?.code, expectedCode, query);
+    assert.equal(envelope.nextSteps.length, 2, query);
+    assert.deepEqual(
+      envelope.nextSteps.map((s) => ({ tool: s.tool, arguments: s.arguments })),
+      [
+        { tool: 'get_occupation_salary', arguments: { slug: expectedSlug, region: 'warszawa' } },
+        { tool: 'get_occupation_salary', arguments: { slug: expectedSlug, region: 'małopolskie' } },
+      ],
+      query,
+    );
+  }
+
+  // Fuzzy tie-breaking guard: single-word non-curated inflections do not lose to multi-word subordinate aliases.
+  for (const [query, expectedCode] of [
+    ['nauczycielowi', '234'],
+    ['kucharzowi', '512'],
+    ['sprzedawcom', '522'],
+  ]) {
+    const { envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(envelope.data.matches[0]?.code, expectedCode, `${query}: single-word primary role must outrank subordinate alias`);
+    assert.equal(envelope.data.matches[0]?.matchQuality, 'fuzzy', query);
+  }
+
+  // Subordinate multi-word aliases still win when explicitly queried (nominative and inflected head nouns).
+  for (const [query, expectedCode] of [
+    ['asystent nauczyciela', '531'],
+    ['pomocnik kucharza', '941'],
+  ]) {
+    const { envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(envelope.data.matches[0]?.code, expectedCode, query);
+    assert.equal(envelope.data.matches[0]?.matchQuality, 'alias', query);
+  }
+  for (const [query, expectedCode] of [
+    ['zarobki asystenta nauczyciela', '531'],
+    ['zarobki asystentki nauczyciela', '531'],
+    ['zarobki pomocnika kucharza', '941'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, undefined, query);
+    assert.equal(envelope.data.matches[0]?.code, expectedCode, `${query}: head noun must win over genitive after it`);
+  }
+
+  // Ambiguous nominatives (field/thing names) and "architekta wnętrz" must match main
+  // (same codes and fuzzy matchQuality, no roleSlug promotion, no clarify_region).
+  for (const [query, expectedCodes, expectedQuality] of [
+    ['hydraulika siłowa', ['712'], 'fuzzy'],
+    ['mechatronika studia', ['742', '311'], 'fuzzy'],
+    ['automatyka przemysłowa', ['311', '215', '313', '754', '932'], 'fuzzy'],
+    ['kurierka rowerowa', ['832', '441'], 'fuzzy'],
+    ['architekta wnętrz', ['216', '251'], 'fuzzy'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, undefined, `${query}: must not trigger clarify_region`);
+    assert.equal(envelope.data.ambiguous, true, `${query}: must preserve main ambiguity`);
+    assert.deepEqual(
+      envelope.data.matches.map((m) => m.code),
+      expectedCodes,
+      `${query}: must preserve main GUS codes`,
+    );
+    for (const match of envelope.data.matches) {
+      assert.equal(match.roleSlug, null, `${query}: must not promote roleSlug`);
+      assert.equal(match.matchQuality, expectedQuality, `${query}: must preserve main matchQuality`);
+    }
+  }
+
+  // Lowercase town names ending in -owa/-owej must not be swallowed as adjectives and must return clarify_region (as on main).
+  for (const query of [
+    'programista limanowa',
+    'programista dąbrowa',
+    'programista włoszczowa',
+    'programista ostrowa',
+    'programista kolbuszowa',
+    'programista limanowej',
+    'kierowca włoszczowa',
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, 'clarify_region', `${query}: expected clarify_region`);
+    assert.deepEqual(envelope.data.matches, [], `${query}: expected no matches on clarify_region`);
+  }
+
+  // Unchanged controls remain identical to main.
+  for (const [query, expectedCode, expectedQuality, expectedAmbiguous] of [
+    ['architekt wnętrz', '216', 'alias', false],
+    ['pilot wycieczek', '511', 'alias', true],
+    ['mechanika kwantowa', '723', 'fuzzy', true],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, undefined, query);
+    assert.equal(envelope.data.ambiguous, expectedAmbiguous, query);
+    assert.equal(envelope.data.matches[0]?.code, expectedCode, query);
+    assert.equal(envelope.data.matches[0]?.roleSlug, null, query);
+    assert.equal(envelope.data.matches[0]?.matchQuality, expectedQuality, query);
   }
 });
