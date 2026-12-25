@@ -1353,7 +1353,7 @@ const BARE_SPECIALISATION = new RegExp('^(?:' + [
   'structural|environmental|chemical|aerospace|marine|offshore|domestic|international|regional|local|hybrid|onsite|on-site',
 ].join('|') + ')$');
 
-const POLISH_ADJ = /(?:ow(?:y|a|e|ego|ej|ych)|iczn(?:y|a|e|ego|ej|ych)|yczn(?:y|a|e|ego|ej|ych)|yjn(?:y|a|e|ego|ej|ych)|aln(?:y|a|e|ego|ej|ych)|arn(?:y|a|e|ego|ej|ych)|szkoln(?:y|a|e|ego|ej|ych)|budowlan(?:y|a|e|ego|ej|ych)|mianowan(?:y|a|e|ego|ej|ych)|dyplomowan(?:y|a|e|ego|ej|ych)|wspomagajac(?:y|a|e|ego|ej|ych))$/;
+const POLISH_MASCULINE_ADJ = /(?:owy|iczny|yczny|yjny|alny|arny|szkolny|budowlany|mianowany|dyplomowany|wspomagajacy)$/;
 
 // Recognized technical/domain acronyms that may trail an occupation without a preposition,
 // mapped to the GUS occupation groups where each acronym actually fits (excluding geographic
@@ -1395,7 +1395,7 @@ function isBareNonPlaceToken(tail: string, key: string, roleCodes: Set<string>):
   if (allowedCodes && !/^\p{Lu}\p{Ll}/u.test(tail) && hasAnyCode(roleCodes, allowedCodes)) return true;
   if (!/^\p{Lu}/u.test(tail) && HEALTH_BARE_SPECIALITIES.has(key) && hasAnyCode(roleCodes, HEALTH_CODES)) return true;
   if (BARE_SPECIALISATION.test(key)) return true;
-  if (!/^\p{Lu}/u.test(tail) && POLISH_ADJ.test(key)) return true;
+  if (!/^\p{Lu}/u.test(tail) && POLISH_MASCULINE_ADJ.test(key)) return true;
   return false;
 }
 

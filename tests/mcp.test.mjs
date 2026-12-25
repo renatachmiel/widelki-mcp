@@ -4988,6 +4988,22 @@ test('Curated Polish genitive and feminine role phrases resolve with roleSlug, s
     }
   }
 
+  // Lowercase town names ending in -owa/-owej must not be swallowed as adjectives and must return clarify_region (as on main).
+  for (const query of [
+    'programista limanowa',
+    'programista dąbrowa',
+    'programista włoszczowa',
+    'programista ostrowa',
+    'programista kolbuszowa',
+    'programista limanowej',
+    'kierowca włoszczowa',
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, 'clarify_region', `${query}: expected clarify_region`);
+    assert.deepEqual(envelope.data.matches, [], `${query}: expected no matches on clarify_region`);
+  }
+
   // Unchanged controls remain identical to main.
   for (const [query, expectedCode, expectedQuality, expectedAmbiguous] of [
     ['architekt wnętrz', '216', 'alias', false],
