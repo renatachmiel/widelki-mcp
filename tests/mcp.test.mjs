@@ -3591,6 +3591,18 @@ test('GUS group codes resolve across phrased, seniority, nationwide, and compari
     ['senior 251', '251', 'polska', 'senior'],
     ['senior 251 w Warszawie', '251', 'warszawa', 'senior'],
     ['251 w Polsce', '251', 'polska', 'typical'],
+    ['kod 251', '251', 'polska', 'typical'],
+    ['kodu 251', '251', 'polska', 'typical'],
+    ['grupa 251', '251', 'polska', 'typical'],
+    ['grupy zawodowej 251', '251', 'polska', 'typical'],
+    ['grupie zawodowej 251', '251', 'polska', 'typical'],
+    ['kod GUS 251', '251', 'polska', 'typical'],
+    ['KZiS 251', '251', 'polska', 'typical'],
+    ['group 251', '251', 'polska', 'typical'],
+    ['code 251', '251', 'polska', 'typical'],
+    ['kod 251 w Warszawie', '251', 'warszawa', 'typical'],
+    ['kod zawodu 251', '251', 'polska', 'typical'],
+    ['grupa zawodowa 251', '251', 'polska', 'typical'],
   ]) {
     const { envelope } = await callToolHttp('find_occupation', { query });
     assert.equal(envelope.data.intent, undefined, query);
@@ -3633,6 +3645,7 @@ test('GUS group codes resolve across phrased, seniority, nationwide, and compari
     '251 yearly', 'yearly 251',
     '251 na rękę', 'na rękę 251',
     '251 w Polsce na rękę', 'na rękę w Warszawie 251',
+    '25100', '10000 PLN', 'kod 251 brutto', 'kod 999',
   ]) {
     const { envelope } = await callToolHttp('find_occupation', { query });
     assert.equal(envelope.data.intent, undefined, query);
@@ -3655,11 +3668,17 @@ test('GUS group codes resolve across phrased, seniority, nationwide, and compari
     assert.equal(envelope.data.matches.some((m) => m.matchQuality === 'exact'), false, query);
   }
 
-  // Extra non-stripped words fall through to phrase search instead of direct code matching.
+  // Label-only queries must not produce false exact matches.
   {
-    const { envelope } = await callToolHttp('find_occupation', { query: 'programista 251' });
-    assert.equal(envelope.data.matches[0]?.code, '251');
-    assert.equal(envelope.data.matches[0]?.roleSlug, 'programista');
+    const { envelope } = await callToolHttp('find_occupation', { query: 'kod zawodu' });
+    assert.equal(envelope.data.matches.some((m) => m.matchQuality === 'exact'), false, 'kod zawodu');
+  }
+
+  // Extra non-stripped words fall through to phrase search instead of direct code matching.
+  for (const query of ['programista 251', 'programista 2027', 'programista kod 251']) {
+    const { envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(envelope.data.matches[0]?.code, '251', query);
+    assert.equal(envelope.data.matches[0]?.roleSlug, 'programista', query);
   }
 });
 

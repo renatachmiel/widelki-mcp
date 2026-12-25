@@ -529,6 +529,7 @@ const LEVEL_RX: [LevelKey, RegExp][] = [
   ['mid', /\b(mid|regular|samodzielny|samodzielna)\b/],
 ];
 const LEVEL_STRIP_RX = new RegExp(LEVEL_RX.map(([, rx]) => rx.source).join('|'), 'g');
+const CODE_LABEL_STRIP_RX = /\b(?:kod(?:u)?|grup(?:a|y|ie)|gus|kzis|code|group|zawod(?:u|owa|owej))\b/g;
 const AMOUNT_CUE_RX = /\b(?:brutto|netto|gross|net|na rek[ei]|na rece|na rok|miesieczn\w*|monthly|per month|m-c|msc|roczn\w*|yearly|annually|annual|per year)\b/;
 const PAY_WORDING_RX = /\b(?:pensj\w*|wynagrodzen\w*|zarobk\w*|plac[aeoy]|zarabia|sredni\w*|przecietn\w*|median\w*|pay|earnings|wages?|salar(?:y|ies)|average|mean)\b/;
 
@@ -1858,6 +1859,7 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
     ? ''
     : aggregateQuery
         .replace(LEVEL_STRIP_RX, ' ')
+        .replace(CODE_LABEL_STRIP_RX, ' ')
         .replace(/\b(?:cala|calej|all)\b/g, ' ')
         .replace(/\s+/g, ' ')
         .trim();
