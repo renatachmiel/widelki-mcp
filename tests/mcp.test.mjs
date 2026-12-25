@@ -1054,7 +1054,7 @@ test('Occupation search matches the website alias dictionary and prioritizes lon
   assert.equal(chiefAcc.data.matches.length, 1);
   assert.equal(chiefAcc.data.matches[0].code, '241');
   assert.equal(chiefAcc.data.matches[0].roleSlug, null);
-  assert.deepEqual(chiefAcc.nextSteps[0].arguments, { code: '241' });
+  assert.deepEqual(chiefAcc.nextSteps[0].arguments, { code: '241', level: 'lead' });
 
   const { envelope: vet } = await callToolHttp('find_occupation', { query: 'lekarz weterynarii', limit: 1 });
   assert.equal(vet.data.matches.length, 1);
@@ -4723,5 +4723,77 @@ test('find_occupation strips compatible location qualifiers without breaking sta
     assert.equal(rawResult.isError, undefined, query);
     assert.notEqual(envelope.data.intent, 'regional_pay', query);
     assert.notEqual(envelope.data.intent, 'median_pay', query);
+  }
+});
+
+test('find_occupation detects feminine and oblique Polish seniority forms while preserving typical on standalone roles', async () => {
+  const levelCases = [
+    ['główna księgowa', 'lead'],
+    ['naczelna pielęgniarka', 'lead'],
+    ['ekspertka ds. kadr', 'lead'],
+    ['praktykantka księgowości', 'junior'],
+    ['absolwentka prawa', 'junior'],
+    ['starszej księgowej', 'senior'],
+    ['pensja starszej księgowej', 'senior'],
+    ['starszego specjalisty', 'senior'],
+    ['zarobki starszego programisty', 'senior'],
+    ['zarobki młodszej księgowej', 'junior'],
+    ['pensja młodszego programisty', 'junior'],
+    ['wynagrodzenie doświadczonej pielęgniarki', 'senior'],
+    ['pensja samodzielnej księgowej', 'mid'],
+  ];
+
+  for (const [query, expectedLevel] of levelCases) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.detectedContext.level, expectedLevel, query);
+    assert.ok(envelope.data.matches.length > 0, query);
+  }
+
+  // Stripping "starszej" in suggestCodes routes oblique accountant queries to GUS 331, not 341 ("opiekun osoby starszej").
+  for (const query of ['starszej księgowej', 'pensja starszej księgowej']) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.detectedContext.level, 'senior', query);
+    assert.equal(envelope.data.matches[0]?.code, '331', query);
+  }
+
+  // Elderly-care queries must keep level "typical" and preserve "starszej"/"starszego" during fuzzy matching.
+  const elderlyCareCases = [
+    ['opiekunka do starszej pani', '341'],
+    ['opiekunka starszej kobiety', '341'],
+    ['opiekun starszego człowieka', '341'],
+    ['opiekunka do starszego małżeństwa', '341'],
+    ['opiekun starszego pana', '341'],
+    ['pomoc dla starszej pani', '941'],
+    ['towarzyszka starszej pani', '341'],
+  ];
+
+  for (const [query, expectedCode] of elderlyCareCases) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.detectedContext.level, 'typical', query);
+    assert.equal(envelope.data.matches[0]?.code, expectedCode, query);
+  }
+
+  // Standalone curated roles and reversed elderly-care word orders must remain typical.
+  for (const query of [
+    'asystentka stomatologiczna',
+    'asystentka zarządu',
+    'opiekun osoby starszej',
+    'opiekunka osoby starszej',
+    'opiekun starszej osoby',
+    'opiekunka starszej osoby',
+    'opiekunka starszego pana',
+    'opiekun pana starszego',
+    'opiekunka pani starszej',
+    'opiekunka kobiety starszej',
+    'opiekun człowieka starszego',
+    'opiekunka małżeństwa starszego',
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.detectedContext.level, 'typical', query);
+    assert.ok(envelope.data.matches.length > 0, query);
   }
 });
