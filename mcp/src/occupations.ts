@@ -523,10 +523,10 @@ export const LEVELS: Record<LevelKey, { n: string; lo: number; mid: number; hi: 
 };
 
 const LEVEL_RX: [LevelKey, RegExp][] = [
-  ['lead', /\b(lead|leader|principal|staff|ekspert|expert|glowny|naczelny)\b/],
-  ['senior', /\b(senior|sr|starszy|starsza|doswiadczony|doswiadczona)\b/],
-  ['junior', /\b(junior|jr|mlodszy|mlodsza|poczatkujacy|poczatkujaca|entry[ -]level|stazysta|stazystka|staz|intern|internship|trainee|praktykant|asystent|absolwent)\b/],
-  ['mid', /\b(mid|regular|samodzielny|samodzielna)\b/],
+  ['lead', /\b(lead|leader|principal|staff|ekspert|ekspertka|ekspertki|expert|glowny|glowna|glownej|glownego|naczelny|naczelna|naczelnej|naczelnego)\b/],
+  ['senior', /\b(senior|sr|starszy|starsza|(?<!\bosoby )starszej|starszego|doswiadczony|doswiadczona|doswiadczonej|doswiadczonego)\b/],
+  ['junior', /\b(junior|jr|mlodszy|mlodsza|mlodszej|mlodszego|poczatkujacy|poczatkujaca|entry[ -]level|stazysta|stazystka|staz|intern|internship|trainee|praktykant|praktykantka|praktykantki|asystent|absolwent|absolwentka|absolwentki)\b/],
+  ['mid', /\b(mid|regular|samodzielny|samodzielna|samodzielnej|samodzielnego)\b/],
 ];
 const LEVEL_STRIP_RX = new RegExp(LEVEL_RX.map(([, rx]) => rx.source).join('|'), 'g');
 const AMOUNT_CUE_RX = /\b(?:brutto|netto|gross|net|na rek[ei]|na rece|na rok|miesieczn\w*|monthly|per month|m-c|msc|roczn\w*|yearly|annually|annual|per year)\b/;
