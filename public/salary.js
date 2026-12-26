@@ -275,9 +275,68 @@
     const val = (s, k) => { let v = Number(s.replace(/[ .]/g, '').replace(',', '.')); if (k) v *= 1000; return v; };
     let a = val(m[1], m[2] || (m[4] && Number(m[1]) < 1000 ? m[4] : '')), b = val(m[3], m[4] || m[2]);
     const tail = t.slice(m.index, m.index + m[0].length + 60).toLowerCase();
+    // Okres czytamy tylko z najbliższego kontekstu kwoty (z pierwszeństwem etykiet miesięcznych),
+    // żeby „min. rok doświadczenia”, „szeroki pakiet”, „umowa na rok” czy „elastyczne godziny pracy” nie zmieniały okresu.
+    const W = '(?![a-ząćęłńóśźż])';
+    const PL = '[a-ząćęłńóśźż]*';
+    const billingNoteRx = new RegExp(
+      '^(?:(?:paid|billed|invoiced)\\s+monthly(?:\\s+separately)?' +
+      '|monthly(?:,\\s*|\\s+)(?:billing|invoic[a-z]*|pay[a-z]*|instal[a-z]*)' +
+      '|miesi[eę]czn(?:ie|e)\\s+(?:na\\s+faktur' + PL + '|faktur' + PL + '|wyp[łl]at' + PL + '|rozlicz' + PL + '|p[łl]atn' + PL + '))' + W
+    );
+    const monthRx = new RegExp(
+      '^(?:\\/\\s*(?:mies\\.?|miesi[aą]c|m-?c|mo\\.?|month)' +
+      '|(?:na|za|co)\\s+(?:mies\\.?|miesi[aą]c|m-?c)' +
+      '|miesi[eę]czn(?:ie|y|a|e)|mies\\.|m-?c' +
+      '|(?:per|a|each|every)\\s+month|monthly)' + W
+    );
+    const hourRx = new RegExp(
+      '^(?:\\/\\s*(?:h|hr|hrs|hour|godz\\.?|godzin[ęea])' +
+      '|(?:na|za)\\s+(?:godz\\.?|godzin[ęe])' +
+      '|godzinow[oae]|(?:per|an?)\\s+(?:hour|hr)|hourly)' + W
+    );
+    const yearContractOkRx = new RegExp(
+      '^(?:\\/\\s*(?:rok|year|yr)|w\\s+skali\\s+roku|rocznie(?!\\s+(?:do\\s+)?\\d)' +
+      '|(?:per|a|each|every)(?:\\s+calendar)?\\s+year(?!\\s+of\\b)' +
+      '|(?:yearly|annually)(?!\\s*(?:\\/|\\b(?:bonus|bonuses|review|reviews|reviewed|adjust|adjusted|adjustments|meeting|meetings|leave|vacation|holiday|holidays|and\\s+(?:quarterly|performance-based)|or\\s+quarterly)\\b))' +
+      '|annual(?:\\s+(?:gross|net|brutto|netto|base|salary|pay|on-target\\s+earnings|ote|compensation|total))+(?!\\s+(?:gross|net|brutto|netto|base|salary|pay|on-target|ote|compensation|total|bonus|bonuses|review|reviews|reviewed|adjust|adjusted|adjustments|and\\s+(?:pension|performance\\s+reviews?))\\b)' +
+      '|annual(?=\\s*(?:$|[,.);\\/])))' + W
+    );
+    const yearPrepRx = new RegExp('^(?:na|za|w)(?:\\s+(?:ca[łl]y|ci[aą]gu))?\\s+rok(?!\\s*\\d)' + W);
+    const modRx = new RegExp(
+      '^(?:[\\s,.:-]+|(?:\\+\\s*(?:23%\\s*)?vat|brutto|netto|gross|net|vat|23%|base|salary|pay|total)' + W + ')'
+    );
+    const contractRx = new RegExp(
+      '^(?:(?:na|z)\\s+)?(?:umowi?e\\s+(?:o\\s+prac[ęe]|zleceni[ea]|o\\s+dzie[łl]o)' +
+      '|kontrak(?:t|cie|tu)(?:\\s+(?:b2b|uop))?|b2b|uop|uz)' + W
+    );
+    const stripPrefix = s => {
+      let rest = s, hasContract = false;
+      while (rest.length) {
+        let step = rest.match(billingNoteRx);
+        if (!step) step = rest.match(modRx);
+        if (!step) {
+          step = rest.match(contractRx);
+          if (step) hasContract = true;
+        }
+        if (!step || !step[0].length) break;
+        rest = rest.slice(step[0].length);
+      }
+      return { rest, hasContract };
+    };
+    const isPeriodUnit = (s, hasContract) =>
+      monthRx.test(s) || hourRx.test(s) || yearContractOkRx.test(s) ||
+      (yearPrepRx.test(s) && (!hasContract || a >= 45000));
+    const line = tail.slice(m[0].length).split(/[\r\n;]/)[0].replace(/\([^()]*\)/g, g => {
+      const inner = g.slice(1, -1).trim();
+      const { rest, hasContract } = stripPrefix(inner);
+      return isPeriodUnit(rest, hasContract) ? ' ' + rest + ' ' : ' ';
+    });
+    const { rest: u, hasContract } = stripPrefix(line);
     let per = 'month';
-    if (/godz|\/h|per hour|hour/.test(tail)) per = 'hour';
-    if (/rok|year|rocznie|annual/.test(tail)) per = 'year';
+    if (monthRx.test(u)) per = 'month';
+    else if (hourRx.test(u)) per = 'hour';
+    else if (yearContractOkRx.test(u) || (yearPrepRx.test(u) && (!hasContract || a >= 45000))) per = 'year';
     if (per === 'hour') { a *= 168; b *= 168; }
     if (per === 'year') { a /= 12; b /= 12; }
     if (!(a > 1000 && b >= a && b < 200000)) return null;

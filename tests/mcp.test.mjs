@@ -4725,3 +4725,45 @@ test('find_occupation strips compatible location qualifiers without breaking sta
     assert.notEqual(envelope.data.intent, 'median_pay', query);
   }
 });
+
+test('Synced public/salary.js adSalary keeps monthly ranges and converts annual and hourly ranges accurately', () => {
+  const parseAd = text => {
+    const ad = salaryJs.parse(text).ad;
+    return ad && { ...ad };
+  };
+
+  for (const ad of [
+    'Senior Java Developer 15 000 - 20 000 zł brutto miesięcznie, min. 1 rok doświadczenia',
+    'Programista 15 000 - 20 000 zł brutto, szeroki pakiet benefitów',
+    'Backend Developer 15-20k PLN gross, 2+ years experience',
+    'Frontend Developer 15 000 - 20 000 zł brutto, elastyczne godziny pracy',
+    'Developer 15 000 - 20 000 zł brutto, umowa na rok',
+  ]) {
+    assert.deepEqual(parseAd(ad), { from: 15000, to: 20000, basis: 'brutto', per: 'month' }, ad);
+  }
+
+  assert.deepEqual(
+    parseAd('Architekt 30 000 - 40 000 zł na kontrakcie B2B netto, rocznie do 26 dni płatnej przerwy'),
+    { from: 30000, to: 40000, basis: 'netto', per: 'month' },
+  );
+  assert.deepEqual(
+    parseAd('Dyrektor IT 50 000 - 65 000 zł brutto (miesięcznie bez premii), umowa na rok'),
+    { from: 50000, to: 65000, basis: 'brutto', per: 'month' },
+  );
+  assert.deepEqual(
+    parseAd('Senior Engineer 144-180k PLN net B2B (monthly, invoiced separately), per year'),
+    { from: 12000, to: 15000, basis: 'netto', per: 'year' },
+  );
+  assert.deepEqual(
+    parseAd('Architekt 180 000 - 240 000 zł na kontrakcie B2B netto, miesięcznie na fakturę, rocznie'),
+    { from: 15000, to: 20000, basis: 'netto', per: 'year' },
+  );
+  assert.deepEqual(
+    parseAd('Programista 180 000 - 240 000 zł rocznie'),
+    { from: 15000, to: 20000, basis: 'brutto', per: 'year' },
+  );
+  assert.deepEqual(
+    parseAd('Programista 80 - 100 zł/h netto + VAT'),
+    { from: 13440, to: 16800, basis: 'netto', per: 'hour' },
+  );
+});
