@@ -756,6 +756,47 @@ test('compare_contracts aligns under-26 mandate variants with mandatePit2 in 202
   }
 });
 
+test('zlecenie and compare_contracts cap voluntary sickness base at 250% of avgWageForecast in 2026 and 2027', async () => {
+  // 2026: 250% * 9,420 = 23,550.00 PLN -> max 576.98 PLN/mo voluntary sickness (art. 20 ust. 3, Dz.U. 2026 poz. 1474)
+  const z26 = zlecenie(25_000, { sick: true, pit2: false }, T);
+  assert.equal(z26.social, 3_228.71);
+  assert.equal(z26.net, 16_238.54);
+  const z26NoSick = zlecenie(25_000, { sick: false, pit2: false }, T);
+  assert.equal(Math.round((z26.social - z26NoSick.social) * 100) / 100, 576.98);
+
+  const { envelope: cmp26 } = await callToolHttp('compare_contracts', {
+    gross: 25_000,
+    year: 2026,
+    mandateSick: true,
+    mandatePit2: false,
+  });
+  assertUnifiedEnvelope(cmp26);
+  assert.deepEqual(cmp26.data.mandate.selected, z26);
+  assert.equal(cmp26.data.mandate.selected.social, 3_228.71);
+  assert.equal(cmp26.data.mandate.selected.net, 16_238.54);
+  const z26Pit2 = zlecenie(25_000, { sick: true, pit2: true }, T);
+  assert.deepEqual(cmp26.data.mandate.variants.withSickAndPit2, z26Pit2);
+
+  // 2027: 250% * 10,033 = 25,082.50 PLN -> max 614.52 PLN/mo voluntary sickness (M.P. 2026 poz. 1098)
+  const z27 = zlecenie(30_000, { sick: true, pit2: true }, T2027);
+  assert.equal(z27.social, 3_438.81);
+  assert.equal(z27.net, 19_670.85);
+  const z27NoSick = zlecenie(30_000, { sick: false, pit2: true }, T2027);
+  assert.equal(Math.round((z27.social - z27NoSick.social) * 100) / 100, 614.52);
+
+  const { envelope: cmp27 } = await callToolHttp('compare_contracts', {
+    gross: 30_000,
+    year: 2027,
+    mandateSick: true,
+    mandatePit2: true,
+  });
+  assertUnifiedEnvelope(cmp27);
+  assert.deepEqual(cmp27.data.mandate.selected, z27);
+  assert.deepEqual(cmp27.data.mandate.variants.withSickAndPit2, z27);
+  assert.equal(cmp27.data.mandate.selected.social, 3_438.81);
+  assert.equal(cmp27.data.mandate.selected.net, 19_670.85);
+});
+
 test('Contract comparison preserves options and detects unreachable break-even', async () => {
   const { envelope: a } = await callToolHttp('compare_contracts', {
     gross: 15_000,
