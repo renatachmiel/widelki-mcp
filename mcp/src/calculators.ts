@@ -12,6 +12,7 @@ import {
   zusContrib,
   B2B_DEFAULTS,
   type Form,
+  type Rates,
   type Zus,
   type UopOpts,
   type B2bOpts,
@@ -46,6 +47,24 @@ import {
 } from './envelope.ts';
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
+
+function youthReliefEndMonth(
+  gross: number,
+  under26: boolean,
+  ppk: boolean,
+  rates: Pick<Rates, 'ppkEr' | 'youthLimit'>,
+): number | null {
+  if (!under26) return null;
+  const ppkEr = ppk ? zusContrib(gross, rates.ppkEr) : 0;
+  const revGrosze = Math.round(gross * 100) + Math.round(ppkEr * 100);
+  const youthLimitGrosze = Math.round(rates.youthLimit * 100);
+  let cumRevGrosze = 0;
+  for (let m = 1; m <= 12; m++) {
+    cumRevGrosze += revGrosze;
+    if (cumRevGrosze > youthLimitGrosze) return m;
+  }
+  return null;
+}
 
 const MONTH_NAMES = [
   'January', 'February', 'March', 'April', 'May', 'June',
@@ -122,8 +141,8 @@ function parseFlatRate(val: unknown): number {
       'Enter the flat rate in b2bFlatRate as a decimal (for example, 0.12 for 12% or 0.085 for 8.5%).',
     );
   }
-  const normalized = val >= 2 && val <= 17 ? Math.round((val / 100) * 10_000) / 10_000 : Math.round(val * 10_000) / 10_000;
-  const matched = ALLOWED_FLAT_RATES.find((r) => Math.abs(r - normalized) < 1e-6);
+  const normalized = val >= 2 && val <= 17 ? val / 100 : val;
+  const matched = ALLOWED_FLAT_RATES.find((r) => Math.abs(r - normalized) < 1e-9);
   if (!matched) {
     throw new ToolInputError(
       'Unsupported value for b2bFlatRate. Statutory flat rates: 0.02 (2%), 0.03 (3%), 0.055 (5.5%), 0.085 (8.5%), 0.10 (10%), 0.12 (12%), 0.125 (12.5%), 0.14 (14%), 0.15 (15%), 0.17 (17%).',
@@ -244,21 +263,14 @@ export function calculateNetPay(rawArgs: Record<string, unknown>): McpToolEnvelo
   const sumMonthsNet = r2(result.months.reduce((acc, m) => acc + m, 0));
   const annualNetAvg = r2(result.net * 12);
   let cumER = 0;
-  let cumRevGrosze = 0;
   let annualEmployerCostSum = 0;
-  let youthReliefEndMonth: number | null = null;
   const ppkEr = ppk ? zusContrib(gross, rates.ppkEr) : 0;
-  const revGrosze = Math.round(gross * 100) + Math.round(ppkEr * 100);
-  const youthLimitGrosze = Math.round(rates.youthLimit * 100);
   for (let m = 1; m <= 12; m++) {
     const erBase = Math.max(0, Math.min(gross, rates.capER - cumER));
     cumER += gross;
-    cumRevGrosze += revGrosze;
-    if (under26 && youthReliefEndMonth === null && cumRevGrosze > youthLimitGrosze) {
-      youthReliefEndMonth = m;
-    }
     annualEmployerCostSum += employerCost(gross, rates, erBase) + ppkEr;
   }
+  const youthMonth = youthReliefEndMonth(gross, under26, ppk, rates);
   const sumMonthsEmployerCost = r2(annualEmployerCostSum);
   const annualEmployerCost = r2(result.erCost * 12);
 
@@ -280,10 +292,10 @@ export function calculateNetPay(rawArgs: Record<string, unknown>): McpToolEnvelo
     `${under26 ? `with under-26 tax relief (no income tax on up to ${fmtZl0(rates.youthLimit)} of annual earnings)` : 'without under-26 tax relief'}. ` +
     `The tax threshold is ${fmtZl0(rates.pitThreshold)} of taxable income. The annual base for old-age and disability pension contributions is capped at ${fmtZl0(rates.capER)}.`;
 
-  const youthInfo = youthReliefEndMonth
+  const youthInfo = youthMonth
     ? result.thresholdMonth || result.months[0] === result.months[11]
-      ? ` Under-26 tax relief (${fmtZl0(rates.youthLimit)} annual limit) ends in ${MONTH_NAMES[youthReliefEndMonth - 1]}.`
-      : ` Under-26 tax relief (${fmtZl0(rates.youthLimit)} annual limit) ends in ${MONTH_NAMES[youthReliefEndMonth - 1]}, and take-home pay changes from ${fmtZl2(result.months[0])} in January to ${fmtZl2(result.months[11])} in December.`
+      ? ` Under-26 tax relief (${fmtZl0(rates.youthLimit)} annual limit) ends in ${MONTH_NAMES[youthMonth - 1]}.`
+      : ` Under-26 tax relief (${fmtZl0(rates.youthLimit)} annual limit) ends in ${MONTH_NAMES[youthMonth - 1]}, and take-home pay changes from ${fmtZl2(result.months[0])} in January to ${fmtZl2(result.months[11])} in December.`
     : '';
   const thresholdInfo = result.thresholdMonth
     ? ` Taxable income passes ${fmtZl0(rates.pitThreshold)} in ${MONTH_NAMES[result.thresholdMonth - 1]}, and take-home pay changes from ${fmtZl2(result.months[0])} in January to ${fmtZl2(result.months[11])} in December.`
@@ -383,7 +395,7 @@ export function calculateNetPay(rawArgs: Record<string, unknown>): McpToolEnvelo
         employerCostFromAvg: annualEmployerCost,
       },
       thresholdMonth: result.thresholdMonth,
-      youthMonth: result.youthMonth,
+      youthMonth,
       belowMinWage: gross < rates.minWage,
       pit2027Status: year === 2027
         ? {
@@ -714,7 +726,7 @@ export function compareContracts(rawArgs: Record<string, unknown>): McpToolEnvel
         pensionContributionAvgMonthly: uopRes.pension,
         sickPayMonthly80: uopRes.sickPay,
         thresholdMonth: uopRes.thresholdMonth,
-        youthMonth: uopRes.youthMonth,
+        youthMonth: youthReliefEndMonth(gross, under26, ppk, rates),
         netAvgMonthly2027: uop2027Res.net,
       },
       b2b: {

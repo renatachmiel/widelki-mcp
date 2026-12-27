@@ -54,7 +54,7 @@ const { zlecenie } = await import('../src/lib/zlecenie.ts');
 const { assertAllowedKeys, createEnvelope, getCurrentRatesYear, MAX_KEY_LENGTH, provenance, SITE_ORIGIN, ToolInputError, withUtm } = await import('../mcp/src/envelope.ts');
 const { callMcpTool } = await import('../mcp/src/tools.ts');
 const { ALIASES } = await import('../mcp/src/occupations.ts');
-const { describeRole, describeStatutory, roleCopyRevision, statutoryCopyRevision } = await import('../mcp/src/occupation-copy.ts');
+const { describeRole, describeStatutory, fmtPln, roleCopyRevision, statutoryCopyRevision } = await import('../mcp/src/occupation-copy.ts');
 const { reviewedRoleCopy, reviewedStatutoryCopy } = await import('../mcp/src/occupation-copy-revisions.ts');
 const workerModule = await import('../mcp/src/index.ts');
 const worker = workerModule.default;
@@ -581,15 +581,23 @@ test('Penny-level parity across 20 amounts: 2026/2027 employment, PPK, youth rel
     assert.equal(envPpk.data.employerCostAvgMonthly, expected26Ppk.erCost);
 
     const { envelope: envYoung } = await callToolHttp('calculate_net_pay', { amount: gross, year: 2026, under26: true });
+    const expectedYouthMonth = zlecenie(gross, { under26: true }, T).youthMonth;
+    const monthNames = [
+      'January', 'February', 'March', 'April', 'May', 'June',
+      'July', 'August', 'September', 'October', 'November', 'December',
+    ];
     assert.equal(envYoung.data.net, expected26Young.net);
     assert.deepEqual(envYoung.data.months, expected26Young.months);
-    assert.equal(envYoung.data.youthMonth, expected26Young.youthMonth);
-    if (expected26Young.youthMonth) {
-      assert.match(envYoung.explanation, /Under-26 tax relief \(85,528 PLN annual limit\) ends in [A-Z][a-z]+/);
+    assert.equal(envYoung.data.youthMonth, expectedYouthMonth);
+    if (expectedYouthMonth) {
+      assert.match(
+        envYoung.explanation,
+        new RegExp(`Under-26 tax relief \\(85,528 PLN annual limit\\) ends in ${monthNames[expectedYouthMonth - 1]}\\b`),
+      );
       assert.equal(
         envYoung.explanation.match(/take-home pay changes from/g)?.length ?? 0,
-        1,
-        `expected a single January-to-December net change note for ${gross} gross under26`,
+        expected26Young.months[0] === expected26Young.months[11] ? 0 : 1,
+        `expected January-to-December net change note count to match pay change for ${gross} gross under26`,
       );
     } else {
       assert.doesNotMatch(envYoung.explanation, /Under-26 tax relief .* ends in/);
@@ -824,9 +832,27 @@ test('Contract comparison enforces 12-month mandate annual caps (youth, 32% PIT,
     under26: true,
     mandatePit2: true,
   });
+  assert.equal(youngPit2.data.uop.youthMonth, 11);
   assert.equal(youngPit2.data.mandate.selected.youthMonth, 11);
   assert.match(youngPit2.data.assumptions.mandate.note, /85,528 PLN youth, 120,000 PLN PIT, 282,600 PLN ZUS/);
   assert.match(youngPit2.explanation, /month 11/i);
+
+  const { envelope: youngPpk } = await callToolHttp('compare_contracts', {
+    gross: 7_700,
+    year: 2026,
+    under26: true,
+    ppk: true,
+  });
+  assert.equal(youngPpk.data.uop.youthMonth, 11);
+  assert.equal(youngPpk.data.mandate.selected.youthMonth, 12);
+
+  const { envelope: notYoung } = await callToolHttp('compare_contracts', {
+    gross: 8_000,
+    year: 2026,
+    under26: false,
+  });
+  assert.equal(notYoung.data.uop.youthMonth, null);
+  assert.equal(notYoung.data.mandate.selected.youthMonth, null);
 
   const { envelope: student } = await callToolHttp('compare_contracts', {
     gross: 10_000,
@@ -1110,6 +1136,31 @@ test('Occupation search computes ambiguity and comparison eligibility before sli
   assert.equal(multiCompare.data.ambiguous, true);
   assert.deepEqual(multiCompare.nextSteps, []);
   assert.match(multiCompare.explanation, /Clarify the occupation before comparing the locations\./);
+});
+
+test('Fuzzy occupation search filters aggregate pay words while keeping valid typos', async () => {
+  for (const query of ['średnia pensja dla Wrocławia', 'średnia pensja dla kryptoanalityka']) {
+    const { envelope } = await callToolHttp('find_occupation', { query });
+    assert.deepEqual(envelope.data.matches, [], `${query}: pay words must not produce false fuzzy matches`);
+    assert.equal(envelope.data.ambiguous, false, `${query}: zero matches must not be ambiguous`);
+  }
+
+  const { envelope: typo } = await callToolHttp('find_occupation', { query: 'kosmetyczkaa' });
+  assert.equal(typo.data.matches[0]?.code, '514');
+  assert.equal(typo.data.matches[0]?.matchQuality, 'fuzzy');
+
+  const { envelope: typoWithPayWords } = await callToolHttp('find_occupation', {
+    query: 'średnia pensja dla naucziciela szkoły średniej',
+  });
+  assert.ok(typoWithPayWords.data.matches.length > 0, 'misspelled occupation with pay words should still match');
+  assert.ok(typoWithPayWords.data.matches.some((m) => m.code === '233'), 'should include secondary school teachers (233)');
+  assert.ok(typoWithPayWords.data.matches.every((m) => m.matchQuality === 'fuzzy'));
+
+  const { envelope: typoSingleWithPayWords } = await callToolHttp('find_occupation', {
+    query: 'średnia pensja dla kosmetyczkaa',
+  });
+  assert.equal(typoSingleWithPayWords.data.matches[0]?.code, '514');
+  assert.equal(typoSingleWithPayWords.data.matches[0]?.matchQuality, 'fuzzy');
 });
 
 // Set MCP_REGRESSION_URL to the local Wrangler endpoint to run these same
@@ -1834,9 +1885,23 @@ test('Occupation pay handles conflicting identifiers, statutory roles, source da
 
   const { rawResult: mismatchPolice } = await callToolHttp('get_occupation_salary', { slug: 'policjant', code: '541' });
   assert.equal(mismatchPolice.isError, true);
+  assert.match(mismatchPolice.structuredContent.error, /Pass slug "policjant" or code "541" separately/);
+
+  const { rawResult: invalidPolice } = await callToolHttp('get_occupation_salary', { slug: 'policjant', code: '999' });
+  assert.equal(invalidPolice.isError, true);
+  assert.match(invalidPolice.structuredContent.error, /"999" is not a valid GUS group code/);
+  assert.match(invalidPolice.structuredContent.error, /Pass only slug "policjant" or call find_occupation/);
+  assert.doesNotMatch(invalidPolice.structuredContent.error, /code "999" separately/);
 
   const { rawResult: mismatchJudge } = await callToolHttp('get_occupation_salary', { slug: 'sedzia', code: '331' });
   assert.equal(mismatchJudge.isError, true);
+  assert.match(mismatchJudge.structuredContent.error, /Call the tool with slug "sedzia" or code "331" separately/);
+
+  const { rawResult: invalidJudge } = await callToolHttp('get_occupation_salary', { slug: 'sedzia', code: '999' });
+  assert.equal(invalidJudge.isError, true);
+  assert.match(invalidJudge.structuredContent.error, /unknown GUS group code "999"/);
+  assert.match(invalidJudge.structuredContent.error, /Pass only slug "sedzia" or call find_occupation/);
+  assert.doesNotMatch(invalidJudge.structuredContent.error, /code "999" separately/);
 
   const { envelope: searchPolice } = await callToolHttp('find_occupation', { query: 'policjant' });
   assert.equal(searchPolice.data.matches[0].kind, 'statutory_uniformed');
@@ -1883,6 +1948,8 @@ test('Occupation pay handles conflicting identifiers, statutory roles, source da
   assert.equal(progPay.data.canonicalUrl, undefined);
   assert.equal(progPay.data.netAndEmployerCostAtMedian.employerCostRounded10, employerCost(expectedGus251.median));
   assert.match(progPay.method, /October 2024/);
+  assert.doesNotMatch(progPay.method, /raised values below the current full-time minimum wage/i);
+  assert.match(progPay.method, /nearest PLN 10\.$/);
 
   const { envelope: nursePay } = await callToolHttp('get_occupation_salary', { slug: 'pielegniarka' });
   assert.equal(nursePay.data.statutoryMinimum.type, 'statutory');
@@ -1902,6 +1969,10 @@ test('Occupation pay handles conflicting identifiers, statutory roles, source da
   assert.ok(lowBand.data.bandEstimate.unflooredLowGross < T2027.minWage);
   assert.equal(typeof lowBand.data.bandEstimate.unflooredMidGross, 'number');
   assert.equal(typeof lowBand.data.bandEstimate.unflooredHighGross, 'number');
+  assert.ok(
+    lowBand.method.includes(`and raised values below the current full-time minimum wage to ${fmtPln(T2027.minWage)} gross.`),
+    `Expected lowBand.method to disclose the ${fmtPln(T2027.minWage)} minimum-wage floor, got: ${lowBand.method}`,
+  );
   const flooredGroup = gusJson.groups.find((g) => Math.round((g.d[0] * INDEX.factor) / 10) * 10 < T2027.minWage);
   if (flooredGroup) {
     const { envelope: flooredPay } = await callToolHttp('get_occupation_salary', { code: flooredGroup.c });
@@ -2275,6 +2346,8 @@ test('Both bilingual READMEs match compare_contracts supported years and default
 test('Both bilingual READMEs document batch rate limits, privacy policy, and live directories', () => {
   const privacyUrl = 'https://widelkiplacowe.pl/polityka-prywatnosci/';
   const liveDirectoryUrls = [
+    'https://claude.ai/directory/widelki-placowe',
+    'https://chatgpt.com/plugins/plugin_asdk_app_6b1412d2a4388191b75acb2408c97eac',
     'https://registry.modelcontextprotocol.io/v0.1/servers?search=pl.widelkiplacowe/kalkulatory-plac',
     'https://glama.ai/mcp/connectors/pl.widelkiplacowe/kalkulatory-plac',
     'https://mcptry.com/servers/pl.widelkiplacowe/kalkulatory-plac',
@@ -2404,6 +2477,43 @@ test('compare_contracts b2bFlatRate schema stays compatible with percent-form in
     assert.equal(rawResult.isError, undefined, `Expected ${b2bForm} with schema defaults to succeed`);
     assert.equal(envelope.data.assumptions.b2b.form, b2bForm);
     assert.equal(envelope.data.assumptions.b2b.flatRate, null);
+  }
+});
+
+test('compare_contracts b2bFlatRate accepts all statutory rates in decimal and percent forms and rejects non-statutory boundary values', async () => {
+  const statutoryRates = [
+    [2, 0.02],
+    [3, 0.03],
+    [5.5, 0.055],
+    [8.5, 0.085],
+    [10, 0.1],
+    [12, 0.12],
+    [12.5, 0.125],
+    [14, 0.14],
+    [15, 0.15],
+    [17, 0.17],
+  ];
+
+  for (const [percentRate, decimalRate] of statutoryRates) {
+    for (const inputRate of [decimalRate, percentRate]) {
+      const { rawResult, envelope } = await callToolHttp('compare_contracts', {
+        gross: 15_000,
+        b2bForm: 'flat_rate',
+        b2bFlatRate: inputRate,
+      });
+      assert.equal(rawResult.isError, undefined, `Expected statutory b2bFlatRate ${inputRate} to succeed`);
+      assert.equal(envelope.data.assumptions.b2b.flatRate, decimalRate);
+    }
+  }
+
+  for (const invalidRate of [12.004, 0.12004, 11.996, 8.504, 2.004, 1.996, 16.996, 17.004]) {
+    const { rawResult, envelope } = await callToolHttp('compare_contracts', {
+      gross: 15_000,
+      b2bForm: 'flat_rate',
+      b2bFlatRate: invalidRate,
+    });
+    assert.equal(rawResult.isError, true, `Expected non-statutory b2bFlatRate ${invalidRate} to be rejected`);
+    assert.match(envelope.error, /Unsupported value for b2bFlatRate/);
   }
 });
 
@@ -3341,6 +3451,51 @@ test('withUtm fast path matches WHATWG URL serialization across clean paths and 
   assert.equal(env.url, queryTagged);
 });
 
+test('precomputed GUS occupation URLs match withUtm byte-for-byte across all 173 groups', () => {
+  assert.equal(gusJson.groups.length, 173);
+
+  for (const g of gusJson.groups) {
+    const expected = withUtm(`/widelki-dla-stanowiska/?q=${encodeURIComponent(g.n)}`);
+    const parsed = new URL(expected);
+    assert.equal(parsed.origin, SITE_ORIGIN, g.c);
+    assert.equal(parsed.pathname, '/widelki-dla-stanowiska/', g.c);
+    assert.equal(parsed.searchParams.get('q'), g.n, g.c);
+    assert.equal(parsed.searchParams.get('utm_source'), 'mcp', g.c);
+    if (g.n.includes(' ')) {
+      assert.equal(expected.includes('+'), true, `Expected '+' space encoding for ${g.c}: ${g.n}`);
+    }
+
+    const searchEnv = callMcpTool('find_occupation', { query: g.c, limit: 1 }).structuredContent;
+    assert.equal(searchEnv.data.matches.length, 1, `find_occupation(${g.c})`);
+    assert.equal(searchEnv.data.matches[0].url, expected, `find_occupation match url for ${g.c}`);
+    assert.equal(searchEnv.url, expected, `find_occupation envelope url for ${g.c}`);
+
+    const salaryEnv = callMcpTool('get_occupation_salary', { code: g.c }).structuredContent;
+    assert.equal(salaryEnv.url, expected, `get_occupation_salary url for ${g.c}`);
+  }
+
+  // Verify alias, related-group, and fuzzy GUS matches in find_occupation.
+  const aliasEnv = callMcpTool('find_occupation', { query: 'programista', limit: 5 }).structuredContent;
+  const relatedMatch = aliasEnv.data.matches.find((m) => m.kind === 'gus' && !m.roleSlug);
+  assert.ok(relatedMatch, 'Expected a related GUS group match without roleSlug');
+  const relatedGroup = gusJson.groups.find((g) => g.c === relatedMatch.code);
+  assert.ok(relatedGroup, `Missing GUS group ${relatedMatch.code}`);
+  assert.equal(
+    relatedMatch.url,
+    withUtm(`/widelki-dla-stanowiska/?q=${encodeURIComponent(relatedGroup.n)}`),
+  );
+
+  const fuzzyEnv = callMcpTool('find_occupation', { query: 'programistx', limit: 5 }).structuredContent;
+  const fuzzyGus = fuzzyEnv.data.matches.find((m) => m.kind === 'gus' && m.matchQuality === 'fuzzy');
+  assert.ok(fuzzyGus, 'Expected a fuzzy GUS match');
+  const fuzzyGroup = gusJson.groups.find((g) => g.c === fuzzyGus.code);
+  assert.ok(fuzzyGroup, `Missing GUS group ${fuzzyGus.code}`);
+  assert.equal(
+    fuzzyGus.url,
+    withUtm(`/widelki-dla-stanowiska/?q=${encodeURIComponent(fuzzyGroup.n)}`),
+  );
+});
+
 test('MCP tools emit consistent utm_source=mcp URLs with deferred tagging and hoisted static links', async () => {
   // find_occupation: sliced results and zero-match fallback
   {
@@ -4130,17 +4285,41 @@ test('calculate_net_pay explanation reports under-26 relief expiry without dupli
   );
   assert.equal(envNet.explanation.match(/take-home pay changes from/g)?.length, 1);
 
-  // Relief-end month follows cumulative eligible revenue even when PIT withholding starts a month later (or not at all).
+  // Relief-end month and data.youthMonth both follow cumulative eligible revenue even when PIT withholding starts a month later (or not at all).
   const { envelope: env7850 } = await callToolHttp('calculate_net_pay', {
     amount: 7_850,
     mode: 'gross',
     year: 2027,
     under26: true,
   });
-  assert.equal(env7850.data.youthMonth, 12);
+  assert.equal(env7850.data.youthMonth, 11);
   assert.match(
     env7850.explanation,
     /Under-26 tax relief \(85,528 PLN annual limit\) ends in November, and take-home pay changes from 6,164\.12 PLN in January to 5,681\.12 PLN in December\./,
+  );
+
+  const { envelope: env8000 } = await callToolHttp('calculate_net_pay', {
+    amount: 8_000,
+    mode: 'gross',
+    year: 2027,
+    under26: true,
+  });
+  assert.equal(env8000.data.youthMonth, 11);
+  assert.match(
+    env8000.explanation,
+    /Under-26 tax relief \(85,528 PLN annual limit\) ends in November, and take-home pay changes from/,
+  );
+
+  const { envelope: env8600 } = await callToolHttp('calculate_net_pay', {
+    amount: 8_600,
+    mode: 'gross',
+    year: 2027,
+    under26: true,
+  });
+  assert.equal(env8600.data.youthMonth, 10);
+  assert.match(
+    env8600.explanation,
+    /Under-26 tax relief \(85,528 PLN annual limit\) ends in October, and take-home pay changes from/,
   );
 
   const { envelope: env11k } = await callToolHttp('calculate_net_pay', {
@@ -4149,7 +4328,7 @@ test('calculate_net_pay explanation reports under-26 relief expiry without dupli
     year: 2027,
     under26: true,
   });
-  assert.equal(env11k.data.youthMonth, 9);
+  assert.equal(env11k.data.youthMonth, 8);
   assert.match(
     env11k.explanation,
     /Under-26 tax relief \(85,528 PLN annual limit\) ends in August, and take-home pay changes from 8,637\.63 PLN in January to 7,828\.63 PLN in December\./,
@@ -4161,7 +4340,7 @@ test('calculate_net_pay explanation reports under-26 relief expiry without dupli
     year: 2027,
     under26: true,
   });
-  assert.equal(env7200.data.youthMonth, null);
+  assert.equal(env7200.data.youthMonth, 12);
   assert.equal(env7200.data.deductionsAvgMonthly.pit, 0);
   assert.match(
     env7200.explanation,
@@ -4187,7 +4366,7 @@ test('calculate_net_pay explanation reports under-26 relief expiry without dupli
     under26: true,
     ppk: true,
   });
-  assert.equal(env7100Ppk.data.youthMonth, null);
+  assert.equal(env7100Ppk.data.youthMonth, 12);
   assert.match(
     env7100Ppk.explanation,
     /Under-26 tax relief \(85,528 PLN annual limit\) ends in December\./,
@@ -4214,7 +4393,7 @@ test('calculate_net_pay explanation reports under-26 relief expiry without dupli
     under26: true,
     ppk: true,
   });
-  assert.equal(env7700Ppk.data.youthMonth, 12);
+  assert.equal(env7700Ppk.data.youthMonth, 11);
   assert.match(
     env7700Ppk.explanation,
     /Under-26 tax relief \(85,528 PLN annual limit\) ends in November, and take-home pay changes from/,
@@ -4457,5 +4636,94 @@ test('find_occupation slices places by offset and routes Polish regional/nationa
     );
     assert.deepEqual(envelope.data.matches, [], query);
     assert.deepEqual(envelope.nextSteps, [], query);
+  }
+
+  // Comma-separated lists of 3+ locations ending with a comparison connector trigger compare_locations.
+  for (const [query, expectedCode, expectedRegions] of [
+    ['programista w Warszawie, Krakowie i Wrocławiu', '251', ['warszawa', 'małopolskie', 'dolnośląskie']],
+    ['pielęgniarka w Gdańsku, Poznaniu i Łodzi', '222', ['pomorskie', 'wielkopolskie', 'łódzkie']],
+    ['software engineer in Warsaw, Krakow and Wroclaw', '251', ['warszawa', 'małopolskie', 'dolnośląskie']],
+    ['software engineer in Warsaw, Krakow, and Wroclaw', '251', ['warszawa', 'małopolskie', 'dolnośląskie']],
+    ['programista w Warszawie, w Krakowie i we Wrocławiu', '251', ['warszawa', 'małopolskie', 'dolnośląskie']],
+    ['software engineer in Warsaw, in Krakow and in Wroclaw', '251', ['warszawa', 'małopolskie', 'dolnośląskie']],
+    ['programista na Śląsku, na Mazowszu i w Małopolsce', '251', ['śląskie', 'mazowieckie', 'małopolskie']],
+    ['programista w Warszawie, Krakowie, Poznaniu i Wrocławiu', '251', ['warszawa', 'małopolskie', 'wielkopolskie', 'dolnośląskie']],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, 'compare_locations', query);
+    assert.equal(envelope.data.detectedContext.region, null, query);
+    assert.equal(envelope.data.matches[0]?.code, expectedCode, query);
+    assert.deepEqual(envelope.data.locations.map(({ region }) => region), expectedRegions, query);
+    assert.deepEqual(envelope.nextSteps.map(({ arguments: args }) => args.region), expectedRegions, query);
+  }
+
+  // Pure comma lists without a final comparison connector stay outside compare_locations.
+  {
+    const query = 'programista Warszawa, Kraków, Wrocław';
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.notEqual(envelope.data.intent, 'compare_locations', query);
+  }
+});
+
+test('find_occupation strips compatible location qualifiers without breaking statutory titles or conflicting regions', async () => {
+  // Qualified single-place average pay queries route to regional_pay and preserve primary city URLs.
+  for (const [query, expectedPath] of [
+    ['average salary in Warsaw, Poland', '/zarobki-w-regionie/warszawa/'],
+    ['średnia pensja w Krakowie, Polska', '/zarobki-w-regionie/krakow/'],
+    ['średnia pensja w Krakowie, województwo małopolskie', '/zarobki-w-regionie/krakow/'],
+    ['ile wynosi średnie wynagrodzenie w Gdańsku, pomorskie?', '/zarobki-w-regionie/'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, 'regional_pay', query);
+    assert.equal(new URL(envelope.url).pathname, expectedPath, query);
+    assert.deepEqual(envelope.data.matches, [], query);
+    assert.deepEqual(envelope.nextSteps, [], query);
+  }
+
+  // Qualified single-place median pay query routes to median_pay with the #mediana anchor.
+  {
+    const query = 'mediana zarobków w Warszawie w Polsce';
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, 'median_pay', query);
+    const parsedUrl = new URL(envelope.url);
+    assert.equal(parsedUrl.pathname, '/srednia-krajowa/', query);
+    assert.equal(parsedUrl.hash, '#mediana', query);
+    assert.deepEqual(envelope.data.matches, [], query);
+    assert.deepEqual(envelope.nextSteps, [], query);
+  }
+
+  // Qualified single-place numeric GUS code lookup strips both city and country spans.
+  {
+    const query = '251 w Krakowie, Polska';
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, undefined, query);
+    assert.equal(envelope.data.detectedContext.region, 'małopolskie', query);
+    assert.equal(envelope.data.matches[0]?.kind, 'gus', query);
+    assert.equal(envelope.data.matches[0]?.code, '251', query);
+    assert.equal(envelope.data.matches[0]?.matchQuality, 'exact', query);
+    assert.ok(envelope.nextSteps.length > 0, query);
+  }
+
+  // Statutory official titles containing Poland / Polski continue to match verbatim.
+  for (const query of ['prezydent polski', 'president of poland']) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, undefined, query);
+    assert.equal(envelope.data.matches[0]?.kind, 'statutory_official', query);
+    assert.equal(envelope.data.matches[0]?.roleSlug, 'prezydent', query);
+  }
+
+  // Conflicting non-comparison regions must not silently collapse into one regional average.
+  {
+    const query = 'average salary Warsaw Krakow';
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.notEqual(envelope.data.intent, 'regional_pay', query);
+    assert.notEqual(envelope.data.intent, 'median_pay', query);
   }
 });
