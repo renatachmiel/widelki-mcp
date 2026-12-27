@@ -32,7 +32,8 @@ This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - `monthlyBreakdown` → `data.months` (`calculate_net_pay`).
   - `rawDeciles2024.values` and `decilesIndexed.values` → `d1`..`d9` (`get_occupation_salary`).
   - `unfloored*` (`decilesIndexed.unflooredValues`, `bandEstimate.unflooredLowGross`, `bandEstimate.unflooredMidGross`, `bandEstimate.unflooredHighGross`) are now emitted only when the minimum-wage floor applies (`minWageFloorApplied: true`).
-- The README records live listings in the Official MCP Registry, Glama, mcptry, mcpservers.org, grok-build.directory (formerly `cursor.directory`), mcppedia.com and AgentAge.
+- The README records live listings in the Official MCP Registry, Glama, mcptry, mcpservers.org, Grok Build Directory (formerly `cursor.directory`), MCPpedia and agentage.
+- Both READMEs use the name Grok Build instead of Cursor, which was renamed on 2026-11-30, and add the `grok mcp add` command.
 
 ## 0.2.1 - 2026-12-05
 
