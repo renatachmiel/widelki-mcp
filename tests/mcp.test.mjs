@@ -1138,6 +1138,31 @@ test('Occupation search computes ambiguity and comparison eligibility before sli
   assert.match(multiCompare.explanation, /Clarify the occupation before comparing the locations\./);
 });
 
+test('Fuzzy occupation search filters aggregate pay words while keeping valid typos', async () => {
+  for (const query of ['średnia pensja dla Wrocławia', 'średnia pensja dla kryptoanalityka']) {
+    const { envelope } = await callToolHttp('find_occupation', { query });
+    assert.deepEqual(envelope.data.matches, [], `${query}: pay words must not produce false fuzzy matches`);
+    assert.equal(envelope.data.ambiguous, false, `${query}: zero matches must not be ambiguous`);
+  }
+
+  const { envelope: typo } = await callToolHttp('find_occupation', { query: 'kosmetyczkaa' });
+  assert.equal(typo.data.matches[0]?.code, '514');
+  assert.equal(typo.data.matches[0]?.matchQuality, 'fuzzy');
+
+  const { envelope: typoWithPayWords } = await callToolHttp('find_occupation', {
+    query: 'średnia pensja dla naucziciela szkoły średniej',
+  });
+  assert.ok(typoWithPayWords.data.matches.length > 0, 'misspelled occupation with pay words should still match');
+  assert.ok(typoWithPayWords.data.matches.some((m) => m.code === '233'), 'should include secondary school teachers (233)');
+  assert.ok(typoWithPayWords.data.matches.every((m) => m.matchQuality === 'fuzzy'));
+
+  const { envelope: typoSingleWithPayWords } = await callToolHttp('find_occupation', {
+    query: 'średnia pensja dla kosmetyczkaa',
+  });
+  assert.equal(typoSingleWithPayWords.data.matches[0]?.code, '514');
+  assert.equal(typoSingleWithPayWords.data.matches[0]?.matchQuality, 'fuzzy');
+});
+
 // Set MCP_REGRESSION_URL to the local Wrangler endpoint to run these same
 // protocol assertions over HTTP in the Workers runtime.
 function callRegionalTool(name, args) {
@@ -2321,6 +2346,8 @@ test('Both bilingual READMEs match compare_contracts supported years and default
 test('Both bilingual READMEs document batch rate limits, privacy policy, and live directories', () => {
   const privacyUrl = 'https://widelkiplacowe.pl/polityka-prywatnosci/';
   const liveDirectoryUrls = [
+    'https://claude.ai/directory/widelki-placowe',
+    'https://chatgpt.com/plugins/plugin_asdk_app_6b1412d2a4388191b75acb2408c97eac',
     'https://registry.modelcontextprotocol.io/v0.1/servers?search=pl.widelkiplacowe/kalkulatory-plac',
     'https://glama.ai/mcp/connectors/pl.widelkiplacowe/kalkulatory-plac',
     'https://mcptry.com/servers/pl.widelkiplacowe/kalkulatory-plac',
@@ -3422,6 +3449,51 @@ test('withUtm fast path matches WHATWG URL serialization across clean paths and 
     method: 'm',
   });
   assert.equal(env.url, queryTagged);
+});
+
+test('precomputed GUS occupation URLs match withUtm byte-for-byte across all 173 groups', () => {
+  assert.equal(gusJson.groups.length, 173);
+
+  for (const g of gusJson.groups) {
+    const expected = withUtm(`/widelki-dla-stanowiska/?q=${encodeURIComponent(g.n)}`);
+    const parsed = new URL(expected);
+    assert.equal(parsed.origin, SITE_ORIGIN, g.c);
+    assert.equal(parsed.pathname, '/widelki-dla-stanowiska/', g.c);
+    assert.equal(parsed.searchParams.get('q'), g.n, g.c);
+    assert.equal(parsed.searchParams.get('utm_source'), 'mcp', g.c);
+    if (g.n.includes(' ')) {
+      assert.equal(expected.includes('+'), true, `Expected '+' space encoding for ${g.c}: ${g.n}`);
+    }
+
+    const searchEnv = callMcpTool('find_occupation', { query: g.c, limit: 1 }).structuredContent;
+    assert.equal(searchEnv.data.matches.length, 1, `find_occupation(${g.c})`);
+    assert.equal(searchEnv.data.matches[0].url, expected, `find_occupation match url for ${g.c}`);
+    assert.equal(searchEnv.url, expected, `find_occupation envelope url for ${g.c}`);
+
+    const salaryEnv = callMcpTool('get_occupation_salary', { code: g.c }).structuredContent;
+    assert.equal(salaryEnv.url, expected, `get_occupation_salary url for ${g.c}`);
+  }
+
+  // Verify alias, related-group, and fuzzy GUS matches in find_occupation.
+  const aliasEnv = callMcpTool('find_occupation', { query: 'programista', limit: 5 }).structuredContent;
+  const relatedMatch = aliasEnv.data.matches.find((m) => m.kind === 'gus' && !m.roleSlug);
+  assert.ok(relatedMatch, 'Expected a related GUS group match without roleSlug');
+  const relatedGroup = gusJson.groups.find((g) => g.c === relatedMatch.code);
+  assert.ok(relatedGroup, `Missing GUS group ${relatedMatch.code}`);
+  assert.equal(
+    relatedMatch.url,
+    withUtm(`/widelki-dla-stanowiska/?q=${encodeURIComponent(relatedGroup.n)}`),
+  );
+
+  const fuzzyEnv = callMcpTool('find_occupation', { query: 'programistx', limit: 5 }).structuredContent;
+  const fuzzyGus = fuzzyEnv.data.matches.find((m) => m.kind === 'gus' && m.matchQuality === 'fuzzy');
+  assert.ok(fuzzyGus, 'Expected a fuzzy GUS match');
+  const fuzzyGroup = gusJson.groups.find((g) => g.c === fuzzyGus.code);
+  assert.ok(fuzzyGroup, `Missing GUS group ${fuzzyGus.code}`);
+  assert.equal(
+    fuzzyGus.url,
+    withUtm(`/widelki-dla-stanowiska/?q=${encodeURIComponent(fuzzyGroup.n)}`),
+  );
 });
 
 test('MCP tools emit consistent utm_source=mcp URLs with deferred tagging and hoisted static links', async () => {
@@ -4678,6 +4750,34 @@ test('find_occupation slices places by offset and routes Polish regional/nationa
     );
     assert.deepEqual(envelope.data.matches, [], query);
     assert.deepEqual(envelope.nextSteps, [], query);
+  }
+
+  // Comma-separated lists of 3+ locations ending with a comparison connector trigger compare_locations.
+  for (const [query, expectedCode, expectedRegions] of [
+    ['programista w Warszawie, Krakowie i Wrocławiu', '251', ['warszawa', 'małopolskie', 'dolnośląskie']],
+    ['pielęgniarka w Gdańsku, Poznaniu i Łodzi', '222', ['pomorskie', 'wielkopolskie', 'łódzkie']],
+    ['software engineer in Warsaw, Krakow and Wroclaw', '251', ['warszawa', 'małopolskie', 'dolnośląskie']],
+    ['software engineer in Warsaw, Krakow, and Wroclaw', '251', ['warszawa', 'małopolskie', 'dolnośląskie']],
+    ['programista w Warszawie, w Krakowie i we Wrocławiu', '251', ['warszawa', 'małopolskie', 'dolnośląskie']],
+    ['software engineer in Warsaw, in Krakow and in Wroclaw', '251', ['warszawa', 'małopolskie', 'dolnośląskie']],
+    ['programista na Śląsku, na Mazowszu i w Małopolsce', '251', ['śląskie', 'mazowieckie', 'małopolskie']],
+    ['programista w Warszawie, Krakowie, Poznaniu i Wrocławiu', '251', ['warszawa', 'małopolskie', 'wielkopolskie', 'dolnośląskie']],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, 'compare_locations', query);
+    assert.equal(envelope.data.detectedContext.region, null, query);
+    assert.equal(envelope.data.matches[0]?.code, expectedCode, query);
+    assert.deepEqual(envelope.data.locations.map(({ region }) => region), expectedRegions, query);
+    assert.deepEqual(envelope.nextSteps.map(({ arguments: args }) => args.region), expectedRegions, query);
+  }
+
+  // Pure comma lists without a final comparison connector stay outside compare_locations.
+  {
+    const query = 'programista Warszawa, Kraków, Wrocław';
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.notEqual(envelope.data.intent, 'compare_locations', query);
   }
 });
 

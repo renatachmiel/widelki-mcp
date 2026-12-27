@@ -51,6 +51,12 @@ interface OfertyGroup {
 
 const gusGroups = gus.groups as GusGroupRaw[];
 const byCode = new Map<string, GusGroupRaw>(gusGroups.map((g) => [g.c, g]));
+const gusUrlByCode = new Map<string, string>(
+  gusGroups.map((g) => [g.c, withUtm(`/widelki-dla-stanowiska/?q=${encodeURIComponent(g.n)}`)]),
+);
+function gusGroupUrl(code: string, name: string): string {
+  return gusUrlByCode.get(code) ?? withUtm(`/widelki-dla-stanowiska/?q=${encodeURIComponent(name)}`);
+}
 const rolesBySlug = new Map<string, Role>(ROLES.map((r) => [r.slug, r]));
 const rolesByCode = new Map<string, Role[]>();
 for (const r of ROLES) {
@@ -785,9 +791,12 @@ function employerTail(raw: string, end: number): string {
 function comparisonLocations(query: string, matches: ReturnType<typeof matchedLocations>) {
   if (matches.length < 2) return [];
   const separator = /^\s*(?:(?:i|oraz|czy|lub|vs|versus|a|albo|kontra|w porownaniu z|and|or)(?:\s+(?:we?|in|na|z|ze))?\s*|\/\s*)$/;
+  const leadingGap = /^\s+(?:(?:we?|in|na|z|ze)\s+)?$/;
+  const lastGapIndex = matches.length - 2;
   const connected = matches.slice(1).every(({ index }, i) => {
     const previous = matches[i];
-    return separator.test(query.slice(previous.index + previous.phrase.length, index));
+    const gap = query.slice(previous.index + previous.phrase.length, index);
+    return separator.test(gap) || (i < lastGapIndex && leadingGap.test(gap));
   });
   const explicit = /\b(?:porownaj|porownanie|compare|roznica)\b/.test(query);
   if (!connected && !explicit) return [];
@@ -954,7 +963,7 @@ const STOP = new Set([
 ]);
 
 const REGIONAL_PAY_TOKEN = new RegExp(`^${REGIONAL_PAY_WORDS.source}$`);
-const EXTRA_PAY_WORDS = /^(?:compensation|remuneration|income|rates?|ranges?|bands?|brackets?|benchmarks?|bonuses?|stawk\w*|stawek|widelk\w*|widelek|dochod\w*|premi\w*|dodatk\w*)$/;
+const EXTRA_PAY_WORDS = /^(?:compensation|remuneration|income|rates?|ranges?|bands?|brackets?|benchmarks?|bonuses?|stawk\w*|stawek|widelk\w*|widelek|dochod\w*|premi(?:a|i|e|o|om|ami|ach|ow\w*)|dodatk\w*)$/;
 
 function isPayOrQueryWord(key: string): boolean {
   if (STOP.has(key) || REGIONAL_PAY_TOKEN.test(key) || EXTRA_PAY_WORDS.test(key)) return true;
@@ -1513,7 +1522,7 @@ function suggestCodes(raw: string, maxCount = 5, fullNormalized?: string): Fuzzy
   const disqualifierText = fullNormalized ?? normalized;
   const words = normalized
     .split(' ')
-    .filter((w) => w.length > 2 && !STOP.has(w) && !CITY_WORDS.has(w) && !LEVEL_RX.some(([, rx]) => rx.test(w)));
+    .filter((w) => w.length > 2 && !isPayOrQueryWord(w) && !CITY_WORDS.has(w) && !LEVEL_RX.some(([, rx]) => rx.test(w)));
   if (!words.length) return [];
   const best = new Map<string, { candidate: FuzzyCandidate; score: number }>();
   const wordCount = words.length;
@@ -1909,7 +1918,7 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
       roleName: null,
       relatedCodes: [],
       matchQuality: 'exact',
-      url: `/widelki-dla-stanowiska/?q=${encodeURIComponent(g.n)}`,
+      url: gusGroupUrl(g.c, g.n),
     });
   }
 
@@ -1986,7 +1995,7 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
       roleName: role?.name ?? null,
       relatedCodes: role?.extra ?? [],
       matchQuality: isExact ? 'exact' : 'alias',
-      url: role ? `/zarobki/${role.slug}/` : `/widelki-dla-stanowiska/?q=${encodeURIComponent(g.n)}`,
+      url: role ? `/zarobki/${role.slug}/` : gusGroupUrl(g.c, g.n),
     });
   }
 
@@ -2006,7 +2015,7 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
         roleName: null,
         relatedCodes: [],
         matchQuality: 'alias',
-        url: `/widelki-dla-stanowiska/?q=${encodeURIComponent(rg.n)}`,
+        url: gusGroupUrl(rg.c, rg.n),
       });
       if (firstMatch.kind === 'statutory_official' && allMatches.length > before) hintOnly.add(allMatches[allMatches.length - 1]);
     }
@@ -2014,7 +2023,7 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
 
   // Fall back to fuzzy matching for typos or inflected words.
   if (allMatches.length === 0) {
-    for (const suggestion of suggestCodes(place ? occupationQuery : query, limit, qNorm)) {
+    for (const suggestion of suggestCodes(occupationQuery, limit, qNorm)) {
       if (suggestion.kind === 'statutory_uniformed' || suggestion.kind === 'statutory_official') {
         const statutoryMatch = buildStatutoryMatch(suggestion.kind, suggestion.roleSlug!, 'fuzzy');
         if (statutoryMatch) pushMatch(statutoryMatch);
@@ -2030,7 +2039,7 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
         roleName: null,
         relatedCodes: [],
         matchQuality: 'fuzzy',
-        url: `/widelki-dla-stanowiska/?q=${encodeURIComponent(g.n)}`,
+        url: gusGroupUrl(g.c, g.n),
       });
     }
   }
@@ -2043,7 +2052,9 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
   const ambiguous = distinctTargets.size > 1 || (allMatches.length > 0 && allMatches[0].matchQuality === 'fuzzy');
   const matches = allMatches.slice(0, limit);
   for (const match of matches) {
-    match.url = withUtm(match.url);
+    if (match.url.startsWith('/')) {
+      match.url = withUtm(match.url);
+    }
   }
   const top = matches[0];
   const topArgKey = top
@@ -2412,10 +2423,9 @@ export function getOccupationSalaries(rawArgs: Record<string, unknown>): McpTool
     });
   }
 
-  const canonicalPath = matchedRole
-    ? `/zarobki/${matchedRole.slug}/`
-    : `/widelki-dla-stanowiska/?q=${encodeURIComponent(g0.name)}`;
-  const canonicalUrl = withUtm(canonicalPath);
+  const canonicalUrl = matchedRole
+    ? withUtm(`/zarobki/${matchedRole.slug}/`)
+    : gusGroupUrl(code, g0.name);
 
   const labelTitle = matchedRole ? `${matchedRole.name} (GUS group ${code}: ${g0.name})` : `${g0.name} (GUS group ${code})`;
 
