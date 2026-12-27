@@ -2346,6 +2346,8 @@ test('Both bilingual READMEs match compare_contracts supported years and default
 test('Both bilingual READMEs document batch rate limits, privacy policy, and live directories', () => {
   const privacyUrl = 'https://widelkiplacowe.pl/polityka-prywatnosci/';
   const liveDirectoryUrls = [
+    'https://claude.ai/directory/widelki-placowe',
+    'https://chatgpt.com/plugins/plugin_asdk_app_6b1412d2a4388191b75acb2408c97eac',
     'https://registry.modelcontextprotocol.io/v0.1/servers?search=pl.widelkiplacowe/kalkulatory-plac',
     'https://glama.ai/mcp/connectors/pl.widelkiplacowe/kalkulatory-plac',
     'https://mcptry.com/servers/pl.widelkiplacowe/kalkulatory-plac',
