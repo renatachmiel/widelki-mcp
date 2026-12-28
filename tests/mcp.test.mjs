@@ -2387,6 +2387,8 @@ test('Both bilingual READMEs match compare_contracts supported years and default
 test('Both bilingual READMEs document batch rate limits, privacy policy, and live directories', () => {
   const privacyUrl = 'https://widelkiplacowe.pl/polityka-prywatnosci/';
   const liveDirectoryUrls = [
+    'https://claude.ai/directory/widelki-placowe',
+    'https://chatgpt.com/plugins/plugin_asdk_app_6b1412d2a4388191b75acb2408c97eac',
     'https://registry.modelcontextprotocol.io/v0.1/servers?search=pl.widelkiplacowe/kalkulatory-plac',
     'https://glama.ai/mcp/connectors/pl.widelkiplacowe/kalkulatory-plac',
     'https://mcptry.com/servers/pl.widelkiplacowe/kalkulatory-plac',
@@ -2940,9 +2942,11 @@ test('Every role, uniformed service, and official has reviewed English copy and 
   }
 });
 
-test('Synced snapshot serves 27.11.2026 PIT 2027 veto date, updated datasets, and newly added occupations', async () => {
-  assert.match(PIT2027.status, /27\.11\.2026/);
-  assert.match(S.pit2027.note, /27\.11\.2026/);
+test('Synced snapshot serves 22.11.2026 PIT 2027 veto date, updated datasets, and newly added occupations', async () => {
+  assert.match(PIT2027.status, /22\.11\.2026/);
+  assert.doesNotMatch(PIT2027.status, /27\.11\.2026/);
+  assert.match(S.pit2027.note, /22\.11\.2026/);
+  assert.doesNotMatch(S.pit2027.note, /27\.11\.2026/);
   assert.equal(ROLES.length, 69);
   assert.deepEqual(UNIFORMED.map((u) => u.slug), ['policjant', 'strazak', 'zolnierz', 'straznik-graniczny']);
 
