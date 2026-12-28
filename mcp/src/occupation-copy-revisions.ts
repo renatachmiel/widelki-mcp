@@ -68,7 +68,16 @@ export const reviewedRoleCopy: Readonly<Record<string, string>> = {
   "cukiernik": "192d37d7",
   "grabarz": "5423a994",
   "ochroniarz": "9e253008",
-  "doradca-podatkowy": "611fe01e"
+  "doradca-podatkowy": "611fe01e",
+  "operator-zurawia": "3d8f1418",
+  "operator-wozka-widlowego": "f5654379",
+  "diagnosta-samochodowy": "15b7f0f6",
+  "barman": "b14df39d",
+  "kierowca-karetki": "e8e55528",
+  "konduktor": "df861a4e",
+  "kosmetyczka": "e95ac626",
+  "stylistka-paznokci": "18e115bb",
+  "masazysta": "4c8abb7c"
 };
 
 export const reviewedStatutoryCopy: Readonly<Record<string, string>> = {
