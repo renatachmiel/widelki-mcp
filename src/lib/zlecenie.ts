@@ -4,11 +4,13 @@ const r2 = (v: number) => Math.round(v * 100) / 100;
 
 export interface ZlOpts { student?: boolean; under26?: boolean; sick?: boolean; pit2?: boolean }
 
-/* Jedna umowa zlecenie, jedyny tytuł do ZUS: symulacja 12 miesięcy (limit 30-krotności E/R, ulga dla młodych
-   i progi PIT ze stawek t). student = uczeń lub student do 26 lat (bez ZUS i zdrowotnej, ale z limitem
-   ulgi PIT). under26 = ulga dla młodych (PIT 0 do t.youthLimit w roku). pit2 = złożony PIT-2 (t.pitReduce mniej podatku). */
+/* Jedna umowa zlecenie, jedyny tytuł do ZUS: symulacja 12 miesięcy (limit 30-krotności E/R, miesięczny limit
+   250% podstawy dobrowolnego chorobowego z art. 20 ust. 3 ustawy systemowej, ulga dla młodych i progi PIT
+   ze stawek t). student = uczeń lub student do 26 lat (bez ZUS i zdrowotnej, ale z limitem ulgi PIT).
+   under26 = ulga dla młodych (PIT 0 do t.youthLimit w roku). pit2 = złożony PIT-2 (t.pitReduce mniej podatku). */
 export function zlecenie(gross: number, o: ZlOpts = {}, t: Rates = T) {
   const young = !!(o.student || o.under26);
+  const sickBase = Math.min(gross, r2(2.5 * t.avgWageForecast));
   let cumER = 0, cumRev = 0, cumIncome = 0;
   const months: number[] = [];
   const tot = { social: 0, health: 0, pit: 0, net: 0, erCost: 0 };
@@ -19,7 +21,7 @@ export function zlecenie(gross: number, o: ZlOpts = {}, t: Rates = T) {
       erBase = Math.max(0, Math.min(gross, t.capER - cumER));
       if (erBase < gross && zusCapMonth === null) zusCapMonth = m;
       cumER += gross;
-      social = r2(zusContrib(erBase, t.eeEmer) + zusContrib(erBase, t.eeRent) + (o.sick ? zusContrib(gross, t.eeChor) : 0));
+      social = r2(zusContrib(erBase, t.eeEmer) + zusContrib(erBase, t.eeRent) + (o.sick ? zusContrib(sickBase, t.eeChor) : 0));
       health = zusContrib(Math.max(0, gross - social), t.health);
     }
     const exempt = young ? Math.max(0, Math.min(gross, t.youthLimit - cumRev)) : 0;
