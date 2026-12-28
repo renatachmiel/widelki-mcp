@@ -162,6 +162,14 @@ const ROLE_SYNONYMS: Record<string, string> = {
   'freight forwarder': 'spedytor',
   'security guard': 'ochroniarz',
   'tax advisor': 'doradca-podatkowy',
+  'operator dzwigu': 'operator-zurawia',
+  'operator wozka': 'operator-wozka-widlowego',
+  wozkowy: 'operator-wozka-widlowego',
+  barmanka: 'barman',
+  manicurzystka: 'stylistka-paznokci',
+  manikiurzystka: 'stylistka-paznokci',
+  masazystka: 'masazysta',
+  'technik masazysta': 'masazysta',
 };
 
 interface PhraseCandidate {
@@ -370,6 +378,15 @@ const ENGLISH_ROLES: Record<string, string[]> = {
   grabarz: ['gravedigger', 'grave digger'],
   ochroniarz: ['security officer'],
   'doradca-podatkowy': ['tax adviser', 'tax consultant'],
+  'operator-zurawia': ['crane operator'],
+  'operator-wozka-widlowego': ['forklift operator', 'forklift driver'],
+  'diagnosta-samochodowy': ['vehicle inspector', 'car inspector'],
+  barman: ['bartender'],
+  'kierowca-karetki': ['ambulance driver'],
+  konduktor: ['train conductor', 'ticket inspector'],
+  kosmetyczka: ['beautician', 'esthetician', 'cosmetologist'],
+  'stylistka-paznokci': ['nail technician', 'manicurist'],
+  masazysta: ['massage therapist', 'masseur', 'masseuse'],
 };
 for (const [slug, phrases] of Object.entries(ENGLISH_ROLES)) {
   const role = rolesBySlug.get(slug);
