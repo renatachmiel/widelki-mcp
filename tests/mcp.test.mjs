@@ -772,6 +772,47 @@ test('compare_contracts aligns under-26 mandate variants with mandatePit2 in 202
   }
 });
 
+test('zlecenie and compare_contracts cap voluntary sickness base at 250% of avgWageForecast in 2026 and 2027', async () => {
+  // 2026: 250% * 9,420 = 23,550.00 PLN -> max 576.98 PLN/mo voluntary sickness (art. 20 ust. 3, Dz.U. 2026 poz. 1474)
+  const z26 = zlecenie(25_000, { sick: true, pit2: false }, T);
+  assert.equal(z26.social, 3_228.71);
+  assert.equal(z26.net, 16_238.54);
+  const z26NoSick = zlecenie(25_000, { sick: false, pit2: false }, T);
+  assert.equal(Math.round((z26.social - z26NoSick.social) * 100) / 100, 576.98);
+
+  const { envelope: cmp26 } = await callToolHttp('compare_contracts', {
+    gross: 25_000,
+    year: 2026,
+    mandateSick: true,
+    mandatePit2: false,
+  });
+  assertUnifiedEnvelope(cmp26);
+  assert.deepEqual(cmp26.data.mandate.selected, z26);
+  assert.equal(cmp26.data.mandate.selected.social, 3_228.71);
+  assert.equal(cmp26.data.mandate.selected.net, 16_238.54);
+  const z26Pit2 = zlecenie(25_000, { sick: true, pit2: true }, T);
+  assert.deepEqual(cmp26.data.mandate.variants.withSickAndPit2, z26Pit2);
+
+  // 2027: 250% * 10,033 = 25,082.50 PLN -> max 614.52 PLN/mo voluntary sickness (M.P. 2026 poz. 1098)
+  const z27 = zlecenie(30_000, { sick: true, pit2: true }, T2027);
+  assert.equal(z27.social, 3_438.81);
+  assert.equal(z27.net, 19_670.85);
+  const z27NoSick = zlecenie(30_000, { sick: false, pit2: true }, T2027);
+  assert.equal(Math.round((z27.social - z27NoSick.social) * 100) / 100, 614.52);
+
+  const { envelope: cmp27 } = await callToolHttp('compare_contracts', {
+    gross: 30_000,
+    year: 2027,
+    mandateSick: true,
+    mandatePit2: true,
+  });
+  assertUnifiedEnvelope(cmp27);
+  assert.deepEqual(cmp27.data.mandate.selected, z27);
+  assert.deepEqual(cmp27.data.mandate.variants.withSickAndPit2, z27);
+  assert.equal(cmp27.data.mandate.selected.social, 3_438.81);
+  assert.equal(cmp27.data.mandate.selected.net, 19_670.85);
+});
+
 test('Contract comparison preserves options and detects unreachable break-even', async () => {
   const { envelope: a } = await callToolHttp('compare_contracts', {
     gross: 15_000,
@@ -1152,6 +1193,31 @@ test('Occupation search computes ambiguity and comparison eligibility before sli
   assert.equal(multiCompare.data.ambiguous, true);
   assert.deepEqual(multiCompare.nextSteps, []);
   assert.match(multiCompare.explanation, /Clarify the occupation before comparing the locations\./);
+});
+
+test('Fuzzy occupation search filters aggregate pay words while keeping valid typos', async () => {
+  for (const query of ['średnia pensja dla Wrocławia', 'średnia pensja dla kryptoanalityka']) {
+    const { envelope } = await callToolHttp('find_occupation', { query });
+    assert.deepEqual(envelope.data.matches, [], `${query}: pay words must not produce false fuzzy matches`);
+    assert.equal(envelope.data.ambiguous, false, `${query}: zero matches must not be ambiguous`);
+  }
+
+  const { envelope: typo } = await callToolHttp('find_occupation', { query: 'kosmetyczkaa' });
+  assert.equal(typo.data.matches[0]?.code, '514');
+  assert.equal(typo.data.matches[0]?.matchQuality, 'fuzzy');
+
+  const { envelope: typoWithPayWords } = await callToolHttp('find_occupation', {
+    query: 'średnia pensja dla naucziciela szkoły średniej',
+  });
+  assert.ok(typoWithPayWords.data.matches.length > 0, 'misspelled occupation with pay words should still match');
+  assert.ok(typoWithPayWords.data.matches.some((m) => m.code === '233'), 'should include secondary school teachers (233)');
+  assert.ok(typoWithPayWords.data.matches.every((m) => m.matchQuality === 'fuzzy'));
+
+  const { envelope: typoSingleWithPayWords } = await callToolHttp('find_occupation', {
+    query: 'średnia pensja dla kosmetyczkaa',
+  });
+  assert.equal(typoSingleWithPayWords.data.matches[0]?.code, '514');
+  assert.equal(typoSingleWithPayWords.data.matches[0]?.matchQuality, 'fuzzy');
 });
 
 // Set MCP_REGRESSION_URL to the local Wrangler endpoint to run these same
@@ -2337,6 +2403,8 @@ test('Both bilingual READMEs match compare_contracts supported years and default
 test('Both bilingual READMEs document batch rate limits, privacy policy, and live directories', () => {
   const privacyUrl = 'https://widelkiplacowe.pl/polityka-prywatnosci/';
   const liveDirectoryUrls = [
+    'https://claude.ai/directory/widelki-placowe',
+    'https://chatgpt.com/plugins/plugin_asdk_app_6b1412d2a4388191b75acb2408c97eac',
     'https://registry.modelcontextprotocol.io/v0.1/servers?search=pl.widelkiplacowe/kalkulatory-plac',
     'https://glama.ai/mcp/connectors/pl.widelkiplacowe/kalkulatory-plac',
     'https://mcptry.com/servers/pl.widelkiplacowe/kalkulatory-plac',
@@ -2890,10 +2958,12 @@ test('Every role, uniformed service, and official has reviewed English copy and 
   }
 });
 
-test('Synced snapshot serves 27.11.2026 PIT 2027 veto date, updated datasets, and newly added occupations', async () => {
-  assert.match(PIT2027.status, /27\.11\.2026/);
-  assert.match(S.pit2027.note, /27\.11\.2026/);
-  assert.equal(ROLES.length, 69);
+test('Synced snapshot serves 22.11.2026 PIT 2027 veto date, updated datasets, and newly added occupations', async () => {
+  assert.match(PIT2027.status, /22\.11\.2026/);
+  assert.doesNotMatch(PIT2027.status, /27\.11\.2026/);
+  assert.match(S.pit2027.note, /22\.11\.2026/);
+  assert.doesNotMatch(S.pit2027.note, /27\.11\.2026/);
+  assert.equal(ROLES.length, 78);
   assert.deepEqual(UNIFORMED.map((u) => u.slug), ['policjant', 'strazak', 'zolnierz', 'straznik-graniczny']);
 
   assert.match(gusJson.index.from.url, /^https:\/\/stat\.gov\.pl\//);
@@ -2917,6 +2987,12 @@ test('Synced snapshot serves 27.11.2026 PIT 2027 veto date, updated datasets, an
     ['tax adviser', 'doradca-podatkowy'],
     ['pastry chef', 'cukiernik'],
     ['freight forwarder', 'spedytor'],
+    ['crane operator', 'operator-zurawia'],
+    ['forklift operator', 'operator-wozka-widlowego'],
+    ['bartender', 'barman'],
+    ['ambulance driver', 'kierowca-karetki'],
+    ['nail technician', 'stylistka-paznokci'],
+    ['massage therapist', 'masazysta'],
   ]) {
     const { envelope: found } = await callToolHttp('find_occupation', { query });
     assert.equal(found.data.matches[0].roleSlug, expectedSlug, `Query "${query}" should resolve to "${expectedSlug}"`);
@@ -3438,6 +3514,51 @@ test('withUtm fast path matches WHATWG URL serialization across clean paths and 
     method: 'm',
   });
   assert.equal(env.url, queryTagged);
+});
+
+test('precomputed GUS occupation URLs match withUtm byte-for-byte across all 173 groups', () => {
+  assert.equal(gusJson.groups.length, 173);
+
+  for (const g of gusJson.groups) {
+    const expected = withUtm(`/widelki-dla-stanowiska/?q=${encodeURIComponent(g.n)}`);
+    const parsed = new URL(expected);
+    assert.equal(parsed.origin, SITE_ORIGIN, g.c);
+    assert.equal(parsed.pathname, '/widelki-dla-stanowiska/', g.c);
+    assert.equal(parsed.searchParams.get('q'), g.n, g.c);
+    assert.equal(parsed.searchParams.get('utm_source'), 'mcp', g.c);
+    if (g.n.includes(' ')) {
+      assert.equal(expected.includes('+'), true, `Expected '+' space encoding for ${g.c}: ${g.n}`);
+    }
+
+    const searchEnv = callMcpTool('find_occupation', { query: g.c, limit: 1 }).structuredContent;
+    assert.equal(searchEnv.data.matches.length, 1, `find_occupation(${g.c})`);
+    assert.equal(searchEnv.data.matches[0].url, expected, `find_occupation match url for ${g.c}`);
+    assert.equal(searchEnv.url, expected, `find_occupation envelope url for ${g.c}`);
+
+    const salaryEnv = callMcpTool('get_occupation_salary', { code: g.c }).structuredContent;
+    assert.equal(salaryEnv.url, expected, `get_occupation_salary url for ${g.c}`);
+  }
+
+  // Verify alias, related-group, and fuzzy GUS matches in find_occupation.
+  const aliasEnv = callMcpTool('find_occupation', { query: 'programista', limit: 5 }).structuredContent;
+  const relatedMatch = aliasEnv.data.matches.find((m) => m.kind === 'gus' && !m.roleSlug);
+  assert.ok(relatedMatch, 'Expected a related GUS group match without roleSlug');
+  const relatedGroup = gusJson.groups.find((g) => g.c === relatedMatch.code);
+  assert.ok(relatedGroup, `Missing GUS group ${relatedMatch.code}`);
+  assert.equal(
+    relatedMatch.url,
+    withUtm(`/widelki-dla-stanowiska/?q=${encodeURIComponent(relatedGroup.n)}`),
+  );
+
+  const fuzzyEnv = callMcpTool('find_occupation', { query: 'programistx', limit: 5 }).structuredContent;
+  const fuzzyGus = fuzzyEnv.data.matches.find((m) => m.kind === 'gus' && m.matchQuality === 'fuzzy');
+  assert.ok(fuzzyGus, 'Expected a fuzzy GUS match');
+  const fuzzyGroup = gusJson.groups.find((g) => g.c === fuzzyGus.code);
+  assert.ok(fuzzyGroup, `Missing GUS group ${fuzzyGus.code}`);
+  assert.equal(
+    fuzzyGus.url,
+    withUtm(`/widelki-dla-stanowiska/?q=${encodeURIComponent(fuzzyGroup.n)}`),
+  );
 });
 
 test('MCP tools emit consistent utm_source=mcp URLs with deferred tagging and hoisted static links', async () => {
@@ -4581,6 +4702,34 @@ test('find_occupation slices places by offset and routes Polish regional/nationa
     assert.deepEqual(envelope.data.matches, [], query);
     assert.deepEqual(envelope.nextSteps, [], query);
   }
+
+  // Comma-separated lists of 3+ locations ending with a comparison connector trigger compare_locations.
+  for (const [query, expectedCode, expectedRegions] of [
+    ['programista w Warszawie, Krakowie i Wrocławiu', '251', ['warszawa', 'małopolskie', 'dolnośląskie']],
+    ['pielęgniarka w Gdańsku, Poznaniu i Łodzi', '222', ['pomorskie', 'wielkopolskie', 'łódzkie']],
+    ['software engineer in Warsaw, Krakow and Wroclaw', '251', ['warszawa', 'małopolskie', 'dolnośląskie']],
+    ['software engineer in Warsaw, Krakow, and Wroclaw', '251', ['warszawa', 'małopolskie', 'dolnośląskie']],
+    ['programista w Warszawie, w Krakowie i we Wrocławiu', '251', ['warszawa', 'małopolskie', 'dolnośląskie']],
+    ['software engineer in Warsaw, in Krakow and in Wroclaw', '251', ['warszawa', 'małopolskie', 'dolnośląskie']],
+    ['programista na Śląsku, na Mazowszu i w Małopolsce', '251', ['śląskie', 'mazowieckie', 'małopolskie']],
+    ['programista w Warszawie, Krakowie, Poznaniu i Wrocławiu', '251', ['warszawa', 'małopolskie', 'wielkopolskie', 'dolnośląskie']],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, 'compare_locations', query);
+    assert.equal(envelope.data.detectedContext.region, null, query);
+    assert.equal(envelope.data.matches[0]?.code, expectedCode, query);
+    assert.deepEqual(envelope.data.locations.map(({ region }) => region), expectedRegions, query);
+    assert.deepEqual(envelope.nextSteps.map(({ arguments: args }) => args.region), expectedRegions, query);
+  }
+
+  // Pure comma lists without a final comparison connector stay outside compare_locations.
+  {
+    const query = 'programista Warszawa, Kraków, Wrocław';
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.notEqual(envelope.data.intent, 'compare_locations', query);
+  }
 });
 
 test('find_occupation strips compatible location qualifiers without breaking statutory titles or conflicting regions', async () => {
@@ -4642,6 +4791,32 @@ test('find_occupation strips compatible location qualifiers without breaking sta
     assert.notEqual(envelope.data.intent, 'regional_pay', query);
     assert.notEqual(envelope.data.intent, 'median_pay', query);
   }
+});
+
+test('Synced public/salary.js adSalary keeps monthly ranges and converts annual and hourly ranges accurately', () => {
+  const parseAd = (text) => {
+    const ad = salaryJs.parse(text).ad;
+    return ad && { ...ad };
+  };
+
+  for (const ad of [
+    'Senior Java Developer 15 000 - 20 000 zł brutto miesięcznie, min. 1 rok doświadczenia',
+    'Programista 15 000 - 20 000 zł brutto, szeroki pakiet benefitów',
+    'Backend Developer 15-20k PLN gross, 2+ years experience',
+    'Frontend Developer 15 000 - 20 000 zł brutto, elastyczne godziny pracy',
+    'Developer 15 000 - 20 000 zł brutto, umowa na rok',
+  ]) {
+    assert.deepEqual(parseAd(ad), { from: 15000, to: 20000, basis: 'brutto', per: 'month' }, ad);
+  }
+
+  assert.deepEqual(
+    parseAd('Programista 180 000 - 240 000 zł rocznie'),
+    { from: 15000, to: 20000, basis: 'brutto', per: 'year' },
+  );
+  assert.deepEqual(
+    parseAd('Programista 80 - 100 zł/h netto + VAT'),
+    { from: 13440, to: 16800, basis: 'netto', per: 'hour' },
+  );
 });
 
 test('compare_contracts reuses mandateSelected inside matching mandateVariants with exact parity', () => {
