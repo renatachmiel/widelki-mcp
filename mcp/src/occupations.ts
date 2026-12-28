@@ -162,6 +162,14 @@ const ROLE_SYNONYMS: Record<string, string> = {
   'freight forwarder': 'spedytor',
   'security guard': 'ochroniarz',
   'tax advisor': 'doradca-podatkowy',
+  'operator dzwigu': 'operator-zurawia',
+  'operator wozka': 'operator-wozka-widlowego',
+  wozkowy: 'operator-wozka-widlowego',
+  barmanka: 'barman',
+  manicurzystka: 'stylistka-paznokci',
+  manikiurzystka: 'stylistka-paznokci',
+  masazystka: 'masazysta',
+  'technik masazysta': 'masazysta',
   kasjerka: 'kasjer',
   sprzedawczyni: 'sprzedawca',
   krupierka: 'krupier',
@@ -628,6 +636,49 @@ const ROLE_PHRASES: Record<string, string[]> = {
     'doradcy podatkowego', 'doradcow podatkowych',
     'doradczyni podatkowa', 'doradczyni podatkowej', 'doradczyn podatkowych',
   ],
+  'operator-zurawia': [
+    'operatora zurawia', 'operatorow zurawia', 'operatorow zurawi',
+    'operatora dzwigu', 'operatorow dzwigu', 'operatorow dzwigow',
+    'operatorka zurawia', 'operatorki zurawia', 'operatorek zurawia', 'operatorek zurawi',
+    'operatorka dzwigu', 'operatorki dzwigu',
+  ],
+  'operator-wozka-widlowego': [
+    'operatora wozka widlowego', 'operatorow wozka widlowego', 'operatorow wozkow widlowych',
+    'operatora wozka', 'operatorow wozkow',
+    'wozkowego', 'wozkowych',
+    'operatorka wozka widlowego', 'operatorki wozka widlowego', 'operatorek wozkow widlowych',
+    'operatorka wozka', 'operatorki wozka',
+  ],
+  'diagnosta-samochodowy': [
+    'diagnosty samochodowego', 'diagnostow samochodowych',
+    'diagnostka samochodowa', 'diagnostki samochodowej', 'diagnostek samochodowych',
+  ],
+  barman: [
+    'barmana', 'barmanow',
+    'barmanka', 'barmanki', 'barmanek',
+  ],
+  'kierowca-karetki': [
+    'kierowcy karetki', 'kierowcow karetki', 'kierowcow karetek',
+    'kierowczyni karetki', 'kierowczyn karetek',
+  ],
+  konduktor: [
+    'konduktora', 'konduktorow',
+    'konduktorka', 'konduktorki', 'konduktorek',
+  ],
+  kosmetyczka: [
+    'kosmetyczki', 'kosmetyczek',
+  ],
+  'stylistka-paznokci': [
+    'stylistki paznokci', 'stylistek paznokci',
+    'manikiurzystki', 'manikiurzystek',
+    'manicurzystki', 'manicurzystek',
+    'stylista paznokci', 'stylisty paznokci', 'stylistow paznokci',
+  ],
+  masazysta: [
+    'masazysty', 'masazystow',
+    'technika masazysty', 'technikow masazystow',
+    'masazystka', 'masazystki', 'masazystek',
+  ],
 };
 
 // Occupation pages.
@@ -719,6 +770,15 @@ const ENGLISH_ROLES: Record<string, string[]> = {
   grabarz: ['gravedigger', 'grave digger'],
   ochroniarz: ['security officer'],
   'doradca-podatkowy': ['tax adviser', 'tax consultant'],
+  'operator-zurawia': ['crane operator'],
+  'operator-wozka-widlowego': ['forklift operator', 'forklift driver'],
+  'diagnosta-samochodowy': ['vehicle inspector', 'car inspector'],
+  barman: ['bartender'],
+  'kierowca-karetki': ['ambulance driver'],
+  konduktor: ['train conductor', 'ticket inspector'],
+  kosmetyczka: ['beautician', 'esthetician', 'cosmetologist'],
+  'stylistka-paznokci': ['nail technician', 'manicurist'],
+  masazysta: ['massage therapist', 'masseur', 'masseuse'],
 };
 for (const [slug, phrases] of Object.entries(ENGLISH_ROLES)) {
   const role = rolesBySlug.get(slug);
