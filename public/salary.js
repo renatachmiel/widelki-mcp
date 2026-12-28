@@ -278,19 +278,20 @@
     let a = val(m[1], m[2] || (m[4] && Number(m[1]) < 1000 ? m[4] : '')), b = val(m[3], m[4] || m[2]);
     const tail = t.slice(m.index, m.index + m[0].length + 60).toLowerCase();
     let per = 'month';
-    if (/godz|\/h|per hour|hour/.test(tail)) per = 'hour';
-    // Słowo o roku w dopisku nie wystarczy: „min. rok doświadczenia”, „szeroki pakiet” i „annual bonus” nie zmieniają okresu kwoty.
+    // Słowo o roku lub godzinach w dopisku nie wystarczy: „min. rok doświadczenia”, „szeroki pakiet”, „annual bonus” ani „elastyczne godziny pracy” nie zmieniają okresu kwoty.
     // Od 45 tys. zł widełki ze słowem o roku są roczne, chyba że przy kwocie stoi „miesięcznie” (45 tys. zł rocznie to mniej niż płaca minimalna).
-    // Poniżej między kwotą a „rocznie”, „/rok”, „per year” mogą stać same dopiski (brutto, + VAT, nawias, umowa).
+    // Poniżej między kwotą a „rocznie”, „/rok”, „per year” albo jednostką godzinową mogą stać same dopiski (brutto, + VAT, nawias, umowa).
     const contract = '(?:(?:na |z )?(?:(?:umow|kontrak)[^\\s/(),]* )?(?:o prac[^\\s/(),]*|zleceni[^\\s/(),]*|b2b|uop)(?:[\\s(),./-]|brutto|netto|gross|net)*)?';
+    const hour = contract + '(?:/\\s?(?:h|hr|hour|godz(?:\\.|in[ęe])?)|(?:na |za )(?:godzin[ęe]|godz\\.?)|godzinowo|(?:per |an )hour|hourly)(?![a-ząćęłńóśźż])';
     const year = contract + '(?:rocznie(?!\\s+\\d)|w skali roku|/\\s?(?:rok|year)|(?:per|a|each|every)(?: calendar)? year(?! of))'
       + '|(?:na|za|w)(?: cały| ciągu)? rok(?!u?\\s*\\d)'
       + '|(?:annual|yearly)(?:ly)?(?: (?:gross|net|brutto|netto|base|salary|pay))*(?=[ \\t]*(?:$|[^ \\ta-z/&-]|for\\b))';
     const month = contract + '(?:(?:na |za )?(?:miesi(?:ęcznie|ecznie|ąc|ac)|mies\\.|mc\\b|m-c)|(?:per |a )?month(?!ly (?:pay|invoic|instal)))';
     const note = '^(?:[\\s(),./-]|\\+ ?(?:23% ?)?vat|brutto|netto|gross|net|vat|23%|(?:na |z )?(?:b2b|uop)|base|salary|total)*';
-    // Nawias zostaje, gdy podaje okres („(na rok)”, „(miesięcznie)”); „(12 wypłat)” i „(miesięcznie fakturujemy)” pomijamy.
+    // Nawias zostaje, gdy podaje okres („(na rok)”, „(miesięcznie)”, „(za godzinę)”); „(12 wypłat)” i „(miesięcznie fakturujemy)” pomijamy.
     const has = (words, text) => new RegExp(note + '(?:' + words + ')').test(text);
-    const after = tail.slice(m[0].length).replace(/\([^()]*\)/g, g => has(year + '|' + month + '(?:ly)?(?: (?:brutto|netto|gross|net))?\\s*[),./+]', g) ? g : ' ');
+    const after = tail.slice(m[0].length).replace(/\([^()]*\)/g, g => has(year + '|' + hour + '|' + month + '(?:ly)?(?: (?:brutto|netto|gross|net))?\\s*[),./+]', g) ? g : ' ');
+    if (has(hour, after) || (a < 1000 && /godz|\/h|per hour|hour/.test(tail))) per = 'hour';
     if (has(year, after) || (a >= 45000 && /rok|year|rocznie|annual/.test(tail) && !has(month, after))) per = 'year';
     if (per === 'hour') { a *= 168; b *= 168; }
     if (per === 'year') { a /= 12; b /= 12; }
