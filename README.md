@@ -12,17 +12,18 @@ Browse the tools and the quality score on [Glama](https://glama.ai/mcp/connector
 
 ## Quick start
 
-[![Add to Cursor](https://img.shields.io/badge/Add_to-Cursor-183C30)](https://cursor.com/install-mcp?name=widelki-mcp&config=eyJ1cmwiOiJodHRwczovL21jcC53aWRlbGtpcGxhY293ZS5wbC9tY3AifQ%3D%3D) [![Install in VS Code](https://img.shields.io/badge/Install_in-VS_Code-176CA4)](https://vscode.dev/redirect/mcp/install?name=widelki-mcp&config=%7B%22type%22%3A%22http%22%2C%22url%22%3A%22https%3A%2F%2Fmcp.widelkiplacowe.pl%2Fmcp%22%7D)
+[![Add to Grok Build](https://img.shields.io/badge/Add_to-Grok_Build-183C30)](https://cursor.com/install-mcp?name=widelki-mcp&config=eyJ1cmwiOiJodHRwczovL21jcC53aWRlbGtpcGxhY293ZS5wbC9tY3AifQ%3D%3D) [![Install in VS Code](https://img.shields.io/badge/Install_in-VS_Code-176CA4)](https://vscode.dev/redirect/mcp/install?name=widelki-mcp&config=%7B%22type%22%3A%22http%22%2C%22url%22%3A%22https%3A%2F%2Fmcp.widelkiplacowe.pl%2Fmcp%22%7D)
 
 Endpoint: `https://mcp.widelkiplacowe.pl/mcp` · Streamable HTTP · read-only · free, no account or API key.
 
 | Client | How to connect |
 | --- | --- |
-| Cursor (manual) | Add `"widelki-mcp": {"url": "https://mcp.widelkiplacowe.pl/mcp"}` under `mcpServers` in `.cursor/mcp.json`. Enable the server in MCP settings. |
+| Grok Build, formerly Cursor (desktop) | Use the button above, or add `"widelki-mcp": {"url": "https://mcp.widelkiplacowe.pl/mcp"}` under `mcpServers` in `.cursor/mcp.json` (Grok Build still uses this path). Turn the server on or off under **Customize → MCPs**. |
+| Grok Build (terminal) | Run `grok mcp add --transport http widelki-mcp https://mcp.widelkiplacowe.pl/mcp`. Check the connection with `grok mcp doctor widelki-mcp`. |
 | VS Code (manual) | Run **MCP: Add Server** from the Command Palette, choose **HTTP**, paste the endpoint and name it `widelki-mcp`. |
-| Claude Desktop | **Settings → Connectors → Add custom connector**. Name it `Widełki Płacowe`, paste the endpoint and connect. |
-| Claude Code | Run `claude mcp add --transport http widelki-mcp https://mcp.widelkiplacowe.pl/mcp`. Check the connection with `/mcp`. |
-| ChatGPT (web) | If your workspace allows custom MCP servers, open **Plugins → + → Add custom MCP server**, enter the endpoint and choose **No authentication**. Install the plugin and select it with `@` in a chat. |
+| Claude (web and desktop) | Open [Widełki Płacowe in the Claude directory](https://claude.ai/directory/widelki-placowe) and connect. To add it by hand, open [**Customize → Connectors**](https://claude.ai/customize/connectors), choose **Add → Add custom connector**, paste the endpoint and name it `Widełki Płacowe`. |
+| Claude Code | If you sign in with your claude.ai account, connect it from the [Claude directory](https://claude.ai/directory/widelki-placowe) and it also appears in Claude Code. Otherwise run `claude mcp add --transport http widelki-mcp https://mcp.widelkiplacowe.pl/mcp`. Check the connection with `/mcp`. |
+| ChatGPT (web) | Install the [Widełki Płacowe plugin](https://chatgpt.com/plugins/plugin_asdk_app_6b1412d2a4388191b75acb2408c97eac) and select it with `@` in a chat. To add it by hand, if your workspace allows custom MCP servers, open **Plugins → + → Add custom MCP server**, enter the endpoint and choose **No authentication**. |
 
 Try: “Use Widełki Płacowe to calculate take-home pay on PLN 8,000 gross a month in Poland in 2026. Show January and the annual monthly average.” Expand the tool call to see the figures and their source.
 
@@ -113,4 +114,4 @@ Server releases follow [Semantic Versioning](https://semver.org/); `0.x` is the 
 
 Phase 2 would start with a separate CC BY 4.0 data repository. A JSON API with an OpenAPI 3.1 description would come later **only if the MCP server demonstrates traffic**.
 
-The server is listed in the [Official MCP Registry](https://registry.modelcontextprotocol.io/v0.1/servers?search=pl.widelkiplacowe/kalkulatory-plac) (`pl.widelkiplacowe/kalkulatory-plac`), [Glama](https://glama.ai/mcp/connectors/pl.widelkiplacowe/kalkulatory-plac), [mcptry](https://mcptry.com/servers/pl.widelkiplacowe/kalkulatory-plac), [mcpservers.org](https://mcpservers.org/servers/renatachmiel/widelki-mcp), [grok-build.directory](https://grok-build.directory/plugins/wideki-pacowe) (formerly `cursor.directory`), [mcppedia.com](https://mcppedia.com/servers/renatachmiel-widelki-mcp), and [AgentAge](https://catalog.agentage.io/mcp/pl-widelkiplacowe-kalkulatory-plac).
+The server is listed in the [Claude directory](https://claude.ai/directory/widelki-placowe), the [ChatGPT plugin directory](https://chatgpt.com/plugins/plugin_asdk_app_6b1412d2a4388191b75acb2408c97eac), the [Official MCP Registry](https://registry.modelcontextprotocol.io/v0.1/servers?search=pl.widelkiplacowe/kalkulatory-plac) (`pl.widelkiplacowe/kalkulatory-plac`), [Glama](https://glama.ai/mcp/connectors/pl.widelkiplacowe/kalkulatory-plac), [mcptry](https://mcptry.com/servers/pl.widelkiplacowe/kalkulatory-plac), [mcpservers.org](https://mcpservers.org/servers/renatachmiel/widelki-mcp), [Grok Build Directory](https://grok-build.directory/plugins/wideki-pacowe) (formerly `cursor.directory`), [MCPpedia](https://mcppedia.com/servers/renatachmiel-widelki-mcp), and [agentage](https://catalog.agentage.io/mcp/pl-widelkiplacowe-kalkulatory-plac).
