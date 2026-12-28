@@ -2947,7 +2947,7 @@ test('Synced snapshot serves 22.11.2026 PIT 2027 veto date, updated datasets, an
   assert.doesNotMatch(PIT2027.status, /27\.11\.2026/);
   assert.match(S.pit2027.note, /22\.11\.2026/);
   assert.doesNotMatch(S.pit2027.note, /27\.11\.2026/);
-  assert.equal(ROLES.length, 69);
+  assert.equal(ROLES.length, 78);
   assert.deepEqual(UNIFORMED.map((u) => u.slug), ['policjant', 'strazak', 'zolnierz', 'straznik-graniczny']);
 
   assert.match(gusJson.index.from.url, /^https:\/\/stat\.gov\.pl\//);
@@ -2971,6 +2971,12 @@ test('Synced snapshot serves 22.11.2026 PIT 2027 veto date, updated datasets, an
     ['tax adviser', 'doradca-podatkowy'],
     ['pastry chef', 'cukiernik'],
     ['freight forwarder', 'spedytor'],
+    ['crane operator', 'operator-zurawia'],
+    ['forklift operator', 'operator-wozka-widlowego'],
+    ['bartender', 'barman'],
+    ['ambulance driver', 'kierowca-karetki'],
+    ['nail technician', 'stylistka-paznokci'],
+    ['massage therapist', 'masazysta'],
   ]) {
     const { envelope: found } = await callToolHttp('find_occupation', { query });
     assert.equal(found.data.matches[0].roleSlug, expectedSlug, `Query "${query}" should resolve to "${expectedSlug}"`);
@@ -4769,4 +4775,30 @@ test('find_occupation strips compatible location qualifiers without breaking sta
     assert.notEqual(envelope.data.intent, 'regional_pay', query);
     assert.notEqual(envelope.data.intent, 'median_pay', query);
   }
+});
+
+test('Synced public/salary.js adSalary keeps monthly ranges and converts annual and hourly ranges accurately', () => {
+  const parseAd = (text) => {
+    const ad = salaryJs.parse(text).ad;
+    return ad && { ...ad };
+  };
+
+  for (const ad of [
+    'Senior Java Developer 15 000 - 20 000 zł brutto miesięcznie, min. 1 rok doświadczenia',
+    'Programista 15 000 - 20 000 zł brutto, szeroki pakiet benefitów',
+    'Backend Developer 15-20k PLN gross, 2+ years experience',
+    'Frontend Developer 15 000 - 20 000 zł brutto, elastyczne godziny pracy',
+    'Developer 15 000 - 20 000 zł brutto, umowa na rok',
+  ]) {
+    assert.deepEqual(parseAd(ad), { from: 15000, to: 20000, basis: 'brutto', per: 'month' }, ad);
+  }
+
+  assert.deepEqual(
+    parseAd('Programista 180 000 - 240 000 zł rocznie'),
+    { from: 15000, to: 20000, basis: 'brutto', per: 'year' },
+  );
+  assert.deepEqual(
+    parseAd('Programista 80 - 100 zł/h netto + VAT'),
+    { from: 13440, to: 16800, basis: 'netto', per: 'hour' },
+  );
 });
