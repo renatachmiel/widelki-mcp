@@ -21,6 +21,7 @@ This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - `GET` and `HEAD /.well-known/openai-apps-challenge` return the OpenAI Apps domain-verification token from the `OPENAI_APPS_CHALLENGE` Worker secret as plain text. The path is not rate limited. Other methods return 405, and a missing secret returns 404.
 - The README links to the Glama listing and the MCP Inspector.
+- Both READMEs link to the Claude directory and ChatGPT plugin listings and suggest installing from there first.
 - `server.json` names the GitHub repository and the square site icon. `.mcp.json` and `.cursor-plugin/plugin.json` are at the repository root for a later cursor.directory scan. The server version is unchanged.
 
 ### Changed
@@ -31,7 +32,8 @@ This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - `monthlyBreakdown` → `data.months` (`calculate_net_pay`).
   - `rawDeciles2024.values` and `decilesIndexed.values` → `d1`..`d9` (`get_occupation_salary`).
   - `unfloored*` (`decilesIndexed.unflooredValues`, `bandEstimate.unflooredLowGross`, `bandEstimate.unflooredMidGross`, `bandEstimate.unflooredHighGross`) are now emitted only when the minimum-wage floor applies (`minWageFloorApplied: true`).
-- The README records live listings in the Official MCP Registry, Glama, mcptry, mcpservers.org, grok-build.directory (formerly `cursor.directory`), mcppedia.com and AgentAge.
+- The README records live listings in the Official MCP Registry, Glama, mcptry, mcpservers.org, Grok Build Directory (formerly `cursor.directory`), MCPpedia and agentage.
+- Both READMEs use the name Grok Build instead of Cursor, which was renamed on 2026-11-30, and add the `grok mcp add` command.
 
 ## 0.2.1 - 2026-12-05
 

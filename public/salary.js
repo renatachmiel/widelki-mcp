@@ -49,7 +49,7 @@
     321: ['technik farmaceutyczny', 'technik radiologii', 'technik elektroradiologii', 'technik elektroradiolog', 'elektroradiolog', 'technik dentystyczny'],
     322: ['dietetyk'],
     324: ['technik weterynarii', 'laborant weterynaryjny'],
-    325: ['terapeuta zajeciowy', 'terapeuta', 'terapeuta uzaleznien', 'asystentka stomatologiczna', 'asystent stomatologiczny', 'higienistka stomatologiczna'],
+    325: ['terapeuta zajeciowy', 'terapeuta', 'terapeuta uzaleznien', 'asystentka stomatologiczna', 'asystent stomatologiczny', 'higienistka stomatologiczna', 'masazysta', 'masazystka', 'technik masazysta'],
     331: ['ksiegowa', 'ksiegowy', 'specjalista ds ksiegowosci', 'accountant', 'samodzielny ksiegowy', 'samodzielna ksiegowa', 'specjalista ds rozliczen', 'accounts payable', 'accounts receivable', 'ap specialist', 'ar specialist', 'gl accountant', 'specjalista ds finansowo-ksiegowych', 'kasjer walutowy'],
     /* „sale” i „sales” bez własnego aliasu dostają ten sam wynik co „sales engineer”.
        Krótki alias stawia handlowca (332) przed inżynierem. Dłuższe frazy dalej wygrywają. */
@@ -73,9 +73,9 @@
     511: ['steward', 'stewardessa', 'konduktor', 'przewodnik turystyczny', 'pilot wycieczek'],
     512: ['kucharz', 'cook', 'kucharka', 'kucharz zmianowy'],
     513: ['kelner', 'kelnerka', 'barman', 'barista', 'barmanka'],
-    514: ['fryzjer', 'fryzjerka', 'kosmetyczka', 'stylistka paznokci', 'manicurzystka'],
+    514: ['fryzjer', 'fryzjerka', 'kosmetyczka', 'stylistka paznokci', 'manicurzystka', 'manikiurzystka'],
     515: ['gospodarz domu', 'zarzadca obiektu', 'konserwator'],
-    516: ['instruktor nauki jazdy', 'instruktor jazdy', 'instruktor prawa jazdy'],
+    516: ['groomer', 'fryzjer psow', 'instruktor nauki jazdy', 'instruktor jazdy', 'instruktor prawa jazdy'],
     /* „sprzedaz” i drugie „sales” ciągną sprzedawcę nad dopasowanie po przedrostku „sale”. */
     522: ['sprzedawca', 'sprzedawczyni', 'sprzedaz', 'sales', 'ekspedientka', 'doradca sprzedazy', 'pracownik sklepu', 'merchandiser'],
     523: ['kasjer', 'kasjerka', 'kasjer-sprzedawca'],
@@ -85,10 +85,10 @@
     541: ['ochroniarz', 'pracownik ochrony', 'straznik', 'agent ochrony', 'security guard', 'pracownik security', 'portier'],
     611: ['ogrodnik', 'rolnik'],
     621: ['drwal', 'pilarz drzew', 'robotnik lesny', 'wozak zrywkarz'],
-    711: ['murarz', 'ciesla', 'zbrojarz', 'betoniarz', 'robotnik budowlany', 'stolarz budowlany'],
+    711: ['murarz', 'ciesla', 'zbrojarz', 'betoniarz', 'robotnik budowlany', 'stolarz budowlany', 'brukarz'],
     712: ['hydraulik', 'monter instalacji', 'glazurnik', 'dekarz', 'instalator', 'monter instalacji sanitarnych', 'tynkarz', 'monter klimatyzacji'],
-    713: ['malarz', 'lakiernik', 'kominiarz', 'mistrz kominiarski'],
-    721: ['spawacz', 'blacharz', 'monter konstrukcji', 'welder', 'slusarz-spawacz'],
+    713: ['malarz', 'lakiernik', 'lakiernik samochodowy', 'kominiarz', 'mistrz kominiarski'],
+    721: ['spawacz', 'blacharz', 'blacharz samochodowy', 'monter konstrukcji stalowych', 'monter konstrukcji', 'welder', 'slusarz-spawacz'],
     722: ['slusarz', 'operator cnc', 'frezer', 'tokarz', 'narzedziowiec', 'programista cnc', 'cnc'],
     723: ['mechanik', 'mechanik samochodowy', 'mechanik maszyn', 'mechanik utrzymania ruchu', 'serwisant', 'technik serwisu'],
     731: ['jubiler', 'zegarmistrz', 'optyk'],
@@ -97,18 +97,20 @@
     751: ['piekarz', 'cukiernik', 'rzeznik', 'masarz'],
     752: ['stolarz', 'stolarz meblowy'],
     753: ['krawiec', 'krawcowa', 'szwaczka', 'tapicer'],
+    754: ['pracownik produkcji'],
     811: ['gornik', 'gornik dolowy', 'gornik strzalowy', 'kombajnista'],
     812: ['operator maszyn', 'operator prasy', 'operator linii'],
+    814: ['wulkanizator'],
     818: ['operator produkcji', 'operator maszyn produkcyjnych', 'operator wtryskarki'],
     821: ['monter', 'pracownik montazu', 'monter podzespolow'],
     831: ['maszynista', 'maszynista kolejowy', 'dyzurny ruchu'],
-    832: ['kierowca', 'kierowca kat b', 'kurier', 'kierowca dostawczy', 'driver'],
+    832: ['kierowca', 'kierowca kat b', 'kurier', 'kierowca dostawczy', 'driver', 'kierowca karetki', 'kierowca busa', 'taksowkarz'],
     833: ['kierowca ciezarowki', 'kierowca c+e', 'kierowca tira', 'kierowca autobusu', 'kierowca mpk', 'kierowca pks', 'kierowca autokaru', 'motorniczy', 'kierowca zawodowy', 'truck driver', 'kierowca tir', 'kierowca smieciarki'],
-    834: ['operator wozka widlowego', 'operator wozka', 'operator koparki', 'operator dzwigu', 'wozkowy'],
+    834: ['operator wozka widlowego', 'operator wozka', 'operator koparki', 'operator dzwigu', 'operator zurawia', 'suwnicowy', 'wozkowy'],
     835: ['marynarz', 'starszy marynarz', 'bosman', 'matros'],
-    911: ['sprzataczka', 'sprzatacz', 'pracownik porzadkowy', 'pokojowa'],
+    911: ['sprzataczka', 'sprzatacz', 'pracownik porzadkowy', 'pokojowa', 'salowa'],
     931: ['grabarz', 'kopacz', 'robotnik drogowy'],
-    932: ['pracownik produkcji', 'pakowacz', 'pracownik fizyczny', 'pomocnik', 'operator pakowania', 'sortowacz'],
+    932: ['pakowacz', 'pracownik fizyczny', 'pomocnik', 'operator pakowania', 'sortowacz'],
     933: ['pracownik magazynu', 'kompletujacy', 'picker', 'pracownik magazynowy'],
     941: ['pomoc kuchenna', 'pomocnik kucharza'],
     961: ['smieciarz', 'ladowacz nieczystosci', 'pracownik oczyszczania miasta', 'zamiatacz ulic', 'sortowacz odpadow']
@@ -276,8 +278,21 @@
     let a = val(m[1], m[2] || (m[4] && Number(m[1]) < 1000 ? m[4] : '')), b = val(m[3], m[4] || m[2]);
     const tail = t.slice(m.index, m.index + m[0].length + 60).toLowerCase();
     let per = 'month';
-    if (/godz|\/h|per hour|hour/.test(tail)) per = 'hour';
-    if (/rok|year|rocznie|annual/.test(tail)) per = 'year';
+    // Słowo o roku lub godzinach w dopisku nie wystarczy: „min. rok doświadczenia”, „szeroki pakiet”, „annual bonus” ani „elastyczne godziny pracy” nie zmieniają okresu kwoty.
+    // Od 45 tys. zł widełki ze słowem o roku są roczne, chyba że przy kwocie stoi „miesięcznie” (45 tys. zł rocznie to mniej niż płaca minimalna).
+    // Poniżej między kwotą a „rocznie”, „/rok”, „per year” albo jednostką godzinową mogą stać same dopiski (brutto, + VAT, nawias, umowa).
+    const contract = '(?:(?:na |z )?(?:(?:umow|kontrak)[^\\s/(),]* )?(?:o prac[^\\s/(),]*|zleceni[^\\s/(),]*|b2b|uop)(?:[\\s(),./-]|brutto|netto|gross|net)*)?';
+    const hour = contract + '(?:/\\s?(?:h|hr|hour|godz(?:\\.|in[ęe])?)|(?:na |za )(?:godzin[ęe]|godz\\.?)|godzinowo|(?:per |an )hour|hourly)(?![a-ząćęłńóśźż])';
+    const year = contract + '(?:rocznie(?!\\s+\\d)|w skali roku|/\\s?(?:rok|year)|(?:per|a|each|every)(?: calendar)? year(?! of))'
+      + '|(?:na|za|w)(?: cały| ciągu)? rok(?!u?\\s*\\d)'
+      + '|(?:annual|yearly)(?:ly)?(?: (?:gross|net|brutto|netto|base|salary|pay))*(?=[ \\t]*(?:$|[^ \\ta-z/&-]|for\\b))';
+    const month = contract + '(?:(?:na |za )?(?:miesi(?:ęcznie|ecznie|ąc|ac)|mies\\.|mc\\b|m-c)|(?:per |a )?month(?!ly (?:pay|invoic|instal)))';
+    const note = '^(?:[\\s(),./-]|\\+ ?(?:23% ?)?vat|brutto|netto|gross|net|vat|23%|(?:na |z )?(?:b2b|uop)|base|salary|total)*';
+    // Nawias zostaje, gdy podaje okres („(na rok)”, „(miesięcznie)”, „(za godzinę)”); „(12 wypłat)” i „(miesięcznie fakturujemy)” pomijamy.
+    const has = (words, text) => new RegExp(note + '(?:' + words + ')').test(text);
+    const after = tail.slice(m[0].length).replace(/\([^()]*\)/g, g => has(year + '|' + hour + '|' + month + '(?:ly)?(?: (?:brutto|netto|gross|net))?\\s*[),./+]', g) ? g : ' ');
+    if (has(hour, after) || (a < 1000 && /godz|\/h|per hour|hour/.test(tail))) per = 'hour';
+    if (has(year, after) || (a >= 45000 && /rok|year|rocznie|annual/.test(tail) && !has(month, after))) per = 'year';
     if (per === 'hour') { a *= 168; b *= 168; }
     if (per === 'year') { a /= 12; b /= 12; }
     if (!(a > 1000 && b >= a && b < 200000)) return null;
