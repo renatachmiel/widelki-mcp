@@ -1372,5 +1372,177 @@ export const ROLES: Role[] = [
       "Własna kancelaria. Część doradców prowadzi własną działalność. Takich zarobków nie ma w danych GUS."
     ],
     "note": "Doradca podatkowy ma w klasyfikacji zawodów kod 241204, czyli należy do grupy GUS 241 (specjaliści do spraw finansowych), razem z m.in. biegłymi rewidentami, specjalistami do spraw rachunkowości, analitykami finansowymi i doradcami inwestycyjnymi. GUS nie podaje pensji samych doradców podatkowych, więc mediana dotyczy całej grupy na umowie o pracę. W tabeli pokazujemy też grupę 331 (m.in. księgowi)."
+  },
+  {
+    "slug": "operator-zurawia",
+    "name": "operator żurawia",
+    "code": "834",
+    "q": "operator zurawia",
+    "extra": [
+      "711",
+      "833"
+    ],
+    "factors": [
+      "Rodzaj żurawia. Uprawnienia na żuraw wieżowy, samojezdny i przenośny wyrabia się osobno. Im cięższy sprzęt, tym mniej osób może go obsługiwać.",
+      "Godziny pracy budowy. Żuraw pracuje, dopóki pracują ekipy pod nim, więc nadgodziny są częste, a przy silnym wietrze praca staje.",
+      "Umowa. Część operatorów wynajmuje się razem z firmą od dźwigów, a część pracuje na własnej działalności i tych drugich nie ma w danych."
+    ],
+    "note": "Operator żurawia wieżowego ma kod zawodu 834317, a jezdniowego 834316. GUS liczy ich w grupie 834 razem m.in. z operatorami koparek, wózków widłowych i suwnic oraz kierowcami ciągników. Na wysokim żurawiu można więc zarabiać więcej, niż pokazuje mediana."
+  },
+  {
+    "slug": "operator-wozka-widlowego",
+    "name": "operator wózka widłowego",
+    "code": "834",
+    "q": "operator wozka widlowego",
+    "extra": [
+      "432",
+      "933"
+    ],
+    "factors": [
+      "Rodzaj wózka. Wózki wysokiego składowania i z wysięgnikiem wymagają większej wprawy niż zwykły wózek czołowy.",
+      "Sam wózek czy też inne zadania. W wielu magazynach operator także kompletuje towar i obsługuje skaner, a wtedy pensja jest podobna jak u magazyniera.",
+      "Zmiany i sezon. Przed świętami centra logistyczne pracują dłużej i płacą za nadgodziny."
+    ],
+    "note": "Operator wózka ma kod zawodu 834401. W grupie GUS 834 są też m.in. operatorzy koparek, żurawi i suwnic, którzy pracują na droższym sprzęcie. W magazynie pensja może być więc niższa niż mediana, co widać w ogłoszeniach."
+  },
+  {
+    "slug": "diagnosta-samochodowy",
+    "name": "diagnosta samochodowy",
+    "code": "311",
+    "q": "diagnosta samochodowy",
+    "extra": [
+      "723",
+      "741"
+    ],
+    "factors": [
+      "Uprawnienia. Bez uprawnień od starosty nie wolno podbić przeglądu, więc stacja musi mieć takiego człowieka na każdej zmianie.",
+      "Rodzaj stacji. Stacja podstawowa bada auta do 3,5 tony, a okręgowa także ciężarówki, autobusy i auta po wypadku.",
+      "Godziny otwarcia. Dużo stacji pracuje do wieczora i w soboty."
+    ],
+    "note": "Diagnosta z uprawnieniami do przeglądów ma kod zawodu 311501. GUS wlicza go do grupy 311, w której są technicy z wielu branż, m.in. budowlani, elektrycy, chemicy i kreślarze. Mediana mówi o nich wszystkich."
+  },
+  {
+    "slug": "barman",
+    "name": "barman",
+    "code": "513",
+    "q": "barman",
+    "extra": [
+      "512",
+      "522"
+    ],
+    "factors": [
+      "Napiwki. W dobrym lokalu w weekend mogą być większą częścią zarobku niż stawka za godzinę, a w żadnych danych o pensjach ich nie widać.",
+      "Lokal. Klub nocny, bar koktajlowy, hotel i pub płacą różnie, a najwięcej umieć trzeba przy koktajlach.",
+      "Pora pracy. Bary zarabiają wieczorem i w nocy, od piątku do niedzieli, więc grafik ustala się pod te dni."
+    ],
+    "note": "Barman (kod 513202) jest w grupie GUS 513 razem z kelnerami i baristami. Na umowie o pracę wiele osób w tej grupie ma wpisaną najniższą krajową, a resztę stanowią napiwki. Zleceń, których w barach jest dużo, GUS tu nie liczy."
+  },
+  {
+    "slug": "kierowca-karetki",
+    "name": "kierowca karetki",
+    "code": "832",
+    "q": "kierowca karetki",
+    "extra": [
+      "224",
+      "833"
+    ],
+    "factors": [
+      "Pogotowie czy transport chorych. W zespole ratownictwa jeździ się na sygnale, a w transporcie wozi się pacjentów na zabiegi i do domu.",
+      "Kwalifikacje medyczne. W wielu zespołach za kierownicą siedzi ratownik medyczny i ma wtedy pensję ratownika.",
+      "Dyżury. Noce, niedziele i święta w pogotowiu są płatne z dodatkiem, więc grafik mocno zmienia wypłatę."
+    ],
+    "note": "Kierowca karetki to w klasyfikacji kierowca pojazdu uprzywilejowanego (kod 832206). GUS liczy go w grupie 832 razem m.in. z taksówkarzami i kierowcami aut dostawczych. Ta mediana słabo pokazuje pogotowie, dlatego niżej podajemy też ustawowe minimum.",
+    "minimum": {
+      "heading": "Minimum w szpitalu i przychodni od 1 lipca 2026",
+      "lead": "Tyle co najmniej musi wynosić pensja zasadnicza na umowie o pracę w szpitalu, przychodni czy pogotowiu. Bez dyżurów i dodatków. Kwoty obowiązują do 30 czerwca 2027.",
+      "th": "Wymagane na stanowisku",
+      "checked": "2026-11-03",
+      "rows": [
+        {
+          "label": "Gdy na stanowisku wymagane jest wykształcenie średnie",
+          "value": 6944.78,
+          "next": 7347.6
+        },
+        {
+          "label": "Gdy wymagane jest wykształcenie niższe niż średnie",
+          "value": 5787.31,
+          "next": 6123
+        }
+      ],
+      "sources": [
+        {
+          "name": "Ustawa z 8 czerwca 2017 r. o sposobie ustalania najniższego wynagrodzenia zasadniczego niektórych pracowników zatrudnionych w podmiotach leczniczych, tekst jednolity Dz.U. 2022 poz. 2139 (załącznik: współczynniki pracy)",
+          "url": "https://eli.gov.pl/eli/DU/2022/2139/ogl"
+        },
+        {
+          "name": "Komunikat Prezesa GUS z 9 lutego 2026 r., M.P. 2026 poz. 192: przeciętne wynagrodzenie w 2025 r. 8903,56 zł",
+          "url": "https://eli.gov.pl/eli/MP/2026/192/ogl"
+        }
+      ]
+    }
+  },
+  {
+    "slug": "konduktor",
+    "name": "konduktor",
+    "code": "511",
+    "q": "konduktor",
+    "extra": [
+      "831",
+      "523"
+    ],
+    "factors": [
+      "Stanowisko. Konduktor sprawdza bilety, a kierownik pociągu odpowiada za cały skład i zarabia zwykle więcej.",
+      "Przewoźnik i trasy. Pociągi dalekobieżne oznaczają noce poza domem, a regionalne powrót tego samego dnia.",
+      "Dodatki. Do pensji dochodzi dodatek za noce, a u wielu pracodawców także za święta i za staż."
+    ],
+    "note": "Konduktor ma kod zawodu 511202, a kierownik pociągu 511201. W grupie GUS 511 są razem z nimi stewardessy i stewardzi, przewodnicy turystyczni i kontrolerzy biletów. Personel samolotów może podnosić medianę, więc konduktor może zarabiać mniej, niż ona pokazuje."
+  },
+  {
+    "slug": "kosmetyczka",
+    "name": "kosmetyczka",
+    "code": "514",
+    "q": "kosmetyczka",
+    "extra": [
+      "229",
+      "325"
+    ],
+    "factors": [
+      "Procent od zabiegów. W salonach częsta jest niska podstawa i prowizja od tego, co klientki zapłacą za zabiegi i kosmetyki.",
+      "Zabiegi, które robisz. Zabiegi z użyciem drogich urządzeń kosztują klientkę więcej niż henna czy oczyszczanie twarzy.",
+      "Stałe klientki. Po kilku latach wiele kosmetyczek wynajmuje fotel albo otwiera gabinet i wtedy znika z danych GUS."
+    ],
+    "note": "Kosmetyczka ma kod 514202. GUS liczy ją z fryzjerkami i manikiurzystkami w grupie 514, w której większość osób na etacie ma w umowie najniższą krajową. Prowizje wypłacane na umowie o pracę są w danych, a napiwków i dochodu własnych gabinetów w nich nie ma."
+  },
+  {
+    "slug": "stylistka-paznokci",
+    "name": "stylistka paznokci",
+    "code": "514",
+    "q": "stylistka paznokci",
+    "extra": [
+      "516",
+      "522"
+    ],
+    "factors": [
+      "Liczba klientek w ciągu dnia. Jedne paznokcie zajmują zwykle od godziny do dwóch, więc zarobek ma swój sufit i zależy od tempa.",
+      "Własne stanowisko czy salon. Przy wynajętym stoliku całość jest dla Ciebie, ale to Ty płacisz za lakiery, prąd i puste godziny.",
+      "Zdjęcia i polecenia. Klientki wybierają stylistkę po zdjęciach w internecie, więc na początku grafik zapełnia się powoli."
+    ],
+    "note": "W klasyfikacji zawodów stylistka paznokci to manikiurzystka (kod 514203). Należy do grupy GUS 514 z fryzjerkami i kosmetyczkami. Wiele stylistek pracuje na swoim albo w małych salonach, których GUS nie bada, więc ta mediana dotyczy tylko etatów w większych firmach."
+  },
+  {
+    "slug": "masazysta",
+    "name": "masażysta",
+    "code": "325",
+    "q": "masazysta",
+    "extra": [
+      "229",
+      "516"
+    ],
+    "factors": [
+      "Miejsce pracy: szpital i sanatorium, hotel ze spa, klub sportowy albo własny gabinet z dojazdem do klienta.",
+      "Tytuł zawodowy. W szpitalu i przychodni masaż leczniczy robi technik masażysta po szkole. Po krótkim kursie zostaje zwykle praca w spa.",
+      "Siły. Masaż to ciężka praca fizyczna, więc liczba zabiegów w ciągu dnia jest ograniczona i na niej kończy się zarobek od zabiegu."
+    ],
+    "note": "Technik masażysta ma kod 325402. W grupie GUS 325 są też m.in. higienistki i asystentki stomatologiczne, optycy, inspektorzy BHP i część ratowników medycznych. Mediana dotyczy ich wszystkich, więc masażysta może zarabiać mniej. Zabiegów prywatnych GUS nie liczy."
   }
 ];
