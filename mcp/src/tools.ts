@@ -136,6 +136,7 @@ export const TOOLS: McpToolDefinition[] = [
           type: 'integer',
           enum: [2026, 2027],
           description: 'Tax and contribution rate year (2026 or 2027). Defaults to 2027.',
+          default: 2027,
         },
         ppk: {
           type: 'boolean',
@@ -173,6 +174,7 @@ export const TOOLS: McpToolDefinition[] = [
           type: 'integer',
           enum: [2026, 2027],
           description: 'Tax and contribution rate year (2026 or 2027). Defaults to 2027.',
+          default: 2027,
         },
         gross: {
           type: 'number',
