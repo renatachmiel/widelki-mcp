@@ -4106,6 +4106,120 @@ test('Tightened statutory matching rejects non-statutory lookalikes and company/
   }
 });
 
+test('Pre-strip city-mayor routing and bidirectional statutory guards prevent misrouting', async () => {
+  const isStatutory = (m) => m.kind === 'statutory_uniformed' || m.kind === 'statutory_official';
+
+  // City mayors route to burmistrz before city stripping and preserve detected regional context
+  for (const [query, expectedRegion] of [
+    ['prezydent Warszawy', 'warszawa'],
+    ['prezydent Krakowa', 'małopolskie'],
+    ['zarobki prezydenta Warszawy', 'warszawa'],
+    ['pensja prezydenta Krakowa', 'małopolskie'],
+    ['prezydent miasta Warszawy', 'warszawa'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, undefined, query);
+    assert.equal(envelope.data.detectedContext.region, expectedRegion, query);
+    assert.equal(envelope.data.matches[0]?.kind, 'statutory_official', query);
+    assert.equal(envelope.data.matches[0]?.roleSlug, 'burmistrz', query);
+    assert.equal(envelope.data.matches[0]?.matchQuality, 'statutory', query);
+    assert.equal(envelope.data.ambiguous, false, query);
+    assert.equal(
+      envelope.data.matches.some((m) => m.kind === 'statutory_official' && m.roleSlug === 'prezydent'),
+      false,
+      `${query}: must not return statutory prezydent`,
+    );
+  }
+
+  // Corporate VP and executive function titles must not match statutory prezydent
+  for (const query of [
+    'vice president',
+    'vice president of engineering',
+    'president of sales',
+    'senior vice president',
+    'executive vice president',
+    'assistant vice president',
+    'corporate president',
+    'company president',
+    'president of marketing',
+    'vice president in Warsaw',
+    'prezydent firmy w Warszawie',
+    'prezydent ds. sprzedaży',
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.notEqual(envelope.data.intent, 'clarify_region', `${query}: must not trigger clarify_region`);
+    assert.equal(
+      envelope.data.matches.some((m) => m.kind === 'statutory_official' && m.roleSlug === 'prezydent'),
+      false,
+      `${query}: must not return statutory prezydent`,
+    );
+  }
+
+  // Sports referees must not match judicial sedzia or trigger clarify_region
+  for (const query of [
+    'sędzia sportowy',
+    'sędzia piłkarski',
+    'sędzia tenisowy',
+    'sędzia koszykarski',
+    'sędzia meczu',
+    'sędziego piłkarskiego',
+    'sports judge',
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.notEqual(envelope.data.intent, 'clarify_region', `${query}: must not trigger clarify_region`);
+    assert.equal(
+      envelope.data.matches.some((m) => m.kind === 'statutory_official' && m.roleSlug === 'sedzia'),
+      false,
+      `${query}: must not return statutory sedzia`,
+    );
+  }
+
+  // Legitimate national statutory offices continue to resolve accurately
+  for (const [query, expectedSlug] of [
+    ['prezydent', 'prezydent'],
+    ['prezydent Polski', 'prezydent'],
+    ['prezydent RP', 'prezydent'],
+    ['sędzia', 'sedzia'],
+    ['sędzia sądu rejonowego', 'sedzia'],
+    ['mayor', 'burmistrz'],
+    ['minister finansów', 'minister'],
+    ['minister of finance', 'minister'],
+    ['wiceminister finansów', 'minister'],
+    ['deputy minister of finance', 'minister'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, undefined, query);
+    assert.equal(envelope.data.matches[0]?.kind, 'statutory_official', query);
+    assert.equal(envelope.data.matches[0]?.roleSlug, expectedSlug, query);
+    assert.equal(envelope.data.matches[0]?.matchQuality, 'statutory', query);
+    assert.equal(envelope.data.ambiguous, false, query);
+  }
+
+  // Sports qualifiers only disqualify sedzia/judge, not uniformed statutory roles like policjant
+  {
+    const query = 'policjant sportowy';
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, undefined, query);
+    assert.equal(envelope.data.matches[0]?.kind, 'statutory_uniformed', query);
+    assert.equal(envelope.data.matches[0]?.roleSlug, 'policjant', query);
+    assert.equal(envelope.data.matches[0]?.matchQuality, 'statutory', query);
+    assert.equal(envelope.data.ambiguous, false, query);
+  }
+
+  // PR #72 statutory lookalike controls remain intact
+  for (const query of ['pracownik ministerstwa', 'ministerstwo finansów', 'major']) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.notEqual(envelope.data.intent, 'clarify_region', `${query}: must not trigger clarify_region`);
+    assert.equal(envelope.data.matches.some(isStatutory), false, `${query}: must not return a statutory match`);
+  }
+});
+
 test('Polish locative city and historical region aliases resolve in find_occupation and get_occupation_salary', async () => {
   const locativeCities = [
     ['w Piasecznie', 'warszawa'],
@@ -4713,6 +4827,103 @@ test('find_occupation slices places by offset and routes Polish regional/nationa
     const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
     assert.equal(rawResult.isError, undefined, query);
     assert.notEqual(envelope.data.intent, 'compare_locations', query);
+  }
+});
+
+test('Polish nominative plural statutory queries resolve directly while preserving disqualifiers', async () => {
+  const pluralCases = [
+    ['policjanci', 'policjant', 'statutory_uniformed', []],
+    ['ile zarabiają policjanci?', 'policjant', 'statutory_uniformed', []],
+    ['funkcjonariusze policji', 'policjant', 'statutory_uniformed', []],
+    ['strażacy', 'strazak', 'statutory_uniformed', []],
+    ['ile zarabiają strażacy?', 'strazak', 'statutory_uniformed', []],
+    ['żołnierze', 'zolnierz', 'statutory_uniformed', []],
+    ['żołnierze zawodowi', 'zolnierz', 'statutory_uniformed', []],
+    ['strażnicy graniczni', 'straznik-graniczny', 'statutory_uniformed', []],
+    ['ile zarabiają strażnicy graniczni?', 'straznik-graniczny', 'statutory_uniformed', []],
+    ['funkcjonariusze straży granicznej', 'straznik-graniczny', 'statutory_uniformed', []],
+    ['prokuratorzy', 'prokurator', 'statutory_official', ['261']],
+    ['ile zarabiają prokuratorzy?', 'prokurator', 'statutory_official', ['261']],
+    ['sędziowie', 'sedzia', 'statutory_official', ['261']],
+    ['ile zarabiają sędziowie?', 'sedzia', 'statutory_official', ['261']],
+    ['prezydenci', 'prezydent', 'statutory_official', ['111']],
+    ['premierzy', 'premier', 'statutory_official', ['111']],
+    ['ministrowie', 'minister', 'statutory_official', ['111']],
+    ['wiceministrowie', 'minister', 'statutory_official', ['111']],
+    ['posłowie', 'posel', 'statutory_official', ['111']],
+    ['senatorowie', 'senator', 'statutory_official', ['111']],
+    ['senatorzy', 'senator', 'statutory_official', ['111']],
+    ['wojewodowie', 'wojewoda', 'statutory_official', ['111']],
+    ['wójtowie', 'wojt', 'statutory_official', ['111']],
+    ['burmistrzowie', 'burmistrz', 'statutory_official', ['111']],
+    ['prezydenci miast', 'burmistrz', 'statutory_official', ['111']],
+    ['kuratorzy sądowi', 'kurator-sadowy', 'statutory_official', ['341']],
+  ];
+
+  for (const [query, expectedSlug, expectedKind, expectedRelated] of pluralCases) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    const top = envelope.data.matches[0];
+    assert.ok(top, `${query}: expected a statutory match`);
+    assert.equal(top.roleSlug, expectedSlug, query);
+    assert.equal(top.kind, expectedKind, query);
+    assert.equal(top.matchQuality, 'statutory', query);
+    assert.deepEqual(top.relatedCodes, expectedRelated, query);
+    assert.equal(top.url, `${SITE_ORIGIN}/zarobki/${expectedSlug}/?utm_source=mcp`, query);
+    assert.equal(envelope.data.ambiguous, false, `${query}: statutory plural phrase match must be unambiguous`);
+    assert.deepEqual(envelope.nextSteps[0]?.arguments, { slug: expectedSlug }, query);
+  }
+
+  // Corporate and media disqualifiers still block statutory matches on plural forms.
+  const isStatutory = (m) => m.kind === 'statutory_uniformed' || m.kind === 'statutory_official';
+  for (const query of ['prezydenci firm', 'prezydenci spółek', 'premierzy filmów', 'premierzy filmow']) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.matches.some(isStatutory), false, `${query}: must not return a statutory match`);
+  }
+
+  // "szeregowi" is not an exact statutory phrase so generic phrases like "szeregowi pracownicy" do not match zolnierz,
+  // while standalone "szeregowi" still resolves to zolnierz as a fuzzy match.
+  {
+    const query = 'szeregowi pracownicy';
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.notEqual(envelope.data.intent, 'clarify_region', query);
+    assert.equal(
+      envelope.data.matches.some((m) => m.roleSlug === 'zolnierz'),
+      false,
+      `${query}: must not match zolnierz`,
+    );
+  }
+  {
+    const query = 'szeregowi pracownicy banku';
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(
+      envelope.data.matches.some((m) => m.roleSlug === 'zolnierz'),
+      false,
+      `${query}: must not match zolnierz`,
+    );
+  }
+  {
+    const query = 'szeregowi';
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.matches[0]?.roleSlug, 'zolnierz', query);
+    assert.equal(envelope.data.matches[0]?.matchQuality, 'fuzzy', query);
+    assert.equal(envelope.data.ambiguous, true, query);
+  }
+
+  // STATUTORY_INFLECTION_ENDING_RX accepts regular -r -> -rzy inflections in fuzzy matching without relaxing edit distance.
+  for (const [query, expectedSlug] of [
+    ['ministerzy', 'minister'],
+    ['wiceministerzy', 'minister'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.matches[0]?.roleSlug, expectedSlug, query);
+    assert.equal(envelope.data.matches[0]?.matchQuality, 'fuzzy', query);
+    assert.equal(envelope.data.ambiguous, true, query);
   }
 });
 
