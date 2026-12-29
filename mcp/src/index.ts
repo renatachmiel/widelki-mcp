@@ -153,7 +153,30 @@ function isJsonRpcMessage(msg: unknown): msg is JsonRpcRequest {
     (!Object.prototype.hasOwnProperty.call(m, 'id') || typeof m.id === 'string' || (typeof m.id === 'number' && Number.isFinite(m.id)));
 }
 
+function isJsonRpcResponse(msg: unknown): msg is JsonRpcResponse {
+  if (typeof msg !== 'object' || msg === null || Array.isArray(msg)) return false;
+  const m = msg as Record<string, unknown>;
+  if (m.jsonrpc !== '2.0') return false;
+  if (Object.prototype.hasOwnProperty.call(m, 'method')) return false;
+  if (!Object.prototype.hasOwnProperty.call(m, 'id')) return false;
+  const idValid = m.id === null || typeof m.id === 'string' || (typeof m.id === 'number' && Number.isFinite(m.id));
+  if (!idValid) return false;
+  const hasResult = Object.prototype.hasOwnProperty.call(m, 'result');
+  const hasError = Object.prototype.hasOwnProperty.call(m, 'error');
+  if (hasResult === hasError) return false;
+  if (hasError) {
+    const err = m.error;
+    if (typeof err !== 'object' || err === null || Array.isArray(err)) return false;
+    const e = err as Record<string, unknown>;
+    if (typeof e.code !== 'number' || !Number.isInteger(e.code) || typeof e.message !== 'string') return false;
+  }
+  return true;
+}
+
 function handleSingleMessage(msg: unknown): { response: JsonRpcResponse | null; negotiatedVersion?: string } {
+  if (isJsonRpcResponse(msg)) {
+    return { response: null };
+  }
   if (!isJsonRpcMessage(msg)) {
     return { response: rpcError(null, -32600, 'Invalid JSON-RPC 2.0 request.') };
   }
@@ -344,7 +367,7 @@ export default {
     const headerProtocol = request.headers.get('mcp-protocol-version');
     if (headerProtocol !== null && !(SUPPORTED_PROTOCOL_VERSIONS as readonly string[]).includes(headerProtocol)) {
       return jsonResponse(
-        rpcError(null, -32600, `Unsupported MCP protocol version: ${headerProtocol}`, {
+        rpcError(null, -32600, `Unsupported MCP protocol version: ${headerProtocol.slice(0, MAX_KEY_LENGTH)}`, {
           supported: SUPPORTED_PROTOCOL_VERSIONS,
         }),
         400,
