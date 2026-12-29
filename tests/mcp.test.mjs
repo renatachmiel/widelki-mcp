@@ -756,6 +756,47 @@ test('compare_contracts aligns under-26 mandate variants with mandatePit2 in 202
   }
 });
 
+test('zlecenie and compare_contracts cap voluntary sickness base at 250% of avgWageForecast in 2026 and 2027', async () => {
+  // 2026: 250% * 9,420 = 23,550.00 PLN -> max 576.98 PLN/mo voluntary sickness (art. 20 ust. 3, Dz.U. 2026 poz. 1474)
+  const z26 = zlecenie(25_000, { sick: true, pit2: false }, T);
+  assert.equal(z26.social, 3_228.71);
+  assert.equal(z26.net, 16_238.54);
+  const z26NoSick = zlecenie(25_000, { sick: false, pit2: false }, T);
+  assert.equal(Math.round((z26.social - z26NoSick.social) * 100) / 100, 576.98);
+
+  const { envelope: cmp26 } = await callToolHttp('compare_contracts', {
+    gross: 25_000,
+    year: 2026,
+    mandateSick: true,
+    mandatePit2: false,
+  });
+  assertUnifiedEnvelope(cmp26);
+  assert.deepEqual(cmp26.data.mandate.selected, z26);
+  assert.equal(cmp26.data.mandate.selected.social, 3_228.71);
+  assert.equal(cmp26.data.mandate.selected.net, 16_238.54);
+  const z26Pit2 = zlecenie(25_000, { sick: true, pit2: true }, T);
+  assert.deepEqual(cmp26.data.mandate.variants.withSickAndPit2, z26Pit2);
+
+  // 2027: 250% * 10,033 = 25,082.50 PLN -> max 614.52 PLN/mo voluntary sickness (M.P. 2026 poz. 1098)
+  const z27 = zlecenie(30_000, { sick: true, pit2: true }, T2027);
+  assert.equal(z27.social, 3_438.81);
+  assert.equal(z27.net, 19_670.85);
+  const z27NoSick = zlecenie(30_000, { sick: false, pit2: true }, T2027);
+  assert.equal(Math.round((z27.social - z27NoSick.social) * 100) / 100, 614.52);
+
+  const { envelope: cmp27 } = await callToolHttp('compare_contracts', {
+    gross: 30_000,
+    year: 2027,
+    mandateSick: true,
+    mandatePit2: true,
+  });
+  assertUnifiedEnvelope(cmp27);
+  assert.deepEqual(cmp27.data.mandate.selected, z27);
+  assert.deepEqual(cmp27.data.mandate.variants.withSickAndPit2, z27);
+  assert.equal(cmp27.data.mandate.selected.social, 3_438.81);
+  assert.equal(cmp27.data.mandate.selected.net, 19_670.85);
+});
+
 test('Contract comparison preserves options and detects unreachable break-even', async () => {
   const { envelope: a } = await callToolHttp('compare_contracts', {
     gross: 15_000,
@@ -2901,10 +2942,12 @@ test('Every role, uniformed service, and official has reviewed English copy and 
   }
 });
 
-test('Synced snapshot serves 27.11.2026 PIT 2027 veto date, updated datasets, and newly added occupations', async () => {
-  assert.match(PIT2027.status, /27\.11\.2026/);
-  assert.match(S.pit2027.note, /27\.11\.2026/);
-  assert.equal(ROLES.length, 69);
+test('Synced snapshot serves 22.11.2026 PIT 2027 veto date, updated datasets, and newly added occupations', async () => {
+  assert.match(PIT2027.status, /22\.11\.2026/);
+  assert.doesNotMatch(PIT2027.status, /27\.11\.2026/);
+  assert.match(S.pit2027.note, /22\.11\.2026/);
+  assert.doesNotMatch(S.pit2027.note, /27\.11\.2026/);
+  assert.equal(ROLES.length, 78);
   assert.deepEqual(UNIFORMED.map((u) => u.slug), ['policjant', 'strazak', 'zolnierz', 'straznik-graniczny']);
 
   assert.match(gusJson.index.from.url, /^https:\/\/stat\.gov\.pl\//);
@@ -2928,6 +2971,12 @@ test('Synced snapshot serves 27.11.2026 PIT 2027 veto date, updated datasets, an
     ['tax adviser', 'doradca-podatkowy'],
     ['pastry chef', 'cukiernik'],
     ['freight forwarder', 'spedytor'],
+    ['crane operator', 'operator-zurawia'],
+    ['forklift operator', 'operator-wozka-widlowego'],
+    ['bartender', 'barman'],
+    ['ambulance driver', 'kierowca-karetki'],
+    ['nail technician', 'stylistka-paznokci'],
+    ['massage therapist', 'masazysta'],
   ]) {
     const { envelope: found } = await callToolHttp('find_occupation', { query });
     assert.equal(found.data.matches[0].roleSlug, expectedSlug, `Query "${query}" should resolve to "${expectedSlug}"`);
@@ -4781,6 +4830,103 @@ test('find_occupation slices places by offset and routes Polish regional/nationa
   }
 });
 
+test('Polish nominative plural statutory queries resolve directly while preserving disqualifiers', async () => {
+  const pluralCases = [
+    ['policjanci', 'policjant', 'statutory_uniformed', []],
+    ['ile zarabiają policjanci?', 'policjant', 'statutory_uniformed', []],
+    ['funkcjonariusze policji', 'policjant', 'statutory_uniformed', []],
+    ['strażacy', 'strazak', 'statutory_uniformed', []],
+    ['ile zarabiają strażacy?', 'strazak', 'statutory_uniformed', []],
+    ['żołnierze', 'zolnierz', 'statutory_uniformed', []],
+    ['żołnierze zawodowi', 'zolnierz', 'statutory_uniformed', []],
+    ['strażnicy graniczni', 'straznik-graniczny', 'statutory_uniformed', []],
+    ['ile zarabiają strażnicy graniczni?', 'straznik-graniczny', 'statutory_uniformed', []],
+    ['funkcjonariusze straży granicznej', 'straznik-graniczny', 'statutory_uniformed', []],
+    ['prokuratorzy', 'prokurator', 'statutory_official', ['261']],
+    ['ile zarabiają prokuratorzy?', 'prokurator', 'statutory_official', ['261']],
+    ['sędziowie', 'sedzia', 'statutory_official', ['261']],
+    ['ile zarabiają sędziowie?', 'sedzia', 'statutory_official', ['261']],
+    ['prezydenci', 'prezydent', 'statutory_official', ['111']],
+    ['premierzy', 'premier', 'statutory_official', ['111']],
+    ['ministrowie', 'minister', 'statutory_official', ['111']],
+    ['wiceministrowie', 'minister', 'statutory_official', ['111']],
+    ['posłowie', 'posel', 'statutory_official', ['111']],
+    ['senatorowie', 'senator', 'statutory_official', ['111']],
+    ['senatorzy', 'senator', 'statutory_official', ['111']],
+    ['wojewodowie', 'wojewoda', 'statutory_official', ['111']],
+    ['wójtowie', 'wojt', 'statutory_official', ['111']],
+    ['burmistrzowie', 'burmistrz', 'statutory_official', ['111']],
+    ['prezydenci miast', 'burmistrz', 'statutory_official', ['111']],
+    ['kuratorzy sądowi', 'kurator-sadowy', 'statutory_official', ['341']],
+  ];
+
+  for (const [query, expectedSlug, expectedKind, expectedRelated] of pluralCases) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    const top = envelope.data.matches[0];
+    assert.ok(top, `${query}: expected a statutory match`);
+    assert.equal(top.roleSlug, expectedSlug, query);
+    assert.equal(top.kind, expectedKind, query);
+    assert.equal(top.matchQuality, 'statutory', query);
+    assert.deepEqual(top.relatedCodes, expectedRelated, query);
+    assert.equal(top.url, `${SITE_ORIGIN}/zarobki/${expectedSlug}/?utm_source=mcp`, query);
+    assert.equal(envelope.data.ambiguous, false, `${query}: statutory plural phrase match must be unambiguous`);
+    assert.deepEqual(envelope.nextSteps[0]?.arguments, { slug: expectedSlug }, query);
+  }
+
+  // Corporate and media disqualifiers still block statutory matches on plural forms.
+  const isStatutory = (m) => m.kind === 'statutory_uniformed' || m.kind === 'statutory_official';
+  for (const query of ['prezydenci firm', 'prezydenci spółek', 'premierzy filmów', 'premierzy filmow']) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.matches.some(isStatutory), false, `${query}: must not return a statutory match`);
+  }
+
+  // "szeregowi" is not an exact statutory phrase so generic phrases like "szeregowi pracownicy" do not match zolnierz,
+  // while standalone "szeregowi" still resolves to zolnierz as a fuzzy match.
+  {
+    const query = 'szeregowi pracownicy';
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.notEqual(envelope.data.intent, 'clarify_region', query);
+    assert.equal(
+      envelope.data.matches.some((m) => m.roleSlug === 'zolnierz'),
+      false,
+      `${query}: must not match zolnierz`,
+    );
+  }
+  {
+    const query = 'szeregowi pracownicy banku';
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(
+      envelope.data.matches.some((m) => m.roleSlug === 'zolnierz'),
+      false,
+      `${query}: must not match zolnierz`,
+    );
+  }
+  {
+    const query = 'szeregowi';
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.matches[0]?.roleSlug, 'zolnierz', query);
+    assert.equal(envelope.data.matches[0]?.matchQuality, 'fuzzy', query);
+    assert.equal(envelope.data.ambiguous, true, query);
+  }
+
+  // STATUTORY_INFLECTION_ENDING_RX accepts regular -r -> -rzy inflections in fuzzy matching without relaxing edit distance.
+  for (const [query, expectedSlug] of [
+    ['ministerzy', 'minister'],
+    ['wiceministerzy', 'minister'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.matches[0]?.roleSlug, expectedSlug, query);
+    assert.equal(envelope.data.matches[0]?.matchQuality, 'fuzzy', query);
+    assert.equal(envelope.data.ambiguous, true, query);
+  }
+});
+
 test('find_occupation strips compatible location qualifiers without breaking statutory titles or conflicting regions', async () => {
   // Qualified single-place average pay queries route to regional_pay and preserve primary city URLs.
   for (const [query, expectedPath] of [
@@ -4840,4 +4986,30 @@ test('find_occupation strips compatible location qualifiers without breaking sta
     assert.notEqual(envelope.data.intent, 'regional_pay', query);
     assert.notEqual(envelope.data.intent, 'median_pay', query);
   }
+});
+
+test('Synced public/salary.js adSalary keeps monthly ranges and converts annual and hourly ranges accurately', () => {
+  const parseAd = (text) => {
+    const ad = salaryJs.parse(text).ad;
+    return ad && { ...ad };
+  };
+
+  for (const ad of [
+    'Senior Java Developer 15 000 - 20 000 zł brutto miesięcznie, min. 1 rok doświadczenia',
+    'Programista 15 000 - 20 000 zł brutto, szeroki pakiet benefitów',
+    'Backend Developer 15-20k PLN gross, 2+ years experience',
+    'Frontend Developer 15 000 - 20 000 zł brutto, elastyczne godziny pracy',
+    'Developer 15 000 - 20 000 zł brutto, umowa na rok',
+  ]) {
+    assert.deepEqual(parseAd(ad), { from: 15000, to: 20000, basis: 'brutto', per: 'month' }, ad);
+  }
+
+  assert.deepEqual(
+    parseAd('Programista 180 000 - 240 000 zł rocznie'),
+    { from: 15000, to: 20000, basis: 'brutto', per: 'year' },
+  );
+  assert.deepEqual(
+    parseAd('Programista 80 - 100 zł/h netto + VAT'),
+    { from: 13440, to: 16800, basis: 'netto', per: 'hour' },
+  );
 });
