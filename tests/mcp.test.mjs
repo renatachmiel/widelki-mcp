@@ -53,6 +53,7 @@ const { group, employerCost, INDEX, UPDATED } = await import('../src/lib/pay.ts'
 const { zlecenie } = await import('../src/lib/zlecenie.ts');
 const { assertAllowedKeys, createEnvelope, getCurrentRatesYear, MAX_KEY_LENGTH, provenance, SITE_ORIGIN, ToolInputError, withUtm } = await import('../mcp/src/envelope.ts');
 const { callMcpTool } = await import('../mcp/src/tools.ts');
+const { compareContracts } = await import('../mcp/src/calculators.ts');
 const { ALIASES } = await import('../mcp/src/occupations.ts');
 const { describeRole, describeStatutory, fmtPln, roleCopyRevision, statutoryCopyRevision } = await import('../mcp/src/occupation-copy.ts');
 const { reviewedRoleCopy, reviewedStatutoryCopy } = await import('../mcp/src/occupation-copy-revisions.ts');
@@ -472,16 +473,23 @@ test('Rate limit responses include retry and provenance; binding failures hide d
 
 test('Rate year follows the selected ruleset, including on errors, independently of the GUS observation period', async () => {
   const net = (args) => callToolHttp('calculate_net_pay', args);
-  const checkRates = (payload, year, { isComparison = false } = {}) => {
+  const checkRates = (payload, year, { isComparison = false, b2bForm = 'flat_rate' } = {}) => {
     assertProvenance(payload, year);
     const sources = payload.source.sources.map((s) => s.url);
     assert.ok(sources.includes(S[`min${year}`].url));
     assert.ok(sources.includes(S[`cap${year}`].url));
     assert.ok(!sources.includes(S[`min${year === 2027 ? 2026 : 2027}`].url));
+    if (year === 2027) {
+      assert.ok(sources.includes(S.pit2027.url), '2027 response must cite pit2027 (Sejm print 3293)');
+    }
     if (isComparison) {
       if (year === 2027) {
         assert.ok(!sources.includes(S.zus2026.url), '2027 comparison must not cite zus2026');
-        assert.ok(sources.includes(S.healthDeduct2027.url), '2027 comparison must cite healthDeduct2027');
+        if (b2bForm === 'flat_tax') {
+          assert.ok(sources.includes(S.healthDeduct2027.url), '2027 flat_tax comparison must cite healthDeduct2027');
+        } else {
+          assert.ok(!sources.includes(S.healthDeduct2027.url), `2027 ${b2bForm} comparison must not cite healthDeduct2027`);
+        }
       } else {
         assert.ok(sources.includes(S.zus2026.url), '2026 comparison must cite zus2026');
         assert.ok(!sources.includes(S.healthDeduct2027.url), '2026 comparison must not cite healthDeduct2027');
@@ -500,6 +508,7 @@ test('Rate year follows the selected ruleset, including on errors, independently
   assertProvenance(search.envelope, null);
   const gus = (await callToolHttp('get_occupation_salary', { code: '251' })).envelope;
   checkRates(gus, year);
+  assert.ok(gus.source.sources.some((s) => s.url === S.pit2027.url), 'get_occupation_salary({code: "251"}) must cite pit2027');
   assert.equal(gus.data.rawDeciles2024.period, '2024-10');
   assert.equal(gus.data.netAndEmployerCostAtMedian.ratesYear, year);
   assert.match(gus.nextSteps.find(({ tool }) => tool === 'compare_contracts').description, /2027 rates/);
@@ -507,10 +516,17 @@ test('Rate year follows the selected ruleset, including on errors, independently
     assertProvenance((await callToolHttp('get_occupation_salary', { slug })).envelope, 2026);
   }
   const autoCmp = (await callToolHttp('compare_contracts', { gross: 10_000 })).envelope;
-  checkRates(autoCmp, year, { isComparison: true });
+  checkRates(autoCmp, year, { isComparison: true, b2bForm: 'flat_rate' });
   assert.equal(autoCmp.ratesYear, year);
   assert.equal(autoCmp.data.ratesYear, undefined);
   assert.equal(autoCmp.asOfDate, employment.asOfDate);
+  const cmp8000 = (await callToolHttp('compare_contracts', { gross: 8000, year: 2027 })).envelope;
+  checkRates(cmp8000, 2027, { isComparison: true, b2bForm: 'flat_rate' });
+  assert.ok(cmp8000.source.sources.some((s) => s.url === S.pit2027.url), 'compare_contracts({gross: 8000, year: 2027}) must cite pit2027');
+  for (const b2bForm of ['flat_rate', 'flat_tax', 'progressive']) {
+    const formCmp = (await callToolHttp('compare_contracts', { gross: 10_000, year: 2027, b2bForm })).envelope;
+    checkRates(formCmp, 2027, { isComparison: true, b2bForm });
+  }
   for (const explicit of [2026, 2027]) {
     const netRes = (await net({ amount: 10_000, year: explicit })).envelope;
     checkRates(netRes, explicit);
@@ -519,14 +535,14 @@ test('Rate year follows the selected ruleset, including on errors, independently
     assert.equal(envelope.data, undefined);
     checkRates(envelope, explicit);
     const cmpRes = (await callToolHttp('compare_contracts', { gross: 10_000, year: explicit })).envelope;
-    checkRates(cmpRes, explicit, { isComparison: true });
+    checkRates(cmpRes, explicit, { isComparison: true, b2bForm: 'flat_rate' });
     const expectedAsOf = explicit === 2027 ? PIT2027.checked : netRes.source.sources.map((s) => s.checked).sort()[0];
     assert.equal(netRes.asOfDate, expectedAsOf);
     assert.equal(cmpRes.asOfDate, expectedAsOf);
     if (explicit === 2027) assert.equal(cmpRes.asOfDate, netRes.asOfDate);
     const cmpErr = await callToolHttp('compare_contracts', { gross: -1, year: explicit });
     assert.equal(cmpErr.rawResult.isError, true);
-    checkRates(cmpErr.envelope, explicit, { isComparison: true });
+    checkRates(cmpErr.envelope, explicit, { isComparison: true, b2bForm: 'flat_rate' });
   }
   for (const [tool, args, expectedYear] of [
     ['find_occupation', {}, null],
@@ -5168,6 +5184,40 @@ test('Synced public/salary.js adSalary keeps monthly ranges and converts annual 
   );
 });
 
+test('compare_contracts reuses mandateSelected inside matching mandateVariants with exact parity', () => {
+  const cases = [
+    { args: { gross: 10_000, year: 2027 }, reusedKey: 'standardWithPit2' },
+    { args: { gross: 10_000, year: 2027, mandatePit2: false }, reusedKey: 'standardWithoutPit2' },
+    { args: { gross: 10_000, year: 2027, mandateSick: true }, reusedKey: 'withSickAndPit2' },
+    { args: { gross: 6_000, year: 2027, mandateUnder26: true }, reusedKey: 'under26NoSchool' },
+    { args: { gross: 10_000, year: 2027, mandateUnder26: true, mandatePit2: false }, reusedKey: 'under26NoSchool' },
+    { args: { gross: 6_000, year: 2027, mandateStudent: true }, reusedKey: 'studentUnder26' },
+    { args: { gross: 10_000, year: 2027, mandateStudent: true, mandatePit2: false }, reusedKey: 'studentUnder26' },
+    { args: { gross: 10_000, year: 2027, mandateSick: true, mandatePit2: false }, reusedKey: null },
+  ];
+
+  for (const { args, reusedKey } of cases) {
+    const env = compareContracts(args);
+    const { selected, variants } = env.data.mandate;
+    const mandatePit2 = args.mandatePit2 ?? true;
+    const expectedVariants = {
+      standardWithPit2: zlecenie(args.gross, { sick: false, pit2: true }, T2027),
+      standardWithoutPit2: zlecenie(args.gross, { sick: false, pit2: false }, T2027),
+      withSickAndPit2: zlecenie(args.gross, { sick: true, pit2: true }, T2027),
+      under26NoSchool: zlecenie(args.gross, { under26: true, sick: false, pit2: mandatePit2 }, T2027),
+      studentUnder26: zlecenie(args.gross, { student: true, pit2: mandatePit2 }, T2027),
+    };
+    assert.deepEqual(variants, expectedVariants, JSON.stringify(args));
+    for (const [key, value] of Object.entries(variants)) {
+      if (key === reusedKey) {
+        assert.strictEqual(value, selected, `${key} should reuse mandateSelected for ${JSON.stringify(args)}`);
+      } else {
+        assert.notStrictEqual(value, selected, `${key} should not alias mandateSelected for ${JSON.stringify(args)}`);
+      }
+    }
+  }
+});
+
 test('Streamable HTTP accepts valid JSON-RPC 2.0 responses with 202, rejects malformed ones, caps protocol header errors, and exposes schema defaults', async () => {
   // Standalone JSON-RPC 2.0 result and error responses return HTTP 202 Accepted.
   for (const [payload, headers, expectedProtocol] of [
@@ -5468,5 +5518,61 @@ test('find_occupation catches leading, parenthesized, and z/ze/from cities witho
     });
     assert.equal(rawResult.isError, true, invalidRegion);
     assert.equal(envelope.data, undefined, invalidRegion);
+  }
+});
+
+test('get_occupation_salary trims region error echoes and preserves case for unresolvedWorkPlaces', async () => {
+  // Reversed comparison queries with a capitalized unsupported town yield symmetric unresolved-location errors.
+  for (const region of ['Zakopane vs Warszawa', 'Warszawa vs Zakopane']) {
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', {
+      slug: 'programista',
+      region,
+    });
+    assert.equal(rawResult.isError, true, region);
+    assert.equal(
+      envelope.error,
+      'Could not resolve every work location. Use find_occupation to clarify the place before requesting pay.',
+      region,
+    );
+  }
+
+  // Whitespace-padded unknown and foreign regions echo concise trimmed text without padding bloat.
+  {
+    const paddedUnknown = `${' '.repeat(500)}Nibylandia`;
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', {
+      slug: 'programista',
+      region: paddedUnknown,
+    });
+    assert.equal(rawResult.isError, true);
+    assert.equal(
+      envelope.error,
+      'Unknown region "Nibylandia". Use "polska" for all of Poland, "warszawa", "mazowieckie-reg", or a voivodeship name such as "małopolskie".',
+    );
+  }
+  {
+    const paddedForeign = `${' '.repeat(500)}Berlin`;
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', {
+      slug: 'programista',
+      region: paddedForeign,
+    });
+    assert.equal(rawResult.isError, true);
+    assert.equal(
+      envelope.error,
+      'The region "Berlin" is outside the scope of this tool. It covers Poland only.',
+    );
+  }
+
+  // Padded valid regions and whitespace-only inputs continue to resolve normally.
+  for (const [region, expectedRegion] of [
+    [`${' '.repeat(200)}Warszawa${' '.repeat(200)}`, 'warszawa'],
+    [`${' '.repeat(495)}małopolskie`, 'małopolskie'],
+    ['   ', 'polska'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', {
+      slug: 'programista',
+      region,
+    });
+    assert.equal(rawResult.isError, undefined, region);
+    assert.equal(envelope.data.bandEstimate.region, expectedRegion, region);
   }
 });
