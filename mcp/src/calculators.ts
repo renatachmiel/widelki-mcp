@@ -213,12 +213,19 @@ export function netPaySources(year: RatesYear, ppk = false, under26 = false): So
   return keys.map(englishSource);
 }
 
-function comparisonSources(year: RatesYear, youth = false, ppk = false): SourceItem[] {
+function comparisonSources(year: RatesYear, youth = false, ppk = false, b2bForm?: Form): SourceItem[] {
   const keys: (keyof typeof S)[] = [
     'zusRates',
     ...(year === 2026 ? (['zus2026'] as const) : []),
     'zusHealth', 'bizHealth', 'pitScale', 'pitAct', 'zusCivil',
-    ...(year === 2026 ? (['min2026', 'cap2026'] as const) : (['min2027', 'cap2027', 'healthDeduct2027', 'pit2027'] as const)),
+    ...(year === 2026
+      ? (['min2026', 'cap2026'] as const)
+      : ([
+          'min2027',
+          'cap2027',
+          ...(b2bForm === 'liniowy' ? (['healthDeduct2027'] as const) : []),
+          'pit2027',
+        ] as const)),
   ];
   if (ppk) keys.push('ppkWho');
   if (youth) keys.push('youth');
@@ -229,10 +236,11 @@ export function calculatorErrorProvenance(tool: 'calculate_net_pay' | 'compare_c
   const isNet = tool === 'calculate_net_pay';
   const path = isNet ? '/kalkulator-wynagrodzen/' : '/kalkulator-b2b-uop/';
   if (args !== undefined && (!args || typeof args !== 'object' || Array.isArray(args))) return serviceProvenance(path);
-  const requested = (args as Record<string, unknown> | undefined)?.year;
-  const year = netRatesYear(requested);
+  const record = args as Record<string, unknown> | undefined;
+  const year = netRatesYear(record?.year);
   if (year === null) return serviceProvenance(path);
-  return provenance(path, year, S.pitAct.name, isNet ? netPaySources(year) : comparisonSources(year));
+  const b2bForm = record?.b2bForm === 'flat_tax' ? 'liniowy' : undefined;
+  return provenance(path, year, S.pitAct.name, isNet ? netPaySources(year) : comparisonSources(year, false, false, b2bForm));
 }
 
 export function calculateNetPay(rawArgs: Record<string, unknown>): McpToolEnvelope<Record<string, unknown>> {
@@ -545,12 +553,28 @@ export function compareContracts(rawArgs: Record<string, unknown>): McpToolEnvel
     under26: effectiveMandateUnder26,
   }, rates);
 
+  const mandateVariant = (opts: { student?: boolean; under26?: boolean; sick?: boolean; pit2?: boolean }) => {
+    const vStudent = Boolean(opts.student);
+    const vUnder26 = vStudent || Boolean(opts.under26);
+    const vSick = !vStudent && Boolean(opts.sick);
+    const vPit2 = (!vUnder26 || mandateGross * 12 > rates.youthLimit) && Boolean(opts.pit2);
+    if (
+      vStudent === mandateStudent &&
+      vUnder26 === effectiveMandateUnder26 &&
+      vSick === effectiveMandateSick &&
+      vPit2 === effectiveMandatePit2
+    ) {
+      return mandateSelected;
+    }
+    return zlecenie(mandateGross, opts, rates);
+  };
+
   const mandateVariants = {
-    standardWithPit2: zlecenie(mandateGross, { sick: false, pit2: true }, rates),
-    standardWithoutPit2: zlecenie(mandateGross, { sick: false, pit2: false }, rates),
-    withSickAndPit2: zlecenie(mandateGross, { sick: true, pit2: true }, rates),
-    under26NoSchool: zlecenie(mandateGross, { under26: true, sick: false, pit2: mandatePit2 }, rates),
-    studentUnder26: zlecenie(mandateGross, { student: true, pit2: mandatePit2 }, rates),
+    standardWithPit2: mandateVariant({ sick: false, pit2: true }),
+    standardWithoutPit2: mandateVariant({ sick: false, pit2: false }),
+    withSickAndPit2: mandateVariant({ sick: true, pit2: true }),
+    under26NoSchool: mandateVariant({ under26: true, sick: false, pit2: mandatePit2 }),
+    studentUnder26: mandateVariant({ student: true, pit2: mandatePit2 }),
   };
 
   const formLabel =
@@ -779,10 +803,10 @@ export function compareContracts(rawArgs: Record<string, unknown>): McpToolEnvel
         variants: mandateVariants,
       },
       nonMonetaryDifferences: {
-        paidLeave: 'An employment contract provides 20 or 26 days of paid annual leave. Under B2B and mandate contracts, paid leave is available only if the contract provides for it.',
-        sickLeave80: `Estimated monthly sick pay at the 80% rate is about ${fmtZl2(uopRes.sickPay)} under an employment contract and ${fmtZl2(b2bSameNominal.sickPay)} under B2B (${zusLabel}${effectiveB2bSick ? '' : ', without voluntary sickness insurance'}).`,
-        pensionContributionMonthly: `The ZUS pension account receives an average of ${fmtZl2(uopRes.pension)} per month under an employment contract (employee and employer shares), compared with ${fmtZl2(b2bSameNominal.pension)} per month under B2B (${zusLabel}).`,
-        employmentProtection: 'Employment contracts are governed by the Labour Code, including rules on notice periods, overtime and employment protection. B2B contracts are agreements between businesses governed by the Civil Code.',
+        paidLeave: 'Employment: 20 or 26 days paid leave; B2B and mandate: only if agreed in contract.',
+        sickLeave80: `80% monthly sick pay: ~${fmtZl2(uopRes.sickPay)} employment vs ${fmtZl2(b2bSameNominal.sickPay)} B2B (${zusLabel}${effectiveB2bSick ? '' : ', without voluntary sickness insurance'}).`,
+        pensionContributionMonthly: `Avg monthly ZUS pension contribution: ${fmtZl2(uopRes.pension)} employment (employee + employer) vs ${fmtZl2(b2bSameNominal.pension)} B2B (${zusLabel}).`,
+        employmentProtection: 'Employment: Labour Code (notice periods, overtime, protection). B2B: Civil Code business contract.',
       },
       relatedUrls: {
         b2bCalculator: B2B_CALCULATOR_URL,
@@ -793,7 +817,7 @@ export function compareContracts(rawArgs: Record<string, unknown>): McpToolEnvel
     explanation,
     nextSteps,
     primarySource: S.pitAct.name,
-    sources: comparisonSources(year, under26 || effectiveMandateUnder26, ppk),
+    sources: comparisonSources(year, under26 || effectiveMandateUnder26, ppk, privateForm),
     asOfDate: year === 2027 ? PIT2027.checked : undefined,
     pathOrUrl: B2B_CALCULATOR_URL,
     isTagged: true,
