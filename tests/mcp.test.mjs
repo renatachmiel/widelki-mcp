@@ -3642,6 +3642,18 @@ test('GUS group codes resolve across phrased, seniority, nationwide, and compari
     ['senior 251', '251', 'polska', 'senior'],
     ['senior 251 w Warszawie', '251', 'warszawa', 'senior'],
     ['251 w Polsce', '251', 'polska', 'typical'],
+    ['kod 251', '251', 'polska', 'typical'],
+    ['kodu 251', '251', 'polska', 'typical'],
+    ['grupa 251', '251', 'polska', 'typical'],
+    ['grupy zawodowej 251', '251', 'polska', 'typical'],
+    ['grupie zawodowej 251', '251', 'polska', 'typical'],
+    ['kod GUS 251', '251', 'polska', 'typical'],
+    ['KZiS 251', '251', 'polska', 'typical'],
+    ['group 251', '251', 'polska', 'typical'],
+    ['code 251', '251', 'polska', 'typical'],
+    ['kod 251 w Warszawie', '251', 'warszawa', 'typical'],
+    ['kod zawodu 251', '251', 'polska', 'typical'],
+    ['grupa zawodowa 251', '251', 'polska', 'typical'],
   ]) {
     const { envelope } = await callToolHttp('find_occupation', { query });
     assert.equal(envelope.data.intent, undefined, query);
@@ -3684,6 +3696,7 @@ test('GUS group codes resolve across phrased, seniority, nationwide, and compari
     '251 yearly', 'yearly 251',
     '251 na rękę', 'na rękę 251',
     '251 w Polsce na rękę', 'na rękę w Warszawie 251',
+    '25100', '10000 PLN', 'kod 251 brutto', 'kod 999',
   ]) {
     const { envelope } = await callToolHttp('find_occupation', { query });
     assert.equal(envelope.data.intent, undefined, query);
@@ -3706,11 +3719,17 @@ test('GUS group codes resolve across phrased, seniority, nationwide, and compari
     assert.equal(envelope.data.matches.some((m) => m.matchQuality === 'exact'), false, query);
   }
 
-  // Extra non-stripped words fall through to phrase search instead of direct code matching.
+  // Label-only queries must not produce false exact matches.
   {
-    const { envelope } = await callToolHttp('find_occupation', { query: 'programista 251' });
-    assert.equal(envelope.data.matches[0]?.code, '251');
-    assert.equal(envelope.data.matches[0]?.roleSlug, 'programista');
+    const { envelope } = await callToolHttp('find_occupation', { query: 'kod zawodu' });
+    assert.equal(envelope.data.matches.some((m) => m.matchQuality === 'exact'), false, 'kod zawodu');
+  }
+
+  // Extra non-stripped words fall through to phrase search instead of direct code matching.
+  for (const query of ['programista 251', 'programista 2027', 'programista kod 251']) {
+    const { envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(envelope.data.matches[0]?.code, '251', query);
+    assert.equal(envelope.data.matches[0]?.roleSlug, 'programista', query);
   }
 });
 
@@ -4103,6 +4122,120 @@ test('Tightened statutory matching rejects non-statutory lookalikes and company/
     assert.equal(envelope.data.matches[0]?.roleSlug, expectedSlug, query);
     assert.equal(envelope.data.matches[0]?.matchQuality, 'statutory', query);
     assert.equal(envelope.data.ambiguous, false, query);
+  }
+});
+
+test('Pre-strip city-mayor routing and bidirectional statutory guards prevent misrouting', async () => {
+  const isStatutory = (m) => m.kind === 'statutory_uniformed' || m.kind === 'statutory_official';
+
+  // City mayors route to burmistrz before city stripping and preserve detected regional context
+  for (const [query, expectedRegion] of [
+    ['prezydent Warszawy', 'warszawa'],
+    ['prezydent Krakowa', 'małopolskie'],
+    ['zarobki prezydenta Warszawy', 'warszawa'],
+    ['pensja prezydenta Krakowa', 'małopolskie'],
+    ['prezydent miasta Warszawy', 'warszawa'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, undefined, query);
+    assert.equal(envelope.data.detectedContext.region, expectedRegion, query);
+    assert.equal(envelope.data.matches[0]?.kind, 'statutory_official', query);
+    assert.equal(envelope.data.matches[0]?.roleSlug, 'burmistrz', query);
+    assert.equal(envelope.data.matches[0]?.matchQuality, 'statutory', query);
+    assert.equal(envelope.data.ambiguous, false, query);
+    assert.equal(
+      envelope.data.matches.some((m) => m.kind === 'statutory_official' && m.roleSlug === 'prezydent'),
+      false,
+      `${query}: must not return statutory prezydent`,
+    );
+  }
+
+  // Corporate VP and executive function titles must not match statutory prezydent
+  for (const query of [
+    'vice president',
+    'vice president of engineering',
+    'president of sales',
+    'senior vice president',
+    'executive vice president',
+    'assistant vice president',
+    'corporate president',
+    'company president',
+    'president of marketing',
+    'vice president in Warsaw',
+    'prezydent firmy w Warszawie',
+    'prezydent ds. sprzedaży',
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.notEqual(envelope.data.intent, 'clarify_region', `${query}: must not trigger clarify_region`);
+    assert.equal(
+      envelope.data.matches.some((m) => m.kind === 'statutory_official' && m.roleSlug === 'prezydent'),
+      false,
+      `${query}: must not return statutory prezydent`,
+    );
+  }
+
+  // Sports referees must not match judicial sedzia or trigger clarify_region
+  for (const query of [
+    'sędzia sportowy',
+    'sędzia piłkarski',
+    'sędzia tenisowy',
+    'sędzia koszykarski',
+    'sędzia meczu',
+    'sędziego piłkarskiego',
+    'sports judge',
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.notEqual(envelope.data.intent, 'clarify_region', `${query}: must not trigger clarify_region`);
+    assert.equal(
+      envelope.data.matches.some((m) => m.kind === 'statutory_official' && m.roleSlug === 'sedzia'),
+      false,
+      `${query}: must not return statutory sedzia`,
+    );
+  }
+
+  // Legitimate national statutory offices continue to resolve accurately
+  for (const [query, expectedSlug] of [
+    ['prezydent', 'prezydent'],
+    ['prezydent Polski', 'prezydent'],
+    ['prezydent RP', 'prezydent'],
+    ['sędzia', 'sedzia'],
+    ['sędzia sądu rejonowego', 'sedzia'],
+    ['mayor', 'burmistrz'],
+    ['minister finansów', 'minister'],
+    ['minister of finance', 'minister'],
+    ['wiceminister finansów', 'minister'],
+    ['deputy minister of finance', 'minister'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, undefined, query);
+    assert.equal(envelope.data.matches[0]?.kind, 'statutory_official', query);
+    assert.equal(envelope.data.matches[0]?.roleSlug, expectedSlug, query);
+    assert.equal(envelope.data.matches[0]?.matchQuality, 'statutory', query);
+    assert.equal(envelope.data.ambiguous, false, query);
+  }
+
+  // Sports qualifiers only disqualify sedzia/judge, not uniformed statutory roles like policjant
+  {
+    const query = 'policjant sportowy';
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, undefined, query);
+    assert.equal(envelope.data.matches[0]?.kind, 'statutory_uniformed', query);
+    assert.equal(envelope.data.matches[0]?.roleSlug, 'policjant', query);
+    assert.equal(envelope.data.matches[0]?.matchQuality, 'statutory', query);
+    assert.equal(envelope.data.ambiguous, false, query);
+  }
+
+  // PR #72 statutory lookalike controls remain intact
+  for (const query of ['pracownik ministerstwa', 'ministerstwo finansów', 'major']) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.notEqual(envelope.data.intent, 'clarify_region', `${query}: must not trigger clarify_region`);
+    assert.equal(envelope.data.matches.some(isStatutory), false, `${query}: must not return a statutory match`);
   }
 });
 
@@ -4716,6 +4849,103 @@ test('find_occupation slices places by offset and routes Polish regional/nationa
   }
 });
 
+test('Polish nominative plural statutory queries resolve directly while preserving disqualifiers', async () => {
+  const pluralCases = [
+    ['policjanci', 'policjant', 'statutory_uniformed', []],
+    ['ile zarabiają policjanci?', 'policjant', 'statutory_uniformed', []],
+    ['funkcjonariusze policji', 'policjant', 'statutory_uniformed', []],
+    ['strażacy', 'strazak', 'statutory_uniformed', []],
+    ['ile zarabiają strażacy?', 'strazak', 'statutory_uniformed', []],
+    ['żołnierze', 'zolnierz', 'statutory_uniformed', []],
+    ['żołnierze zawodowi', 'zolnierz', 'statutory_uniformed', []],
+    ['strażnicy graniczni', 'straznik-graniczny', 'statutory_uniformed', []],
+    ['ile zarabiają strażnicy graniczni?', 'straznik-graniczny', 'statutory_uniformed', []],
+    ['funkcjonariusze straży granicznej', 'straznik-graniczny', 'statutory_uniformed', []],
+    ['prokuratorzy', 'prokurator', 'statutory_official', ['261']],
+    ['ile zarabiają prokuratorzy?', 'prokurator', 'statutory_official', ['261']],
+    ['sędziowie', 'sedzia', 'statutory_official', ['261']],
+    ['ile zarabiają sędziowie?', 'sedzia', 'statutory_official', ['261']],
+    ['prezydenci', 'prezydent', 'statutory_official', ['111']],
+    ['premierzy', 'premier', 'statutory_official', ['111']],
+    ['ministrowie', 'minister', 'statutory_official', ['111']],
+    ['wiceministrowie', 'minister', 'statutory_official', ['111']],
+    ['posłowie', 'posel', 'statutory_official', ['111']],
+    ['senatorowie', 'senator', 'statutory_official', ['111']],
+    ['senatorzy', 'senator', 'statutory_official', ['111']],
+    ['wojewodowie', 'wojewoda', 'statutory_official', ['111']],
+    ['wójtowie', 'wojt', 'statutory_official', ['111']],
+    ['burmistrzowie', 'burmistrz', 'statutory_official', ['111']],
+    ['prezydenci miast', 'burmistrz', 'statutory_official', ['111']],
+    ['kuratorzy sądowi', 'kurator-sadowy', 'statutory_official', ['341']],
+  ];
+
+  for (const [query, expectedSlug, expectedKind, expectedRelated] of pluralCases) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    const top = envelope.data.matches[0];
+    assert.ok(top, `${query}: expected a statutory match`);
+    assert.equal(top.roleSlug, expectedSlug, query);
+    assert.equal(top.kind, expectedKind, query);
+    assert.equal(top.matchQuality, 'statutory', query);
+    assert.deepEqual(top.relatedCodes, expectedRelated, query);
+    assert.equal(top.url, `${SITE_ORIGIN}/zarobki/${expectedSlug}/?utm_source=mcp`, query);
+    assert.equal(envelope.data.ambiguous, false, `${query}: statutory plural phrase match must be unambiguous`);
+    assert.deepEqual(envelope.nextSteps[0]?.arguments, { slug: expectedSlug }, query);
+  }
+
+  // Corporate and media disqualifiers still block statutory matches on plural forms.
+  const isStatutory = (m) => m.kind === 'statutory_uniformed' || m.kind === 'statutory_official';
+  for (const query of ['prezydenci firm', 'prezydenci spółek', 'premierzy filmów', 'premierzy filmow']) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.matches.some(isStatutory), false, `${query}: must not return a statutory match`);
+  }
+
+  // "szeregowi" is not an exact statutory phrase so generic phrases like "szeregowi pracownicy" do not match zolnierz,
+  // while standalone "szeregowi" still resolves to zolnierz as a fuzzy match.
+  {
+    const query = 'szeregowi pracownicy';
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.notEqual(envelope.data.intent, 'clarify_region', query);
+    assert.equal(
+      envelope.data.matches.some((m) => m.roleSlug === 'zolnierz'),
+      false,
+      `${query}: must not match zolnierz`,
+    );
+  }
+  {
+    const query = 'szeregowi pracownicy banku';
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(
+      envelope.data.matches.some((m) => m.roleSlug === 'zolnierz'),
+      false,
+      `${query}: must not match zolnierz`,
+    );
+  }
+  {
+    const query = 'szeregowi';
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.matches[0]?.roleSlug, 'zolnierz', query);
+    assert.equal(envelope.data.matches[0]?.matchQuality, 'fuzzy', query);
+    assert.equal(envelope.data.ambiguous, true, query);
+  }
+
+  // STATUTORY_INFLECTION_ENDING_RX accepts regular -r -> -rzy inflections in fuzzy matching without relaxing edit distance.
+  for (const [query, expectedSlug] of [
+    ['ministerzy', 'minister'],
+    ['wiceministerzy', 'minister'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.matches[0]?.roleSlug, expectedSlug, query);
+    assert.equal(envelope.data.matches[0]?.matchQuality, 'fuzzy', query);
+    assert.equal(envelope.data.ambiguous, true, query);
+  }
+});
+
 test('find_occupation strips compatible location qualifiers without breaking statutory titles or conflicting regions', async () => {
   // Qualified single-place average pay queries route to regional_pay and preserve primary city URLs.
   for (const [query, expectedPath] of [
@@ -4777,6 +5007,141 @@ test('find_occupation strips compatible location qualifiers without breaking sta
   }
 });
 
+test('Polish genitive city aliases, Warmia-Masuria phrases, and -em voivodeship locatives resolve in find_occupation and get_occupation_salary', async () => {
+  const genitiveCities = [
+    ['Wrocławia', 'dolnośląskie'],
+    ['Gdańska', 'pomorskie'],
+    ['Poznania', 'wielkopolskie'],
+    ['Katowic', 'śląskie'],
+    ['Lublina', 'lubelskie'],
+    ['Szczecina', 'zachodniopomorskie'],
+    ['Rzeszowa', 'podkarpackie'],
+    ['Olsztyna', 'warmińsko-mazurskie'],
+    ['Białegostoku', 'podlaskie'],
+    ['Torunia', 'kujawsko-pomorskie'],
+    ['Kielc', 'świętokrzyskie'],
+    ['Opola', 'opolskie'],
+    ['Tarnowa', 'małopolskie'],
+    ['Radomia', 'mazowieckie-reg'],
+    ['Płocka', 'mazowieckie-reg'],
+    ['Siedlec', 'mazowieckie-reg'],
+    ['Sopotu', 'pomorskie'],
+    ['Trójmiasta', 'pomorskie'],
+    ['Gliwic', 'śląskie'],
+    ['Zamościa', 'lubelskie'],
+    ['Elbląga', 'warmińsko-mazurskie'],
+    ['Zielonej Góry', 'lubuskie'],
+    ['Gorzowa Wielkopolskiego', 'lubuskie'],
+  ];
+
+  for (const [city, expectedRegion] of genitiveCities) {
+    for (const query of [`programista z ${city}`, `programista w okolicach ${city}`]) {
+      const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+      assert.equal(rawResult.isError, undefined, query);
+      assert.notEqual(envelope.data.intent, 'clarify_region', query);
+      assert.equal(envelope.data.detectedContext.region, expectedRegion, query);
+      assert.ok(envelope.data.matches.length > 0, query);
+    }
+
+    const salaryRes = await callToolHttp('get_occupation_salary', { slug: 'programista', region: city });
+    assert.equal(salaryRes.rawResult.isError, undefined, city);
+    assert.equal(salaryRes.envelope.data.bandEstimate.region, expectedRegion, city);
+  }
+
+  // Warmia and Masuria regional phrases and -em voivodeship locatives.
+  const regionalForms = [
+    ['Warmia i Mazury', 'warmińsko-mazurskie'],
+    ['na Warmii i Mazurach', 'warmińsko-mazurskie'],
+    ['Warmii i Mazurach', 'warmińsko-mazurskie'],
+    ['Warmii i Mazur', 'warmińsko-mazurskie'],
+    ['Świętokrzyskiem', 'świętokrzyskie'],
+    ['w Świętokrzyskiem', 'świętokrzyskie'],
+    ['w Warmińsko-Mazurskiem', 'warmińsko-mazurskie'],
+    ['w warmińsko mazurskiem', 'warmińsko-mazurskie'],
+    ['w Lubelskiem', 'lubelskie'],
+    ['w Łódzkiem', 'łódzkie'],
+  ];
+
+  for (const [phrase, expectedRegion] of regionalForms) {
+    const query = `programista ${phrase}`;
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.notEqual(envelope.data.intent, 'clarify_region', query);
+    assert.equal(envelope.data.detectedContext.region, expectedRegion, query);
+    assert.ok(envelope.data.matches.length > 0, query);
+
+    const salaryRes = await callToolHttp('get_occupation_salary', { slug: 'programista', region: phrase });
+    assert.equal(salaryRes.rawResult.isError, undefined, phrase);
+    assert.equal(salaryRes.envelope.data.bandEstimate.region, expectedRegion, phrase);
+  }
+
+  // Unknown place paired with Warmia and Masuria still triggers clarify_region.
+  {
+    const query = 'programista na Warmii i Mazurach i w Narnii';
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, 'clarify_region', query);
+    assert.match(envelope.explanation, /Narnii/);
+  }
+
+  // Genitive display names keep canonical city labels in multi-location comparisons.
+  {
+    const query = 'Porównaj zarobki: programista z Gdańska, Wrocławia, Poznania i Szczecina';
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, 'compare_locations', query);
+    assert.deepEqual(
+      envelope.data.locations.map(({ name, region }) => ({ name, region })),
+      [
+        { name: 'Gdańsk', region: 'pomorskie' },
+        { name: 'Wrocław', region: 'dolnośląskie' },
+        { name: 'Poznań', region: 'wielkopolskie' },
+        { name: 'Szczecin', region: 'zachodniopomorskie' },
+      ],
+      query,
+    );
+  }
+
+  // Employer origin in genitive does not override employee work region.
+  {
+    const query = 'programista, firma z Wrocławia';
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.notEqual(envelope.data.intent, 'clarify_region', query);
+    assert.equal(envelope.data.detectedContext.region, 'polska', query);
+    assert.equal(envelope.data.matches[0]?.roleSlug, 'programista', query);
+  }
+  {
+    const query = 'programista, firma z Gdańska, praca w Krakowie';
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.detectedContext.region, 'małopolskie', query);
+    assert.equal(envelope.data.matches[0]?.roleSlug, 'programista', query);
+  }
+
+  // Ambiguous standalone genitive nouns (piły, krosna) must not be treated as cities.
+  for (const query of ['operator piły', 'operator krosna']) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.notEqual(envelope.data.intent, 'clarify_region', query);
+    assert.equal(envelope.data.detectedContext.region, 'polska', query);
+  }
+
+  // Środa Śląska resolves to dolnośląskie rather than matching 'slaska' -> śląskie.
+  for (const [query, expectedRegion] of [
+    ['kierowca Środa Śląska', 'dolnośląskie'],
+    ['kierowca w Środzie Śląskiej', 'dolnośląskie'],
+    ['burmistrz Środy Śląskiej', 'dolnośląskie'],
+    ['kierowca Środa Wielkopolska', 'wielkopolskie'],
+    ['kierowca Katowice', 'śląskie'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.notEqual(envelope.data.intent, 'clarify_region', query);
+    assert.equal(envelope.data.detectedContext.region, expectedRegion, query);
+  }
+});
+
 test('Synced public/salary.js adSalary keeps monthly ranges and converts annual and hourly ranges accurately', () => {
   const parseAd = (text) => {
     const ad = salaryJs.parse(text).ad;
@@ -4801,6 +5166,104 @@ test('Synced public/salary.js adSalary keeps monthly ranges and converts annual 
     parseAd('Programista 80 - 100 zł/h netto + VAT'),
     { from: 13440, to: 16800, basis: 'netto', per: 'hour' },
   );
+});
+
+test('Streamable HTTP accepts valid JSON-RPC 2.0 responses with 202, rejects malformed ones, caps protocol header errors, and exposes schema defaults', async () => {
+  // Standalone JSON-RPC 2.0 result and error responses return HTTP 202 Accepted.
+  for (const [payload, headers, expectedProtocol] of [
+    [{ jsonrpc: '2.0', id: 1, result: {} }, {}, '2025-11-25'],
+    [{ jsonrpc: '2.0', id: 'req-2', result: null }, { 'MCP-Protocol-Version': '2025-03-26' }, '2025-03-26'],
+    [{ jsonrpc: '2.0', id: null, result: { ok: true } }, {}, '2025-11-25'],
+    [{ jsonrpc: '2.0', id: 3, error: { code: -32601, message: 'Method not found' } }, {}, '2025-11-25'],
+    [{ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error', data: { detail: 'eof' } } }, { 'MCP-Protocol-Version': '2024-11-05' }, '2024-11-05'],
+  ]) {
+    const res = await mcpPost(payload, headers);
+    await assertEmptyResponse(res, 202);
+    assert.equal(res.headers.get('MCP-Protocol-Version'), expectedProtocol);
+  }
+
+  // Batches containing only responses (or responses and notifications) return HTTP 202 Accepted.
+  const responseOnlyBatch = await mcpPost([
+    { jsonrpc: '2.0', id: 10, result: {} },
+    { jsonrpc: '2.0', id: '11', error: { code: -32602, message: 'Invalid params' } },
+    { jsonrpc: '2.0', method: 'notifications/initialized' },
+  ]);
+  await assertEmptyResponse(responseOnlyBatch, 202);
+
+  // Mixed batches return HTTP 200 with responses only for requests.
+  const mixedBatch = await mcpPost([
+    { jsonrpc: '2.0', id: 'resp-1', result: { accepted: true } },
+    { jsonrpc: '2.0', id: 101, method: 'ping' },
+    { jsonrpc: '2.0', id: 'resp-2', error: { code: -32000, message: 'Client error' } },
+    { jsonrpc: '2.0', method: 'notifications/initialized' },
+    { jsonrpc: '2.0', id: 102, method: 'tools/list' },
+  ]);
+  assert.equal(mixedBatch.status, 200);
+  const mixedBatchBody = await mixedBatch.json();
+  assert.deepEqual(mixedBatchBody.map(({ id }) => id), [101, 102]);
+  assert.deepEqual(mixedBatchBody[0], { jsonrpc: '2.0', id: 101, result: {} });
+  assert.equal(mixedBatchBody[1].result.tools.length, 4);
+
+  // Malformed response payloads are rejected with JSON-RPC -32600.
+  for (const invalidResponse of [
+    { jsonrpc: '2.0', id: 1, result: {}, error: { code: -32600, message: 'Both present' } },
+    { jsonrpc: '2.0', id: 1 },
+    { jsonrpc: '2.0', result: {} },
+    { jsonrpc: '2.0', error: { code: -32600, message: 'Missing id' } },
+    { jsonrpc: '2.0', id: [], result: {} },
+    { jsonrpc: '2.0', id: {}, result: {} },
+    { jsonrpc: '2.0', id: true, result: {} },
+    { jsonrpc: '2.0', id: 1, error: null },
+    { jsonrpc: '2.0', id: 1, error: 'not an object' },
+    { jsonrpc: '2.0', id: 1, error: [] },
+    { jsonrpc: '2.0', id: 1, error: { code: 1.5, message: 'Non-integer code' } },
+    { jsonrpc: '2.0', id: 1, error: { code: '-32600', message: 'String code' } },
+    { jsonrpc: '2.0', id: 1, error: { message: 'Missing code' } },
+    { jsonrpc: '2.0', id: 1, error: { code: -32600, message: 123 } },
+    { jsonrpc: '2.0', id: 1, error: { code: -32600 } },
+    { jsonrpc: '1.0', id: 1, result: {} },
+  ]) {
+    await assertRpcError(await mcpPost(invalidResponse), 200, -32600, null);
+  }
+
+  // Oversized MCP-Protocol-Version headers are truncated to MAX_KEY_LENGTH in HTTP 400 errors.
+  const longProtocol = 'v'.repeat(500);
+  const longProtocolRes = await mcpPost(
+    { jsonrpc: '2.0', id: 1, method: 'ping' },
+    { 'MCP-Protocol-Version': longProtocol },
+  );
+  assert.equal(longProtocolRes.headers.get('MCP-Protocol-Version'), '2025-11-25');
+  const longProtocolBody = await longProtocolRes.clone().json();
+  assert.equal(
+    longProtocolBody.error.message,
+    `Unsupported MCP protocol version: ${'v'.repeat(MAX_KEY_LENGTH)}`,
+  );
+  const longProtocolData = await assertRpcError(longProtocolRes, 400, -32600, null);
+  assert.deepEqual(longProtocolData.supported, workerModule.SUPPORTED_PROTOCOL_VERSIONS);
+
+  // tools/list omits minLength on get_occupation_salary slug/code (server accepts empty string next to the other identifier)
+  // and exposes default: 2027 on year without top-level anyOf.
+  const listRes = await mcpPost({ jsonrpc: '2.0', id: 304, method: 'tools/list' });
+  assert.equal(listRes.status, 200);
+  const listBody = await listRes.json();
+  const byName = Object.fromEntries(listBody.result.tools.map((t) => [t.name, t]));
+  assert.equal(Object.prototype.hasOwnProperty.call(byName.get_occupation_salary.inputSchema.properties.slug, 'minLength'), false);
+  assert.equal(Object.prototype.hasOwnProperty.call(byName.get_occupation_salary.inputSchema.properties.code, 'minLength'), false);
+  assert.equal(byName.calculate_net_pay.inputSchema.properties.year.default, 2027);
+  assert.equal(byName.compare_contracts.inputSchema.properties.year.default, 2027);
+  for (const tool of listBody.result.tools) {
+    assert.equal(Object.prototype.hasOwnProperty.call(tool.inputSchema, 'anyOf'), false, tool.name);
+  }
+
+  // get_occupation_salary accepts an empty string alongside the other identifier.
+  for (const args of [
+    { slug: '', code: '251' },
+    { slug: 'programista', code: '' },
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', args);
+    assert.equal(rawResult.isError, undefined, JSON.stringify(args));
+    assert.equal(envelope.data.code, '251', JSON.stringify(args));
+  }
 });
 
 test('find_occupation detects feminine and oblique Polish seniority forms while preserving typical on standalone roles', async () => {
