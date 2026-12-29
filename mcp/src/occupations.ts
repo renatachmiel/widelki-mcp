@@ -226,32 +226,32 @@ const RAW_PHRASE_CANDIDATES: PhraseCandidate[] = [];
 // Uniformed services.
 const UNIFORMED_PHRASES: Record<string, string[]> = {
   policjant: [
-    'policjant', 'policjanta', 'policjantow',
+    'policjant', 'policjanta', 'policjantow', 'policjanci',
     'policjantka', 'policjantki', 'policjantek',
     'policja', 'policji',
-    'funkcjonariusz policji', 'funkcjonariusza policji', 'funkcjonariuszy policji',
+    'funkcjonariusz policji', 'funkcjonariusza policji', 'funkcjonariuszy policji', 'funkcjonariusze policji',
     'police officer', 'policeman', 'policewoman',
   ],
   strazak: [
-    'strazak', 'strazaka', 'strazakow',
+    'strazak', 'strazaka', 'strazakow', 'strazacy',
     'strazaczka', 'strazaczki', 'strazaczek',
     'straz pozarna', 'strazy pozarnej',
     'panstwowa straz pozarna', 'panstwowej strazy pozarnej',
     'psp', 'firefighter', 'fire fighter',
   ],
   zolnierz: [
-    'zolnierz', 'zolnierza', 'zolnierzy',
+    'zolnierz', 'zolnierza', 'zolnierzy', 'zolnierze',
     'zolnierka', 'zolnierki', 'zolnierek',
-    'zolnierz zawodowy', 'zolnierza zawodowego', 'zolnierzy zawodowych',
+    'zolnierz zawodowy', 'zolnierza zawodowego', 'zolnierzy zawodowych', 'zolnierze zawodowi',
     'wojsko', 'wojska', 'wojsko polskie', 'wojska polskiego',
     'szeregowy', 'szeregowego', 'szeregowych',
     'soldier', 'professional soldier', 'polish army',
   ],
   'straznik-graniczny': [
-    'straznik graniczny', 'straznika granicznego', 'straznikow granicznych',
-    'strazniczka graniczna', 'strazniczki granicznej', 'strazniczek granicznych',
+    'straznik graniczny', 'straznika granicznego', 'straznikow granicznych', 'straznicy graniczni',
+    'strazniczka graniczna', 'strazniczki granicznej', 'strazniczek granicznych', 'strazniczki graniczne',
     'straz graniczna', 'strazy granicznej',
-    'funkcjonariusz strazy granicznej', 'funkcjonariusza strazy granicznej', 'funkcjonariuszy strazy granicznej',
+    'funkcjonariusz strazy granicznej', 'funkcjonariusza strazy granicznej', 'funkcjonariuszy strazy granicznej', 'funkcjonariusze strazy granicznej',
     'border guard', 'border guard officer',
   ],
 };
@@ -266,66 +266,66 @@ const OFFICIAL_PHRASES: Record<string, string[]> = {
   prezydent: [
     'prezydent polski', 'prezydenta polski',
     'prezydent rp', 'prezydenta rp',
-    'prezydent', 'prezydenta', 'prezydentow',
+    'prezydent', 'prezydenta', 'prezydentow', 'prezydenci',
     'prezydentka', 'prezydentki', 'prezydentek',
     'president of poland', 'polish president', 'president',
   ],
   premier: [
-    'premier', 'premiera', 'premierow',
+    'premier', 'premiera', 'premierow', 'premierzy',
     'premierka', 'premierki', 'premierek',
     'prezes rady ministrow', 'prezesa rady ministrow',
     'prime minister',
   ],
   minister: [
-    'minister', 'ministra', 'ministrow',
+    'minister', 'ministra', 'ministrow', 'ministrowie',
     'ministerka', 'ministerki', 'ministerek',
-    'wiceminister', 'wiceministra', 'wiceministrow',
+    'wiceminister', 'wiceministra', 'wiceministrow', 'wiceministrowie',
     'wiceministerka', 'wiceministerki', 'wiceministerek',
-    'podsekretarz stanu', 'podsekretarza stanu', 'podsekretarzy stanu',
+    'podsekretarz stanu', 'podsekretarza stanu', 'podsekretarzy stanu', 'podsekretarze stanu',
     'deputy minister', 'undersecretary of state',
   ],
   posel: [
-    'posel', 'posla', 'poslow',
+    'posel', 'posla', 'poslow', 'poslowie',
     'poslanka', 'poslanki', 'poslanek',
-    'posel na sejm', 'posla na sejm', 'poslow na sejm',
+    'posel na sejm', 'posla na sejm', 'poslow na sejm', 'poslowie na sejm',
     'member of parliament', 'member of the sejm', 'mp',
   ],
   senator: [
-    'senator', 'senatora', 'senatorow',
+    'senator', 'senatora', 'senatorow', 'senatorowie', 'senatorzy',
     'senatorka', 'senatorki', 'senatorek',
   ],
   wojewoda: [
-    'wojewoda', 'wojewody', 'wojewodow',
-    'wicewojewoda', 'wicewojewody', 'wicewojewodow',
+    'wojewoda', 'wojewody', 'wojewodow', 'wojewodowie',
+    'wicewojewoda', 'wicewojewody', 'wicewojewodow', 'wicewojewodowie',
     'voivode', 'provincial governor',
   ],
   wojt: [
-    'wojt', 'wojta', 'wojtow',
+    'wojt', 'wojta', 'wojtow', 'wojtowie',
     'wojt gminy', 'wojta gminy', 'wojtow gminy',
     'wojcina', 'wojciny',
     'rural mayor', 'head of a rural municipality',
   ],
   burmistrz: [
-    'burmistrz', 'burmistrza', 'burmistrzow',
+    'burmistrz', 'burmistrza', 'burmistrzow', 'burmistrzowie',
     'burmistrzyni', 'burmistrzyn',
-    'prezydent miasta', 'prezydenta miasta', 'prezydentow miast',
+    'prezydent miasta', 'prezydenta miasta', 'prezydentow miast', 'prezydenci miast',
     'mayor', 'city mayor',
   ],
   sedzia: [
-    'sedzia', 'sedziego', 'sedziow',
+    'sedzia', 'sedziego', 'sedziow', 'sedziowie',
     'sedzi', 'sedzina', 'sedziny',
     'sedzia sadu', 'sedziego sadu', 'sedziow sadu',
     'judge',
   ],
   prokurator: [
-    'prokurator', 'prokuratora', 'prokuratorow',
+    'prokurator', 'prokuratora', 'prokuratorow', 'prokuratorzy',
     'prokuratorka', 'prokuratorki', 'prokuratorek',
     'prosecutor',
   ],
   'kurator-sadowy': [
-    'kurator sadowy', 'kuratora sadowego', 'kuratorow sadowych',
+    'kurator sadowy', 'kuratora sadowego', 'kuratorow sadowych', 'kuratorzy sadowi',
     'kuratorka sadowa', 'kuratorki sadowej', 'kuratorek sadowych',
-    'kurator zawodowy', 'kuratora zawodowego', 'kuratorow zawodowych',
+    'kurator zawodowy', 'kuratora zawodowego', 'kuratorow zawodowych', 'kuratorzy zawodowi',
     'kuratorka zawodowa', 'kuratorki zawodowej', 'kuratorek zawodowych',
     'probation officer', 'court probation officer',
   ],
@@ -852,13 +852,14 @@ function startsWithPhrase(text: string): boolean {
 
 function endsWithPhrase(text: string, followingText = ''): boolean {
   if (!text) return false;
-  const disqualifiesStatutory = Boolean(followingText && STATUTORY_FOLLOWING_QUALIFIER_RX.test(followingText));
   let start = text.length;
   for (let count = 0; count < MAX_PHRASE_WORDS; count++) {
     if (start <= 0) return false;
     start = text.lastIndexOf(' ', start - 1);
     const suffix = start < 0 ? text : text.slice(start + 1);
-    if (PHRASE_SET.has(suffix) && (!disqualifiesStatutory || PHRASE_CODES.has(suffix))) return true;
+    const beforeSuffix = start < 0 ? '' : text.slice(0, start);
+    const disqualifiedStatutory = isStatutoryDisqualified(suffix, beforeSuffix, followingText);
+    if (PHRASE_SET.has(suffix) && (!disqualifiedStatutory || PHRASE_CODES.has(suffix))) return true;
     if (start < 0) return false;
   }
   return false;
@@ -1400,12 +1401,13 @@ const BARE_SPECIALISATION = new RegExp('^(?:' + [
   'math|maths|mathematics|physics|chemistry|biology|geography|history|literature|science|art|music|economics|philosophy|spanish|french|italian|polish',
   // Common Polish specialisation adjectives (all genders/cases).
   'przemyslow\\w*|budowlan\\w*|samochodow\\w*|okretow\\w*|lotnicz\\w*|medyczn\\w*|kliniczn\\w*|rodzinn\\w*',
-  'szkoln\\w*|przedszkoln\\w*|wczesnoszkoln\\w*|akademick\\w*|dzieciec\\w*|sportow\\w*|podatkow\\w*|finansow\\w*',
+  'szkoln\\w*|przedszkoln\\w*|wczesnoszkoln\\w*|akademick\\w*|dzieciec\\w*|sportow\\w*|pilkars(?:k\\w*|cy)|tenisow\\w*|siatkars(?:k\\w*|cy)|koszykars(?:k\\w*|cy)|hokejow\\w*|boksers(?:k\\w*|cy)|mecz(?:u|ow)?|podatkow\\w*|finansow\\w*',
   'kadrow\\w*|korporacyjn\\w*|operacyjn\\w*|zabiegow\\w*|srodowiskow\\w*|pediatryczn\\w*|psychiatryczn\\w*',
   'anestezjologiczn\\w*|ortopedyczn\\w*|neurologiczn\\w*|terenow\\w*|zawodow\\w*|miedzynarodow\\w*|krajow\\w*',
   'hotelow\\w*|restauracyjn\\w*|mobiln\\w*|webow\\w*|chmurow\\w*|systemow\\w*|sieciow\\w*|bazodanow\\w*',
   'sanitarn\\w*|elektryczn\\w*|mechaniczn\\w*|chemiczn\\w*|gospodarcz\\w*|procesow\\w*|biznesow\\w*',
   'manualn\\w*|behawioraln\\w*|wspomagajac\\w*|dyplomowan\\w*|mianowan\\w*|kontraktow\\w*|etatow\\w*|zmianow\\w*',
+  'rejonow\\w*|okregow\\w*|apelacyjn\\w*|najwyzsz\\w*|administracyjn\\w*|konstytucyjn\\w*|wojskow\\w*',
   // Common English specialisation adjectives.
   'industrial|commercial|residential|clinical|pediatric|paediatric|surgical|dental|medical|cardiac|psychiatric',
   'orthopedic|orthopaedic|neurological|forensic|corporate|criminal|family|tax|financial|elementary|primary|secondary',
@@ -1844,13 +1846,26 @@ interface FuzzySuggestion {
 }
 
 const STATUTORY_INFLECTION_ENDING_RX =
-  /^(?:[aeiouy]|em|om|ow|ie|ej|im|ym|iu|ia|io|iem|owi|ami|ach|ego|emu|ich|ych|ymi|imi|iom|iow|iej)$/;
+  /^(?:[aeiouy]|em|om|ow|ie|ej|im|ym|iu|ia|io|zy|iem|owi|ami|ach|ego|emu|ich|ych|ymi|imi|iom|iow|iej)$/;
 // English institution noun that is edit-distance 1 from Polish genitive "ministra".
 const STATUTORY_FUZZY_BLOCK = new Set(['ministry']);
 // Different words one edit away from a statutory title (e.g. rezydent vs prezydent, premie vs premier).
 const STATUTORY_FUZZY_BLOCK_RX = /^(?:rezydent\w*|premi(?:e|i|om|ami|ach))$/;
+const STATUTORY_PRESIDENT_PHRASE_RX = /\b(?:prezydent\w*|president\w*)\b/;
+const STATUTORY_JUDGE_PHRASE_RX = /\b(?:sedzi\w*|judges?)\b/;
+const STATUTORY_PRECEDING_QUALIFIER_RX = /(?:^|\s)(?:corporate|company)$/;
+const STATUTORY_PRESIDENT_PRECEDING_QUALIFIER_RX =
+  /(?:^|\s)(?:(?:senior|executive|assistant)\s+vice|vice|wice)$/;
+const STATUTORY_JUDGE_PRECEDING_QUALIFIER_RX =
+  /(?:^|\s)(?:sports|football|soccer|basketball|tennis|boxing|match)$/;
 const STATUTORY_FOLLOWING_QUALIFIER_RX =
-  /^(?:of (?:a |the )?)?(?:firm[ayie]?|spolk[aiye]|spolek|korporacj[ai]|przedsiebiorstw[ao]|zarzad[u]?|grup[ay]|bank[u]?|holding[u]?|fundacj[ai]|stowarzyszeni[ae]|klub[u]?|uczelni|uniwersytet[u]?|company|corp|corporation|enterprise|group|board|foundation|association|university|film(?:u|ow[aej])?|gr[ay]|ksiazk[ai]|serial[u]?|spektakl[u]?|sztuk[ai]|teatraln[aej]|plyt[ay]|album[u]?|utwor[u]?|produkt[u]?|telefon[u]?|aut[ao]|samochod[u]?|model[u]?|kolekcj[ai]|sezon[u]?|odcink[au]|aplikacj[ai]|uslug[ai]|wydarzeni[ae]|mark[ai]|kinow[aej]|movie|game|book|series|show|product|launch|release|season|episode|app)\b/;
+  /^(?:of (?:a |the )?)?(?:firm[ayie]?|spolk[aiye]|spolek|korporacj[ai]|przedsiebiorstw[ao]|zarzad[u]?|grup[ay]|bank[u]?|holding[u]?|fundacj[ai]|stowarzyszeni[ae]|klub[u]?|uczelni|uniwersytet[u]?|company|corp|corporation|enterprise|group|board|foundation|association|university|film(?:u|ow[aej]?)?|gr[ay]|ksiazk[ai]|serial[u]?|spektakl[u]?|sztuk[ai]|teatraln[aej]|plyt[ay]|album[u]?|utwor[u]?|produkt[u]?|telefon[u]?|aut[ao]|samochod[u]?|model[u]?|kolekcj[ai]|sezon[u]?|odcink[au]|aplikacj[ai]|uslug[ai]|wydarzeni[ae]|mark[ai]|kinow[aej]|movie|game|book|series|show|product|launch|release|season|episode|app)\b/;
+const STATUTORY_PRESIDENT_FOLLOWING_QUALIFIER_RX =
+  /^(?:(?:of (?:a |the )?)|(?:ds|do spraw) )?(?:engineering|sales|marketing|finance|operations|technology|hr|sprzedazy|finansow|marketingu|operacji)\b/;
+const STATUTORY_JUDGE_FOLLOWING_QUALIFIER_RX =
+  /^(?:of (?:a |the )?)?(?:sportow\w*|pilkars(?:k\w*|cy)|tenisow\w*|siatkars(?:k\w*|cy)|koszykars(?:k\w*|cy)|hokejow\w*|boksers(?:k\w*|cy)|zawodow|mecz(?:u|ow)?|sports|football|soccer|basketball|tennis|boxing|match)\b/;
+const PREZYDENT_CITY_BEFORE_RX =
+  /\bprezydent(?:a|em|owi|ow|om|ami|ach|k[ai]|ek|ce|cie)?(?:\s+(?:miasta|m\s*st))?$/;
 
 // Head nouns that govern a following role noun in the genitive (e.g. "asystenta nauczyciela",
 // "pomocnika kucharza"), so the head noun takes precedence over the genitive role phrase after it.
@@ -1898,7 +1913,28 @@ function isFollowedByRoleDisqualifier(text: string, roleSlug: string | null, phr
   }
 }
 
-function isFollowedByStatutoryDisqualifier(text: string, phrase: string): boolean {
+function isStatutoryDisqualified(phrase: string, head: string, tail: string, roleSlug?: string | null): boolean {
+  if ((head && STATUTORY_PRECEDING_QUALIFIER_RX.test(head)) || (tail && STATUTORY_FOLLOWING_QUALIFIER_RX.test(tail))) {
+    return true;
+  }
+  const isPresident = roleSlug ? roleSlug === 'prezydent' : STATUTORY_PRESIDENT_PHRASE_RX.test(phrase);
+  if (isPresident && (
+    (head && STATUTORY_PRESIDENT_PRECEDING_QUALIFIER_RX.test(head))
+    || (tail && STATUTORY_PRESIDENT_FOLLOWING_QUALIFIER_RX.test(tail))
+  )) {
+    return true;
+  }
+  const isJudge = roleSlug ? roleSlug === 'sedzia' : STATUTORY_JUDGE_PHRASE_RX.test(phrase);
+  if (isJudge && (
+    (head && STATUTORY_JUDGE_PRECEDING_QUALIFIER_RX.test(head))
+    || (tail && STATUTORY_JUDGE_FOLLOWING_QUALIFIER_RX.test(tail))
+  )) {
+    return true;
+  }
+  return false;
+}
+
+function hasStatutoryDisqualifier(text: string, phrase: string, roleSlug?: string | null): boolean {
   if (!phrase) return false;
   let foundAny = false;
   for (let start = 0; ;) {
@@ -1909,8 +1945,9 @@ function isFollowedByStatutoryDisqualifier(text: string, phrase: string): boolea
     const after = text[afterIdx] || ' ';
     if (!/[a-z0-9]/.test(before) && !/[a-z0-9]/.test(after)) {
       foundAny = true;
+      const head = text.slice(0, i).trimEnd();
       const tail = text.slice(afterIdx).trimStart();
-      if (!STATUTORY_FOLLOWING_QUALIFIER_RX.test(tail)) return false;
+      if (!isStatutoryDisqualified(phrase, head, tail, roleSlug)) return false;
     }
     start = i + 1;
   }
@@ -1947,8 +1984,9 @@ function nearStatutory(word: string, token: string): number {
   return 0;
 }
 
-function suggestCodes(raw: string, maxCount = 5): FuzzySuggestion[] {
+function suggestCodes(raw: string, maxCount = 5, fullNormalized?: string): FuzzySuggestion[] {
   const normalized = norm(raw);
+  const disqualifierText = fullNormalized ?? normalized;
   const words = normalized
     .split(' ')
     .filter((w) => w.length > 2 && !isPayOrQueryWord(w) && !CITY_WORDS.has(w) && !LEVEL_RX.some(([, rx]) => rx.test(w)));
@@ -1964,7 +2002,7 @@ function suggestCodes(raw: string, maxCount = 5): FuzzySuggestion[] {
     let matchedFirstToken = false;
     for (let wi = 0; wi < wordCount; wi++) {
       const w = words[wi];
-      if (isStatutory && isFollowedByStatutoryDisqualifier(normalized, w)) continue;
+      if (isStatutory && hasStatutoryDisqualifier(disqualifierText, w, candidate.roleSlug)) continue;
       let bestWordScore = 0;
       for (let ti = 0; ti < tokenCount; ti++) {
         const s = isStatutory ? nearStatutory(w, tokens[ti]) : near(w, tokens[ti]);
@@ -2206,6 +2244,14 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
   const availableRegions = ['polska', ...Object.keys(gus.regions)];
   const availableLevels: LevelKey[] = ['typical', 'junior', 'mid', 'senior', 'lead'];
   const searchBase = { query, detectedContext, availableRegions, availableLevels };
+  // Detect Polish city-mayor phrases (e.g. "prezydent Warszawy") before stripping the city token.
+  const isCityMayorQuery = locations.some(({ region, phrase, index }) => {
+    if (region === 'polska' || REGION_QUALIFIER_PHRASES.has(phrase)) return false;
+    const beforeLoc = qNorm.slice(0, index).trimEnd();
+    if (!PREZYDENT_CITY_BEFORE_RX.test(beforeLoc)) return false;
+    const beforePrezydent = beforeLoc.replace(PREZYDENT_CITY_BEFORE_RX, '').trimEnd();
+    return !isStatutoryDisqualified('prezydent', beforePrezydent, '', 'prezydent');
+  });
   const compatibleLocations =
     detectedRegion !== null &&
     locations.every(({ region }) => region === detectedRegion || region === 'polska');
@@ -2383,6 +2429,11 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
     };
   };
 
+  if (isCityMayorQuery) {
+    const mayorMatch = buildStatutoryMatch('statutory_official', 'burmistrz', 'statutory');
+    if (mayorMatch) pushMatch(mayorMatch);
+  }
+
   // Keep the existing precedence and avoid adding a less specific English
   // result inside an established title (e.g. architect in software architect),
   // or a shorter statutory phrase contained within a longer statutory title
@@ -2395,8 +2446,9 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
       isPrecededByGenitiveHeadNoun(withoutPlace, cand.phrase) ||
       isFollowedByRoleDisqualifier(withoutPlace, cand.roleSlug, cand.phrase)
     )) continue;
+    if (isCityMayorQuery && cand.kind === 'statutory_official' && cand.roleSlug === 'prezydent') continue;
     if ((cand.kind === 'statutory_uniformed' || cand.kind === 'statutory_official') && (
-      isFollowedByStatutoryDisqualifier(withoutPlace, cand.phrase) ||
+      hasStatutoryDisqualifier(qNorm, cand.phrase, cand.roleSlug) ||
       phraseMatches.some((longer) =>
         (longer.kind === 'statutory_uniformed' || longer.kind === 'statutory_official')
         && longer.phrase.length > cand.phrase.length && hasWord(longer.phrase, cand.phrase))
@@ -2448,7 +2500,7 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
 
   // Fall back to fuzzy matching for typos or inflected words.
   if (allMatches.length === 0) {
-    for (const suggestion of suggestCodes(occupationQuery, limit)) {
+    for (const suggestion of suggestCodes(occupationQuery, limit, qNorm)) {
       if (suggestion.kind === 'statutory_uniformed' || suggestion.kind === 'statutory_official') {
         const statutoryMatch = buildStatutoryMatch(suggestion.kind, suggestion.roleSlug!, 'fuzzy');
         if (statutoryMatch) pushMatch(statutoryMatch);
