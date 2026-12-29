@@ -3642,6 +3642,18 @@ test('GUS group codes resolve across phrased, seniority, nationwide, and compari
     ['senior 251', '251', 'polska', 'senior'],
     ['senior 251 w Warszawie', '251', 'warszawa', 'senior'],
     ['251 w Polsce', '251', 'polska', 'typical'],
+    ['kod 251', '251', 'polska', 'typical'],
+    ['kodu 251', '251', 'polska', 'typical'],
+    ['grupa 251', '251', 'polska', 'typical'],
+    ['grupy zawodowej 251', '251', 'polska', 'typical'],
+    ['grupie zawodowej 251', '251', 'polska', 'typical'],
+    ['kod GUS 251', '251', 'polska', 'typical'],
+    ['KZiS 251', '251', 'polska', 'typical'],
+    ['group 251', '251', 'polska', 'typical'],
+    ['code 251', '251', 'polska', 'typical'],
+    ['kod 251 w Warszawie', '251', 'warszawa', 'typical'],
+    ['kod zawodu 251', '251', 'polska', 'typical'],
+    ['grupa zawodowa 251', '251', 'polska', 'typical'],
   ]) {
     const { envelope } = await callToolHttp('find_occupation', { query });
     assert.equal(envelope.data.intent, undefined, query);
@@ -3684,6 +3696,7 @@ test('GUS group codes resolve across phrased, seniority, nationwide, and compari
     '251 yearly', 'yearly 251',
     '251 na rękę', 'na rękę 251',
     '251 w Polsce na rękę', 'na rękę w Warszawie 251',
+    '25100', '10000 PLN', 'kod 251 brutto', 'kod 999',
   ]) {
     const { envelope } = await callToolHttp('find_occupation', { query });
     assert.equal(envelope.data.intent, undefined, query);
@@ -3706,11 +3719,17 @@ test('GUS group codes resolve across phrased, seniority, nationwide, and compari
     assert.equal(envelope.data.matches.some((m) => m.matchQuality === 'exact'), false, query);
   }
 
-  // Extra non-stripped words fall through to phrase search instead of direct code matching.
+  // Label-only queries must not produce false exact matches.
   {
-    const { envelope } = await callToolHttp('find_occupation', { query: 'programista 251' });
-    assert.equal(envelope.data.matches[0]?.code, '251');
-    assert.equal(envelope.data.matches[0]?.roleSlug, 'programista');
+    const { envelope } = await callToolHttp('find_occupation', { query: 'kod zawodu' });
+    assert.equal(envelope.data.matches.some((m) => m.matchQuality === 'exact'), false, 'kod zawodu');
+  }
+
+  // Extra non-stripped words fall through to phrase search instead of direct code matching.
+  for (const query of ['programista 251', 'programista 2027', 'programista kod 251']) {
+    const { envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(envelope.data.matches[0]?.code, '251', query);
+    assert.equal(envelope.data.matches[0]?.roleSlug, 'programista', query);
   }
 });
 
@@ -5147,6 +5166,175 @@ test('Synced public/salary.js adSalary keeps monthly ranges and converts annual 
     parseAd('Programista 80 - 100 zł/h netto + VAT'),
     { from: 13440, to: 16800, basis: 'netto', per: 'hour' },
   );
+});
+
+test('Streamable HTTP accepts valid JSON-RPC 2.0 responses with 202, rejects malformed ones, caps protocol header errors, and exposes schema defaults', async () => {
+  // Standalone JSON-RPC 2.0 result and error responses return HTTP 202 Accepted.
+  for (const [payload, headers, expectedProtocol] of [
+    [{ jsonrpc: '2.0', id: 1, result: {} }, {}, '2025-11-25'],
+    [{ jsonrpc: '2.0', id: 'req-2', result: null }, { 'MCP-Protocol-Version': '2025-03-26' }, '2025-03-26'],
+    [{ jsonrpc: '2.0', id: null, result: { ok: true } }, {}, '2025-11-25'],
+    [{ jsonrpc: '2.0', id: 3, error: { code: -32601, message: 'Method not found' } }, {}, '2025-11-25'],
+    [{ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error', data: { detail: 'eof' } } }, { 'MCP-Protocol-Version': '2024-11-05' }, '2024-11-05'],
+  ]) {
+    const res = await mcpPost(payload, headers);
+    await assertEmptyResponse(res, 202);
+    assert.equal(res.headers.get('MCP-Protocol-Version'), expectedProtocol);
+  }
+
+  // Batches containing only responses (or responses and notifications) return HTTP 202 Accepted.
+  const responseOnlyBatch = await mcpPost([
+    { jsonrpc: '2.0', id: 10, result: {} },
+    { jsonrpc: '2.0', id: '11', error: { code: -32602, message: 'Invalid params' } },
+    { jsonrpc: '2.0', method: 'notifications/initialized' },
+  ]);
+  await assertEmptyResponse(responseOnlyBatch, 202);
+
+  // Mixed batches return HTTP 200 with responses only for requests.
+  const mixedBatch = await mcpPost([
+    { jsonrpc: '2.0', id: 'resp-1', result: { accepted: true } },
+    { jsonrpc: '2.0', id: 101, method: 'ping' },
+    { jsonrpc: '2.0', id: 'resp-2', error: { code: -32000, message: 'Client error' } },
+    { jsonrpc: '2.0', method: 'notifications/initialized' },
+    { jsonrpc: '2.0', id: 102, method: 'tools/list' },
+  ]);
+  assert.equal(mixedBatch.status, 200);
+  const mixedBatchBody = await mixedBatch.json();
+  assert.deepEqual(mixedBatchBody.map(({ id }) => id), [101, 102]);
+  assert.deepEqual(mixedBatchBody[0], { jsonrpc: '2.0', id: 101, result: {} });
+  assert.equal(mixedBatchBody[1].result.tools.length, 4);
+
+  // Malformed response payloads are rejected with JSON-RPC -32600.
+  for (const invalidResponse of [
+    { jsonrpc: '2.0', id: 1, result: {}, error: { code: -32600, message: 'Both present' } },
+    { jsonrpc: '2.0', id: 1 },
+    { jsonrpc: '2.0', result: {} },
+    { jsonrpc: '2.0', error: { code: -32600, message: 'Missing id' } },
+    { jsonrpc: '2.0', id: [], result: {} },
+    { jsonrpc: '2.0', id: {}, result: {} },
+    { jsonrpc: '2.0', id: true, result: {} },
+    { jsonrpc: '2.0', id: 1, error: null },
+    { jsonrpc: '2.0', id: 1, error: 'not an object' },
+    { jsonrpc: '2.0', id: 1, error: [] },
+    { jsonrpc: '2.0', id: 1, error: { code: 1.5, message: 'Non-integer code' } },
+    { jsonrpc: '2.0', id: 1, error: { code: '-32600', message: 'String code' } },
+    { jsonrpc: '2.0', id: 1, error: { message: 'Missing code' } },
+    { jsonrpc: '2.0', id: 1, error: { code: -32600, message: 123 } },
+    { jsonrpc: '2.0', id: 1, error: { code: -32600 } },
+    { jsonrpc: '1.0', id: 1, result: {} },
+  ]) {
+    await assertRpcError(await mcpPost(invalidResponse), 200, -32600, null);
+  }
+
+  // Oversized MCP-Protocol-Version headers are truncated to MAX_KEY_LENGTH in HTTP 400 errors.
+  const longProtocol = 'v'.repeat(500);
+  const longProtocolRes = await mcpPost(
+    { jsonrpc: '2.0', id: 1, method: 'ping' },
+    { 'MCP-Protocol-Version': longProtocol },
+  );
+  assert.equal(longProtocolRes.headers.get('MCP-Protocol-Version'), '2025-11-25');
+  const longProtocolBody = await longProtocolRes.clone().json();
+  assert.equal(
+    longProtocolBody.error.message,
+    `Unsupported MCP protocol version: ${'v'.repeat(MAX_KEY_LENGTH)}`,
+  );
+  const longProtocolData = await assertRpcError(longProtocolRes, 400, -32600, null);
+  assert.deepEqual(longProtocolData.supported, workerModule.SUPPORTED_PROTOCOL_VERSIONS);
+
+  // tools/list omits minLength on get_occupation_salary slug/code (server accepts empty string next to the other identifier)
+  // and exposes default: 2027 on year without top-level anyOf.
+  const listRes = await mcpPost({ jsonrpc: '2.0', id: 304, method: 'tools/list' });
+  assert.equal(listRes.status, 200);
+  const listBody = await listRes.json();
+  const byName = Object.fromEntries(listBody.result.tools.map((t) => [t.name, t]));
+  assert.equal(Object.prototype.hasOwnProperty.call(byName.get_occupation_salary.inputSchema.properties.slug, 'minLength'), false);
+  assert.equal(Object.prototype.hasOwnProperty.call(byName.get_occupation_salary.inputSchema.properties.code, 'minLength'), false);
+  assert.equal(byName.calculate_net_pay.inputSchema.properties.year.default, 2027);
+  assert.equal(byName.compare_contracts.inputSchema.properties.year.default, 2027);
+  for (const tool of listBody.result.tools) {
+    assert.equal(Object.prototype.hasOwnProperty.call(tool.inputSchema, 'anyOf'), false, tool.name);
+  }
+
+  // get_occupation_salary accepts an empty string alongside the other identifier.
+  for (const args of [
+    { slug: '', code: '251' },
+    { slug: 'programista', code: '' },
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', args);
+    assert.equal(rawResult.isError, undefined, JSON.stringify(args));
+    assert.equal(envelope.data.code, '251', JSON.stringify(args));
+  }
+});
+
+test('find_occupation resolves work-context tax, career-stage, work-mode, and industry queries while preserving clarify_region guardrails', async () => {
+  for (const [query, expected] of [
+    ['programista na JDG', { code: '251' }],
+    ['programista na ryczałcie', { code: '251' }],
+    ['programista na fakturę', { code: '251' }],
+    ['programista na działalności', { code: '251' }],
+    ['programista stacjonarnie', { code: '251' }],
+    ['lekarz rezydent', { code: '221' }],
+    ['lekarz na rezydenturze', { code: '221' }],
+    ['nauczyciel na stażu', { code: '234' }],
+    ['pielęgniarka oddziałowa', { code: '222', roleSlug: 'pielegniarka' }],
+    ['software engineer contractor', { code: '251' }],
+    ['żołnierz w wojsku', { roleSlug: 'zolnierz' }],
+    ['programista w fintechu', { code: '251' }],
+    ['programista w e-commerce', { code: '251' }],
+    ['software engineer in AI', { code: '251' }],
+    ['software engineer in banking', { code: '251' }],
+    ['nauczyciel w edukacji', { code: '234' }],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, undefined, query);
+    assert.equal(envelope.data.detectedContext.region, 'polska', query);
+    assert.ok(envelope.data.matches.length > 0, query);
+    assert.ok(envelope.nextSteps.length > 0, query);
+    if (expected.code) {
+      assert.ok(envelope.data.matches.some(({ code }) => code === expected.code), query);
+    }
+    if (expected.roleSlug) {
+      assert.equal(envelope.data.matches[0]?.roleSlug, expected.roleSlug, query);
+    }
+  }
+
+  // Genuine unknown places (including lowercase Polish -owa town names), capitalized bare tails, explicit location cues, and multi-word proper place names still clarify_region.
+  for (const query of [
+    'programista w Narnii',
+    'lekarz Augsburg',
+    'kierowca limanowa',
+    'nauczyciel dąbrowa',
+    'kucharz włoszczowa',
+    'sprzedawca ostrowa',
+    'lekarz Rezydent',
+    'lekarz Dermatolog',
+    'programista dermatolog',
+    'nurse PHP',
+    'nurse in Spring, TX',
+    'programista, miasto: agencja',
+    'programista, miasto: fintech',
+    'programista, miasto: JDG',
+    'software engineer in Ai City',
+    'software engineer in Banking Park',
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, 'clarify_region', query);
+    assert.equal(envelope.data.detectedContext.region, null, query);
+    assert.deepEqual(envelope.data.matches, [], query);
+    assert.deepEqual(envelope.nextSteps, [], query);
+  }
+
+  // Non-place work contexts are still rejected when passed as explicit region inputs.
+  for (const invalidRegion of ['na JDG', 'w fintechu', 'w wojsku', 'w edukacji']) {
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', {
+      slug: 'programista',
+      region: invalidRegion,
+    });
+    assert.equal(rawResult.isError, true, invalidRegion);
+    assert.equal(envelope.data, undefined, invalidRegion);
+  }
 });
 
 test('find_occupation catches leading, parenthesized, and z/ze/from cities without false clarify_region on valid queries', async () => {
