@@ -1133,6 +1133,20 @@ const FOREIGN_PLACES = [
   ['Munich', /\b(?:monachium|munich|munchen)\b/g],
   ['Hamburg', /\bhamburg(?:u|iem)?\b/g],
   ['Paris', /\b(?:paryz(?:u|em)?|paris)\b/g],
+  ['Amsterdam', /\bamsterdam(?:ie|u|em|owi)?\b/g],
+  ['Tokyo', /\b(?:tokyo|tokio)\b/g],
+  ['Dublin', /\bdublin(?:ie|a|em|owi)?\b/g],
+  ['Zurich', /\b(?:zurich|zurych(?:u|em|owi)?)\b/g],
+  ['Vienna', /\b(?:vienna|wien|wieden|wiedni(?:u|a|em|owi))\b/g],
+  ['Brussels', /\b(?:brussels|bruksel(?:a|i|e))\b/g],
+  ['Madrid', /\b(?:madrid|madryt(?:u|em|owi)?|madrycie)\b/g],
+  ['Barcelona', /\bbarcelon(?:a|y|e|ie)\b/g],
+  ['Rome', /\b(?:rome|rzym(?:ie|u|em|owi)?)\b/g],
+  ['Milan', /\b(?:milan|milano|mediolan(?:ie|u|em)?)\b/g],
+  ['Stockholm', /\b(?:stockholm|sztokholm(?:ie|u|em)?)\b/g],
+  ['Oslo', /\boslo\b/g],
+  ['Copenhagen', /\b(?:copenhagen|kopenhag(?:a|i|e)|kopenhadze)\b/g],
+  ['New York', /\b(?:new york|now(?:y|ym|ego) jork(?:u|iem)?)\b/g],
   ['Outside Poland', /\b(?:zagranic(?:a|e|y)|za granic(?:a|e)|abroad|outside poland)\b/g],
 ] as const;
 
@@ -1347,12 +1361,40 @@ function regionalPayPath(place: string): string {
 }
 
 // Word boundaries and short clauses keep a pay/industry qualifier from becoming a place.
-const PLACE_CUE = /(?<![\p{L}\p{N}])(?:(?:miejsce pracy|miasto|work location|city)\s*:\s*|(?:w|we|in|na)\s+)/giu;
+const PLACE_CUE = /(?<![\p{L}\p{N}])(?:(?:miejsce pracy|miasto|work location|city)\s*:\s*|(?:w|we|in|na|z|ze|from)\s+)/giu;
+const ORIGIN_PLACE_CUE = /^(?:z|ze|from)\s+/iu;
 const PLACE_COMPARISON = /(?<![\p{L}\p{N}])(?:czy|albo|lub|vs\.?|versus|kontra|or|and|i|oraz)\s+|\/\s*/giu;
 const PLACE_CLAUSE_END = /[?,;:!()]|\s+(?:czy|albo|lub|vs\.?|versus|kontra|or|and|i|oraz|we?|in|na|dla|for|z|ze|from|przy|wedlug|według|at|per|za|woj\.?|województw\p{L}*|voivodeship|brutto|netto|obecnie|aktualnie|dzisiaj|currently|today)(?=\s|$)/iu;
-const PLACE_PREFIX = /^(?:(?:w|we|in|na)\s+)?(?:(?:mieście|miescie|miasto|miejscowości|miejscowosci|wsi|gminie|powiecie|woj\.?|województwie|wojewodztwie|okolicach|city of|the city of|the region of)\s+)/iu;
+const PLACE_PREFIX = /^(?:(?:w|we|in|na|z|ze|from)\s+)?(?:(?:mieście|miescie|miasto|miasta|miejscowości|miejscowosci|wsi|gminie|gminy|powiecie|powiatu|woj\.?|województwie|wojewodztwie|województwa|wojewodztwa|okolicach|okolic|city of|the city of|the region of)\s+)/iu;
 const EXPLICIT_LOCATION_CUE = /^(?:miejsce pracy|miasto|work location|city)\s*:/iu;
-const EXPLICIT_LOCATION_PREFIX = /^(?:(?:w|we|in|na)\s+)?(?:(?:mieście|miescie|miasto|miejscowości|miejscowosci|wsi|gminie|powiecie|woj\.?|województwie|wojewodztwie|city of|the city of|the region of)\s+)/iu;
+const EXPLICIT_LOCATION_PREFIX = /^(?:(?:w|we|in|na|z|ze|from)\s+)?(?:(?:mieście|miescie|miasto|miasta|miejscowości|miejscowosci|wsi|gminie|gminy|powiecie|powiatu|woj\.?|województwie|wojewodztwie|województwa|wojewodztwa|city of|the city of|the region of)\s+)/iu;
+// Positive place-name signals for leading, parenthesized, and z/ze/from cues so ordinary qualifiers
+// ("Dobra księgowa", "lekarz (rezydent)", "kierowca z kat. C") are not treated as places.
+const UNMAPPED_POLISH_PLACES = new RegExp('^(?:' + [
+  'zakopan(?:e|ego|em|emu)|kolobrzeg(?:u|iem|owi)?|czechowic(?:e|ach)?-dziedzic(?:e|ach)?|swinoujsci(?:e|a|u)',
+  'sandomierz(?:a|u|em)?|now(?:y|ego|ym) targ(?:u|iem)?|karpacz(?:a|u|em)?|szklarsk(?:a|iej) poreb(?:a|y|ie)',
+  'krynic(?:a|y|e)-zdroj(?:u)?|mikolaj(?:ki|ek|kach)|gizyck(?:o|a|u)|mragow(?:o|a|ie)|elk(?:u|iem)?|augustow(?:a|ie|em)?',
+  'gniezn(?:o|a|ie)|inowroclaw(?:ia|iu|iem)?|tczew(?:a|ie|em)?|malbork(?:a|u|iem)?|wejherow(?:o|a|ie)|rumi[aei]',
+  'starogard(?:u|zie)? gdansk(?:i|iego|im)|chojnic(?:e|ach)?|lebork(?:a|u|iem)?|ust(?:ka|ki|ce)|wladyslawow(?:o|a|ie)|leb(?:a|y|ie)',
+  'stargard(?:u|zie)?|szczecink(?:a|u)|szczecinek|miedzyzdroj(?:e|ow|ach)|swidnic(?:a|y|e)|lubin(?:a|ie|em)?|glogow(?:a|ie|em)?',
+  'boleslaw(?:iec|ca|cu)|olesnic(?:a|y|e)|klodzk(?:o|a|u)|zgorzel(?:ec|ca|cu)|nys(?:a|y|ie)|kedzierzyn(?:a|ie)?-kozl(?:e|a|u)',
+  'now(?:a|ej) sol(?:i)?|zary|zarach|zagan(?:ia|iu)|slubic(?:e|ach)?|chorzow(?:a|ie|em)?|rud(?:a|y|zie) slask(?:a|iej)',
+  'dabrow(?:a|y|ie) gornicz(?:a|ej)|jaworzn(?:o|a|ie)|jastrzebi(?:e|a|u)-zdroj(?:u)?|myslowic(?:e|ach)?',
+  'siemianowic(?:e|ach)? slask(?:ie|ich)|tarnowsk(?:ie|ich) gor(?:y|ach)?|zor(?:y|ach)|raciborz(?:a|u|em)?|zawierci(?:e|a|u)',
+  'bedzin(?:a|ie|em)?|cieszyn(?:a|ie|em)?|mikolow(?:a|ie|em)?|zywc(?:a|u)|zywiec|pszczyn(?:a|y|ie)|oswiecim(?:ia|iu|iem)?',
+  'chrzanow(?:a|ie|em)?|olkusz(?:a|u|em)?|wieliczk(?:a|i|e)|wieliczce|bochni(?:a|i|e)?|wadowic(?:e|ach)?|gorlic(?:e|ach)?',
+  'stalow(?:a|ej) wol(?:a|i|e)|tarnobrzeg(?:a|u|iem)?|debic(?:a|y|e)|jaroslaw(?:ia|iu|iem)?|sanok(?:a|u|iem)?|jasl(?:o|a|e)',
+  'ostrow(?:iec|ca|cu) swietokrzysk(?:i|iego|im)|starachowic(?:e|ach)?|skarzysk(?:o|a|u)-kamienn(?:a|ej)|busk(?:o|a|u)-zdroj(?:u)?',
+  'pulaw(?:y|ach)?|bial(?:a|ej) podlask(?:a|iej)|swidnik(?:a|u|iem)?|krasnik(?:a|u|iem)?|tomaszow(?:a|ie)? mazowieck(?:i|iego|im)',
+  'belchatow(?:a|ie|em)?|zgierz(?:a|u|em)?|skierniewic(?:e|ach)?|kutn(?:o|a|ie)|zdunsk(?:a|iej) wol(?:a|i|e)|sieradz(?:a|u|em)?',
+  'radomsk(?:o|a|u)|opoczn(?:o|a|ie)|minsk(?:a|u)? mazowieck(?:i|iego|im)|wolomin(?:a|ie|em)?|zyrardow(?:a|ie|em)?',
+  'sochaczew(?:a|ie|em)?|now(?:y|ego|ym) dwor(?:u|ze)? mazowieck(?:i|iego|im)|ostrow(?:a|ie)? wielkopolsk(?:i|iego|im)',
+  'srem(?:u|ie|em)?|jarocin(?:a|ie|em)?|swarzedz(?:a|u|em)?|ostrod(?:a|y|zie)|ilaw(?:a|y|ie)|brodnic(?:a|y|e)|chelmn(?:o|a|ie)',
+].join('|') + ')$');
+function isKnownUnmappedPlace(key: string): boolean {
+  return UNMAPPED_POLISH_PLACES.test(key);
+}
+
 // Common uses of the same prepositions that express work context rather than geography.
 const NON_PLACE_CONTEXT = new RegExp('^(?:' + [
   `b2b|jdg|uop|ppk|pit|zus|bez|z|ze|(?:(?:pol|czesc|czesci|pelen|pelny|pelnym|niepelny|niepelnym) )?etat\\w*|kontrak\\w*|umow\\w*|zlecen\\w*`,
@@ -1533,7 +1575,7 @@ function isNonPlaceContext(key: string, rawLabel = ''): boolean {
 function workPlacePhrase(tail: string): string {
   // A location label may contain a qualifier, e.g. "woj. lubuskim".
   const phrase = tail
-    .replace(/^(?:w|we|in|na)\s+/iu, '')
+    .replace(/^(?:w|we|in|na|z|ze|from)\s+/iu, '')
     .replace(PLACE_PREFIX, '')
     .replace(/^[„"“]/u, '');
   return phrase.split(PLACE_CLAUSE_END, 1)[0].trim().replace(/[”"».\s]+$/u, '').trim();
@@ -1589,6 +1631,8 @@ function unresolvedWorkPlaces(query: string) {
     const key = labelNorm.replace(/^(?:calym|calej|calego|caly|the) /, '');
     const prefix = precomputed ? precomputed.prefix : norm(query.slice(0, cue.index));
     if (!key || !/^\p{L}/u.test(label)
+      || (!fromComparison && ORIGIN_PLACE_CUE.test(cue[0]) && !explicitLocation
+        && !isKnownUnmappedPlace(key))
       || (!explicitLocation && (isNonPlaceContext(key, label) || isPayOrQueryWord(key)
         || LEVEL_RX.some(([, pattern]) => pattern.test(key))
         || isTechContextForRole(key, matchedOccupationCodes(prefix))
@@ -1633,7 +1677,36 @@ function unresolvedWorkPlaces(query: string) {
     }
   }
   if (!hints.length) {
-    // A standalone name after a known job title can be a place in a terse query.
+    // A parenthesized location such as "programista (Zakopane)" can specify the work place
+    // when it carries a positive place signal (explicit location prefix or known unmapped place).
+    for (const paren of query.matchAll(/\(\s*([^()]+?)\s*\)/g)) {
+      const inner = paren[1].trim();
+      const hasGeoQualifier = /^[\p{L}\p{M} -]+,\s*[A-Z]{2}$/u.test(inner);
+      const explicitLocation = EXPLICIT_LOCATION_CUE.test(inner) || EXPLICIT_LOCATION_PREFIX.test(inner) || hasGeoQualifier;
+      const label = workPlacePhrase(inner);
+      const key = norm(label);
+      if (!key || !/^\p{L}[\p{L}\p{M}\s-]*$/u.test(label)) continue;
+      if (!explicitLocation && !isKnownUnmappedPlace(key)) continue;
+      const outside = norm(`${query.slice(0, paren.index)} ${query.slice(paren.index + paren[0].length)}`);
+      const roleCodes = matchedOccupationCodes(outside);
+      const keyCodes = PHRASE_CODES.get(key);
+      const sharesRoleCode = Boolean(keyCodes && hasAnyCode(roleCodes, keyCodes));
+      if (!isNonPlaceContext(key, label)
+        && !isTechContextForRole(key, roleCodes)
+        && !isPayOrQueryWord(key)
+        && !isBareNonPlaceToken(label, key, roleCodes)
+        && !matchedLocations(key).length
+        && !LEVEL_RX.some(([, pattern]) => pattern.test(key))
+        && !startsWithPhrase(key)
+        && !sharesRoleCode
+        && !isEmployerPlace(employerTail(query, paren.index))
+        && !hints.some((hint) => norm(hint.label) === key)) {
+        hints.push({ label, end: paren.index + paren[0].length });
+      }
+    }
+  }
+  if (!hints.length) {
+    // A standalone name after or before a known job title can be a place in a terse query.
     const shortQuery = query.split(/[,;]\s*(?=(?:firma|pracodawca|klient|siedziba|company|employer|client|headquarters)\b)/iu, 1)[0].replace(/[?!.\s]+$/u, '');
     const tail = /(?:^|\s)(\p{L}[\p{L}\p{M}]+(?:-\p{L}[\p{L}\p{M}]+)?)$/u.exec(shortQuery)?.[1];
     if (tail) {
@@ -1651,6 +1724,31 @@ function unresolvedWorkPlaces(query: string) {
           && !sharesRoleCode
           && !matchesMultiWordPhraseEndingWith(shortQuery, key)) {
           hints.push({ label: tail, end: shortQuery.length });
+        }
+      }
+    }
+    if (!hints.length) {
+      // Sentence-initial capitalization is not a proper-noun signal, so a leading token before
+      // a role only counts as an unresolved place when it matches a positive known-place signal.
+      const shortNorm = norm(shortQuery);
+      if (!startsWithPhrase(shortNorm)) {
+        const leadingCandidates = [
+          /^(\p{L}[\p{L}\p{M}]+(?:-\p{L}[\p{L}\p{M}]+)?\s+\p{L}[\p{L}\p{M}]+(?:-\p{L}[\p{L}\p{M}]+)?)\s+(.+)$/u.exec(shortQuery),
+          /^(\p{L}[\p{L}\p{M}]+(?:-\p{L}[\p{L}\p{M}]+)?)\s+(.+)$/u.exec(shortQuery),
+        ];
+        for (const leadMatch of leadingCandidates) {
+          if (!leadMatch) continue;
+          const [, head, rest] = leadMatch;
+          const key = norm(head);
+          if (!isKnownUnmappedPlace(key) || matchedLocations(key).length) continue;
+          const restNorm = norm(rest);
+          const restAfterLevel = restNorm.replace(LEVEL_STRIP_RX, ' ').replace(/\s+/g, ' ').trim();
+          const roleAfter = startsWithPhrase(restNorm)
+            || (restAfterLevel !== restNorm && startsWithPhrase(restAfterLevel));
+          if (roleAfter) {
+            hints.push({ label: head, end: head.length });
+            break;
+          }
         }
       }
     }
