@@ -2185,7 +2185,7 @@ test('get_occupation_salary normalizes Polish slugs and suggests close matches o
 
   for (const [aliasSlug, gusCode] of [
     ['piekarz', '751'],
-    ['dekarz', '712'],
+    ['instalator', '712'],
     ['tokarz', '722'],
     ['rolnik', '611'],
     ['welder', '721'],
@@ -2963,7 +2963,7 @@ test('Synced snapshot serves 22.11.2026 PIT 2027 veto date, updated datasets, an
   assert.doesNotMatch(PIT2027.status, /27\.11\.2026/);
   assert.match(S.pit2027.note, /22\.11\.2026/);
   assert.doesNotMatch(S.pit2027.note, /27\.11\.2026/);
-  assert.equal(ROLES.length, 78);
+  assert.equal(ROLES.length, 87);
   assert.deepEqual(UNIFORMED.map((u) => u.slug), ['policjant', 'strazak', 'zolnierz', 'straznik-graniczny']);
 
   assert.match(gusJson.index.from.url, /^https:\/\/stat\.gov\.pl\//);
@@ -2993,6 +2993,15 @@ test('Synced snapshot serves 22.11.2026 PIT 2027 veto date, updated datasets, an
     ['ambulance driver', 'kierowca-karetki'],
     ['nail technician', 'stylistka-paznokci'],
     ['massage therapist', 'masazysta'],
+    ['cnc operator', 'operator-cnc'],
+    ['roofer', 'dekarz'],
+    ['tiler', 'glazurnik'],
+    ['plasterer', 'tynkarz'],
+    ['steel fixer', 'zbrojarz'],
+    ['steel erector', 'monter-konstrukcji-stalowych'],
+    ['carpenter', 'ciesla'],
+    ['paver', 'brukarz'],
+    ['house painter', 'malarz'],
   ]) {
     const { envelope: found } = await callToolHttp('find_occupation', { query });
     assert.equal(found.data.matches[0].roleSlug, expectedSlug, `Query "${query}" should resolve to "${expectedSlug}"`);
@@ -5103,6 +5112,15 @@ test('Curated Polish genitive and feminine role phrases resolve with roleSlug, s
     kosmetyczka: 'kosmetyczki',
     'stylistka-paznokci': 'stylistki paznokci',
     masazysta: 'masażysty',
+    dekarz: 'dekarza',
+    brukarz: 'brukarza',
+    glazurnik: 'glazurnika',
+    ciesla: 'cieśli',
+    malarz: 'malarza',
+    tynkarz: 'tynkarza',
+    zbrojarz: 'zbrojarza',
+    'monter-konstrukcji-stalowych': 'montera konstrukcji stalowych',
+    'operator-cnc': 'operatora CNC',
   };
 
   // Every curated role in ROLES must have a genitive test case and resolve cleanly.

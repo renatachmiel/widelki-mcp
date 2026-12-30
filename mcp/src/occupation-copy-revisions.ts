@@ -77,7 +77,16 @@ export const reviewedRoleCopy: Readonly<Record<string, string>> = {
   "konduktor": "df861a4e",
   "kosmetyczka": "e95ac626",
   "stylistka-paznokci": "18e115bb",
-  "masazysta": "4c8abb7c"
+  "masazysta": "4c8abb7c",
+  "dekarz": "8779dcf7",
+  "brukarz": "0ffaa355",
+  "glazurnik": "87b7b7b8",
+  "ciesla": "00b3c344",
+  "malarz": "18aa7bc1",
+  "tynkarz": "b4c99b00",
+  "zbrojarz": "83d52715",
+  "monter-konstrukcji-stalowych": "87bb65c0",
+  "operator-cnc": "0db02d67"
 };
 
 export const reviewedStatutoryCopy: Readonly<Record<string, string>> = {

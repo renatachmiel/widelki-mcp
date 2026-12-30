@@ -209,6 +209,9 @@ const ROLE_SYNONYMS: Record<string, string> = {
   'diagnostka laboratoryjna': 'diagnosta-laboratoryjny',
   elektroradiolozka: 'elektroradiolog',
   logopedka: 'logopeda',
+  'stolarz budowlany': 'ciesla',
+  'monter konstrukcji': 'monter-konstrukcji-stalowych',
+  cnc: 'operator-cnc',
 };
 
 interface PhraseCandidate {
@@ -689,6 +692,37 @@ const ROLE_PHRASES: Record<string, string[]> = {
     'technika masazysty', 'technikow masazystow',
     'masazystka', 'masazystki', 'masazystek',
   ],
+  dekarz: [
+    'dekarza', 'dekarzy',
+  ],
+  brukarz: [
+    'brukarza', 'brukarzy',
+  ],
+  glazurnik: [
+    'glazurnika', 'glazurnikow',
+  ],
+  ciesla: [
+    'ciesli',
+    'stolarza budowlanego', 'stolarzy budowlanych',
+  ],
+  malarz: [
+    'malarza', 'malarzy',
+  ],
+  tynkarz: [
+    'tynkarza', 'tynkarzy',
+  ],
+  zbrojarz: [
+    'zbrojarza', 'zbrojarzy',
+  ],
+  'monter-konstrukcji-stalowych': [
+    'montera konstrukcji stalowych', 'monterow konstrukcji stalowych',
+    'montera konstrukcji', 'monterow konstrukcji',
+    'monterka konstrukcji stalowych', 'monterki konstrukcji stalowych', 'monterek konstrukcji stalowych',
+  ],
+  'operator-cnc': [
+    'operatora cnc', 'operatorow cnc',
+    'operatorka cnc', 'operatorki cnc', 'operatorek cnc',
+  ],
 };
 
 // Occupation pages.
@@ -789,6 +823,15 @@ const ENGLISH_ROLES: Record<string, string[]> = {
   kosmetyczka: ['beautician', 'esthetician', 'cosmetologist'],
   'stylistka-paznokci': ['nail technician', 'manicurist'],
   masazysta: ['massage therapist', 'masseur', 'masseuse'],
+  dekarz: ['roofer'],
+  brukarz: ['paver', 'paving worker'],
+  glazurnik: ['tiler', 'tile setter'],
+  ciesla: ['carpenter', 'construction carpenter'],
+  malarz: ['house painter', 'building painter'],
+  tynkarz: ['plasterer'],
+  zbrojarz: ['steel fixer', 'rebar worker'],
+  'monter-konstrukcji-stalowych': ['steel erector', 'structural steel erector'],
+  'operator-cnc': ['cnc operator', 'cnc machinist'],
 };
 for (const [slug, phrases] of Object.entries(ENGLISH_ROLES)) {
   const role = rolesBySlug.get(slug);
