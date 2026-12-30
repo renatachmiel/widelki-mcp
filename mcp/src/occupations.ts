@@ -170,6 +170,9 @@ const ROLE_SYNONYMS: Record<string, string> = {
   manikiurzystka: 'stylistka-paznokci',
   masazystka: 'masazysta',
   'technik masazysta': 'masazysta',
+  'stolarz budowlany': 'ciesla',
+  'monter konstrukcji': 'monter-konstrukcji-stalowych',
+  cnc: 'operator-cnc',
 };
 
 interface PhraseCandidate {
@@ -397,6 +400,15 @@ const ENGLISH_ROLES: Record<string, string[]> = {
   kosmetyczka: ['beautician', 'esthetician', 'cosmetologist'],
   'stylistka-paznokci': ['nail technician', 'manicurist'],
   masazysta: ['massage therapist', 'masseur', 'masseuse'],
+  dekarz: ['roofer'],
+  brukarz: ['paver', 'paving worker'],
+  glazurnik: ['tiler', 'tile setter'],
+  ciesla: ['carpenter', 'construction carpenter'],
+  malarz: ['house painter', 'building painter'],
+  tynkarz: ['plasterer'],
+  zbrojarz: ['steel fixer', 'rebar worker'],
+  'monter-konstrukcji-stalowych': ['steel erector', 'structural steel erector'],
+  'operator-cnc': ['cnc operator', 'cnc machinist'],
 };
 for (const [slug, phrases] of Object.entries(ENGLISH_ROLES)) {
   const role = rolesBySlug.get(slug);
