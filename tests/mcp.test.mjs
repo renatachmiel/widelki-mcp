@@ -53,6 +53,7 @@ const { group, employerCost, INDEX, UPDATED } = await import('../src/lib/pay.ts'
 const { zlecenie } = await import('../src/lib/zlecenie.ts');
 const { assertAllowedKeys, createEnvelope, getCurrentRatesYear, MAX_KEY_LENGTH, provenance, SITE_ORIGIN, ToolInputError, withUtm } = await import('../mcp/src/envelope.ts');
 const { callMcpTool } = await import('../mcp/src/tools.ts');
+const { compareContracts } = await import('../mcp/src/calculators.ts');
 const { ALIASES } = await import('../mcp/src/occupations.ts');
 const { describeRole, describeStatutory, fmtPln, roleCopyRevision, statutoryCopyRevision } = await import('../mcp/src/occupation-copy.ts');
 const { reviewedRoleCopy, reviewedStatutoryCopy } = await import('../mcp/src/occupation-copy-revisions.ts');
@@ -472,16 +473,23 @@ test('Rate limit responses include retry and provenance; binding failures hide d
 
 test('Rate year follows the selected ruleset, including on errors, independently of the GUS observation period', async () => {
   const net = (args) => callToolHttp('calculate_net_pay', args);
-  const checkRates = (payload, year, { isComparison = false } = {}) => {
+  const checkRates = (payload, year, { isComparison = false, b2bForm = 'flat_rate' } = {}) => {
     assertProvenance(payload, year);
     const sources = payload.source.sources.map((s) => s.url);
     assert.ok(sources.includes(S[`min${year}`].url));
     assert.ok(sources.includes(S[`cap${year}`].url));
     assert.ok(!sources.includes(S[`min${year === 2027 ? 2026 : 2027}`].url));
+    if (year === 2027) {
+      assert.ok(sources.includes(S.pit2027.url), '2027 response must cite pit2027 (Sejm print 3293)');
+    }
     if (isComparison) {
       if (year === 2027) {
         assert.ok(!sources.includes(S.zus2026.url), '2027 comparison must not cite zus2026');
-        assert.ok(sources.includes(S.healthDeduct2027.url), '2027 comparison must cite healthDeduct2027');
+        if (b2bForm === 'flat_tax') {
+          assert.ok(sources.includes(S.healthDeduct2027.url), '2027 flat_tax comparison must cite healthDeduct2027');
+        } else {
+          assert.ok(!sources.includes(S.healthDeduct2027.url), `2027 ${b2bForm} comparison must not cite healthDeduct2027`);
+        }
       } else {
         assert.ok(sources.includes(S.zus2026.url), '2026 comparison must cite zus2026');
         assert.ok(!sources.includes(S.healthDeduct2027.url), '2026 comparison must not cite healthDeduct2027');
@@ -500,6 +508,7 @@ test('Rate year follows the selected ruleset, including on errors, independently
   assertProvenance(search.envelope, null);
   const gus = (await callToolHttp('get_occupation_salary', { code: '251' })).envelope;
   checkRates(gus, year);
+  assert.ok(gus.source.sources.some((s) => s.url === S.pit2027.url), 'get_occupation_salary({code: "251"}) must cite pit2027');
   assert.equal(gus.data.rawDeciles2024.period, '2024-10');
   assert.equal(gus.data.netAndEmployerCostAtMedian.ratesYear, year);
   assert.match(gus.nextSteps.find(({ tool }) => tool === 'compare_contracts').description, /2027 rates/);
@@ -507,10 +516,17 @@ test('Rate year follows the selected ruleset, including on errors, independently
     assertProvenance((await callToolHttp('get_occupation_salary', { slug })).envelope, 2026);
   }
   const autoCmp = (await callToolHttp('compare_contracts', { gross: 10_000 })).envelope;
-  checkRates(autoCmp, year, { isComparison: true });
+  checkRates(autoCmp, year, { isComparison: true, b2bForm: 'flat_rate' });
   assert.equal(autoCmp.ratesYear, year);
   assert.equal(autoCmp.data.ratesYear, undefined);
   assert.equal(autoCmp.asOfDate, employment.asOfDate);
+  const cmp8000 = (await callToolHttp('compare_contracts', { gross: 8000, year: 2027 })).envelope;
+  checkRates(cmp8000, 2027, { isComparison: true, b2bForm: 'flat_rate' });
+  assert.ok(cmp8000.source.sources.some((s) => s.url === S.pit2027.url), 'compare_contracts({gross: 8000, year: 2027}) must cite pit2027');
+  for (const b2bForm of ['flat_rate', 'flat_tax', 'progressive']) {
+    const formCmp = (await callToolHttp('compare_contracts', { gross: 10_000, year: 2027, b2bForm })).envelope;
+    checkRates(formCmp, 2027, { isComparison: true, b2bForm });
+  }
   for (const explicit of [2026, 2027]) {
     const netRes = (await net({ amount: 10_000, year: explicit })).envelope;
     checkRates(netRes, explicit);
@@ -519,14 +535,14 @@ test('Rate year follows the selected ruleset, including on errors, independently
     assert.equal(envelope.data, undefined);
     checkRates(envelope, explicit);
     const cmpRes = (await callToolHttp('compare_contracts', { gross: 10_000, year: explicit })).envelope;
-    checkRates(cmpRes, explicit, { isComparison: true });
+    checkRates(cmpRes, explicit, { isComparison: true, b2bForm: 'flat_rate' });
     const expectedAsOf = explicit === 2027 ? PIT2027.checked : netRes.source.sources.map((s) => s.checked).sort()[0];
     assert.equal(netRes.asOfDate, expectedAsOf);
     assert.equal(cmpRes.asOfDate, expectedAsOf);
     if (explicit === 2027) assert.equal(cmpRes.asOfDate, netRes.asOfDate);
     const cmpErr = await callToolHttp('compare_contracts', { gross: -1, year: explicit });
     assert.equal(cmpErr.rawResult.isError, true);
-    checkRates(cmpErr.envelope, explicit, { isComparison: true });
+    checkRates(cmpErr.envelope, explicit, { isComparison: true, b2bForm: 'flat_rate' });
   }
   for (const [tool, args, expectedYear] of [
     ['find_occupation', {}, null],
@@ -3642,6 +3658,18 @@ test('GUS group codes resolve across phrased, seniority, nationwide, and compari
     ['senior 251', '251', 'polska', 'senior'],
     ['senior 251 w Warszawie', '251', 'warszawa', 'senior'],
     ['251 w Polsce', '251', 'polska', 'typical'],
+    ['kod 251', '251', 'polska', 'typical'],
+    ['kodu 251', '251', 'polska', 'typical'],
+    ['grupa 251', '251', 'polska', 'typical'],
+    ['grupy zawodowej 251', '251', 'polska', 'typical'],
+    ['grupie zawodowej 251', '251', 'polska', 'typical'],
+    ['kod GUS 251', '251', 'polska', 'typical'],
+    ['KZiS 251', '251', 'polska', 'typical'],
+    ['group 251', '251', 'polska', 'typical'],
+    ['code 251', '251', 'polska', 'typical'],
+    ['kod 251 w Warszawie', '251', 'warszawa', 'typical'],
+    ['kod zawodu 251', '251', 'polska', 'typical'],
+    ['grupa zawodowa 251', '251', 'polska', 'typical'],
   ]) {
     const { envelope } = await callToolHttp('find_occupation', { query });
     assert.equal(envelope.data.intent, undefined, query);
@@ -3684,6 +3712,7 @@ test('GUS group codes resolve across phrased, seniority, nationwide, and compari
     '251 yearly', 'yearly 251',
     '251 na rękę', 'na rękę 251',
     '251 w Polsce na rękę', 'na rękę w Warszawie 251',
+    '25100', '10000 PLN', 'kod 251 brutto', 'kod 999',
   ]) {
     const { envelope } = await callToolHttp('find_occupation', { query });
     assert.equal(envelope.data.intent, undefined, query);
@@ -3706,11 +3735,17 @@ test('GUS group codes resolve across phrased, seniority, nationwide, and compari
     assert.equal(envelope.data.matches.some((m) => m.matchQuality === 'exact'), false, query);
   }
 
-  // Extra non-stripped words fall through to phrase search instead of direct code matching.
+  // Label-only queries must not produce false exact matches.
   {
-    const { envelope } = await callToolHttp('find_occupation', { query: 'programista 251' });
-    assert.equal(envelope.data.matches[0]?.code, '251');
-    assert.equal(envelope.data.matches[0]?.roleSlug, 'programista');
+    const { envelope } = await callToolHttp('find_occupation', { query: 'kod zawodu' });
+    assert.equal(envelope.data.matches.some((m) => m.matchQuality === 'exact'), false, 'kod zawodu');
+  }
+
+  // Extra non-stripped words fall through to phrase search instead of direct code matching.
+  for (const query of ['programista 251', 'programista 2027', 'programista kod 251']) {
+    const { envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(envelope.data.matches[0]?.code, '251', query);
+    assert.equal(envelope.data.matches[0]?.roleSlug, 'programista', query);
   }
 });
 
@@ -4103,6 +4138,120 @@ test('Tightened statutory matching rejects non-statutory lookalikes and company/
     assert.equal(envelope.data.matches[0]?.roleSlug, expectedSlug, query);
     assert.equal(envelope.data.matches[0]?.matchQuality, 'statutory', query);
     assert.equal(envelope.data.ambiguous, false, query);
+  }
+});
+
+test('Pre-strip city-mayor routing and bidirectional statutory guards prevent misrouting', async () => {
+  const isStatutory = (m) => m.kind === 'statutory_uniformed' || m.kind === 'statutory_official';
+
+  // City mayors route to burmistrz before city stripping and preserve detected regional context
+  for (const [query, expectedRegion] of [
+    ['prezydent Warszawy', 'warszawa'],
+    ['prezydent Krakowa', 'małopolskie'],
+    ['zarobki prezydenta Warszawy', 'warszawa'],
+    ['pensja prezydenta Krakowa', 'małopolskie'],
+    ['prezydent miasta Warszawy', 'warszawa'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, undefined, query);
+    assert.equal(envelope.data.detectedContext.region, expectedRegion, query);
+    assert.equal(envelope.data.matches[0]?.kind, 'statutory_official', query);
+    assert.equal(envelope.data.matches[0]?.roleSlug, 'burmistrz', query);
+    assert.equal(envelope.data.matches[0]?.matchQuality, 'statutory', query);
+    assert.equal(envelope.data.ambiguous, false, query);
+    assert.equal(
+      envelope.data.matches.some((m) => m.kind === 'statutory_official' && m.roleSlug === 'prezydent'),
+      false,
+      `${query}: must not return statutory prezydent`,
+    );
+  }
+
+  // Corporate VP and executive function titles must not match statutory prezydent
+  for (const query of [
+    'vice president',
+    'vice president of engineering',
+    'president of sales',
+    'senior vice president',
+    'executive vice president',
+    'assistant vice president',
+    'corporate president',
+    'company president',
+    'president of marketing',
+    'vice president in Warsaw',
+    'prezydent firmy w Warszawie',
+    'prezydent ds. sprzedaży',
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.notEqual(envelope.data.intent, 'clarify_region', `${query}: must not trigger clarify_region`);
+    assert.equal(
+      envelope.data.matches.some((m) => m.kind === 'statutory_official' && m.roleSlug === 'prezydent'),
+      false,
+      `${query}: must not return statutory prezydent`,
+    );
+  }
+
+  // Sports referees must not match judicial sedzia or trigger clarify_region
+  for (const query of [
+    'sędzia sportowy',
+    'sędzia piłkarski',
+    'sędzia tenisowy',
+    'sędzia koszykarski',
+    'sędzia meczu',
+    'sędziego piłkarskiego',
+    'sports judge',
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.notEqual(envelope.data.intent, 'clarify_region', `${query}: must not trigger clarify_region`);
+    assert.equal(
+      envelope.data.matches.some((m) => m.kind === 'statutory_official' && m.roleSlug === 'sedzia'),
+      false,
+      `${query}: must not return statutory sedzia`,
+    );
+  }
+
+  // Legitimate national statutory offices continue to resolve accurately
+  for (const [query, expectedSlug] of [
+    ['prezydent', 'prezydent'],
+    ['prezydent Polski', 'prezydent'],
+    ['prezydent RP', 'prezydent'],
+    ['sędzia', 'sedzia'],
+    ['sędzia sądu rejonowego', 'sedzia'],
+    ['mayor', 'burmistrz'],
+    ['minister finansów', 'minister'],
+    ['minister of finance', 'minister'],
+    ['wiceminister finansów', 'minister'],
+    ['deputy minister of finance', 'minister'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, undefined, query);
+    assert.equal(envelope.data.matches[0]?.kind, 'statutory_official', query);
+    assert.equal(envelope.data.matches[0]?.roleSlug, expectedSlug, query);
+    assert.equal(envelope.data.matches[0]?.matchQuality, 'statutory', query);
+    assert.equal(envelope.data.ambiguous, false, query);
+  }
+
+  // Sports qualifiers only disqualify sedzia/judge, not uniformed statutory roles like policjant
+  {
+    const query = 'policjant sportowy';
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, undefined, query);
+    assert.equal(envelope.data.matches[0]?.kind, 'statutory_uniformed', query);
+    assert.equal(envelope.data.matches[0]?.roleSlug, 'policjant', query);
+    assert.equal(envelope.data.matches[0]?.matchQuality, 'statutory', query);
+    assert.equal(envelope.data.ambiguous, false, query);
+  }
+
+  // PR #72 statutory lookalike controls remain intact
+  for (const query of ['pracownik ministerstwa', 'ministerstwo finansów', 'major']) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.notEqual(envelope.data.intent, 'clarify_region', `${query}: must not trigger clarify_region`);
+    assert.equal(envelope.data.matches.some(isStatutory), false, `${query}: must not return a statutory match`);
   }
 });
 
@@ -4874,6 +5023,141 @@ test('find_occupation strips compatible location qualifiers without breaking sta
   }
 });
 
+test('Polish genitive city aliases, Warmia-Masuria phrases, and -em voivodeship locatives resolve in find_occupation and get_occupation_salary', async () => {
+  const genitiveCities = [
+    ['Wrocławia', 'dolnośląskie'],
+    ['Gdańska', 'pomorskie'],
+    ['Poznania', 'wielkopolskie'],
+    ['Katowic', 'śląskie'],
+    ['Lublina', 'lubelskie'],
+    ['Szczecina', 'zachodniopomorskie'],
+    ['Rzeszowa', 'podkarpackie'],
+    ['Olsztyna', 'warmińsko-mazurskie'],
+    ['Białegostoku', 'podlaskie'],
+    ['Torunia', 'kujawsko-pomorskie'],
+    ['Kielc', 'świętokrzyskie'],
+    ['Opola', 'opolskie'],
+    ['Tarnowa', 'małopolskie'],
+    ['Radomia', 'mazowieckie-reg'],
+    ['Płocka', 'mazowieckie-reg'],
+    ['Siedlec', 'mazowieckie-reg'],
+    ['Sopotu', 'pomorskie'],
+    ['Trójmiasta', 'pomorskie'],
+    ['Gliwic', 'śląskie'],
+    ['Zamościa', 'lubelskie'],
+    ['Elbląga', 'warmińsko-mazurskie'],
+    ['Zielonej Góry', 'lubuskie'],
+    ['Gorzowa Wielkopolskiego', 'lubuskie'],
+  ];
+
+  for (const [city, expectedRegion] of genitiveCities) {
+    for (const query of [`programista z ${city}`, `programista w okolicach ${city}`]) {
+      const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+      assert.equal(rawResult.isError, undefined, query);
+      assert.notEqual(envelope.data.intent, 'clarify_region', query);
+      assert.equal(envelope.data.detectedContext.region, expectedRegion, query);
+      assert.ok(envelope.data.matches.length > 0, query);
+    }
+
+    const salaryRes = await callToolHttp('get_occupation_salary', { slug: 'programista', region: city });
+    assert.equal(salaryRes.rawResult.isError, undefined, city);
+    assert.equal(salaryRes.envelope.data.bandEstimate.region, expectedRegion, city);
+  }
+
+  // Warmia and Masuria regional phrases and -em voivodeship locatives.
+  const regionalForms = [
+    ['Warmia i Mazury', 'warmińsko-mazurskie'],
+    ['na Warmii i Mazurach', 'warmińsko-mazurskie'],
+    ['Warmii i Mazurach', 'warmińsko-mazurskie'],
+    ['Warmii i Mazur', 'warmińsko-mazurskie'],
+    ['Świętokrzyskiem', 'świętokrzyskie'],
+    ['w Świętokrzyskiem', 'świętokrzyskie'],
+    ['w Warmińsko-Mazurskiem', 'warmińsko-mazurskie'],
+    ['w warmińsko mazurskiem', 'warmińsko-mazurskie'],
+    ['w Lubelskiem', 'lubelskie'],
+    ['w Łódzkiem', 'łódzkie'],
+  ];
+
+  for (const [phrase, expectedRegion] of regionalForms) {
+    const query = `programista ${phrase}`;
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.notEqual(envelope.data.intent, 'clarify_region', query);
+    assert.equal(envelope.data.detectedContext.region, expectedRegion, query);
+    assert.ok(envelope.data.matches.length > 0, query);
+
+    const salaryRes = await callToolHttp('get_occupation_salary', { slug: 'programista', region: phrase });
+    assert.equal(salaryRes.rawResult.isError, undefined, phrase);
+    assert.equal(salaryRes.envelope.data.bandEstimate.region, expectedRegion, phrase);
+  }
+
+  // Unknown place paired with Warmia and Masuria still triggers clarify_region.
+  {
+    const query = 'programista na Warmii i Mazurach i w Narnii';
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, 'clarify_region', query);
+    assert.match(envelope.explanation, /Narnii/);
+  }
+
+  // Genitive display names keep canonical city labels in multi-location comparisons.
+  {
+    const query = 'Porównaj zarobki: programista z Gdańska, Wrocławia, Poznania i Szczecina';
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, 'compare_locations', query);
+    assert.deepEqual(
+      envelope.data.locations.map(({ name, region }) => ({ name, region })),
+      [
+        { name: 'Gdańsk', region: 'pomorskie' },
+        { name: 'Wrocław', region: 'dolnośląskie' },
+        { name: 'Poznań', region: 'wielkopolskie' },
+        { name: 'Szczecin', region: 'zachodniopomorskie' },
+      ],
+      query,
+    );
+  }
+
+  // Employer origin in genitive does not override employee work region.
+  {
+    const query = 'programista, firma z Wrocławia';
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.notEqual(envelope.data.intent, 'clarify_region', query);
+    assert.equal(envelope.data.detectedContext.region, 'polska', query);
+    assert.equal(envelope.data.matches[0]?.roleSlug, 'programista', query);
+  }
+  {
+    const query = 'programista, firma z Gdańska, praca w Krakowie';
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.detectedContext.region, 'małopolskie', query);
+    assert.equal(envelope.data.matches[0]?.roleSlug, 'programista', query);
+  }
+
+  // Ambiguous standalone genitive nouns (piły, krosna) must not be treated as cities.
+  for (const query of ['operator piły', 'operator krosna']) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.notEqual(envelope.data.intent, 'clarify_region', query);
+    assert.equal(envelope.data.detectedContext.region, 'polska', query);
+  }
+
+  // Środa Śląska resolves to dolnośląskie rather than matching 'slaska' -> śląskie.
+  for (const [query, expectedRegion] of [
+    ['kierowca Środa Śląska', 'dolnośląskie'],
+    ['kierowca w Środzie Śląskiej', 'dolnośląskie'],
+    ['burmistrz Środy Śląskiej', 'dolnośląskie'],
+    ['kierowca Środa Wielkopolska', 'wielkopolskie'],
+    ['kierowca Katowice', 'śląskie'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.notEqual(envelope.data.intent, 'clarify_region', query);
+    assert.equal(envelope.data.detectedContext.region, expectedRegion, query);
+  }
+});
+
 test('Synced public/salary.js adSalary keeps monthly ranges and converts annual and hourly ranges accurately', () => {
   const parseAd = (text) => {
     const ad = salaryJs.parse(text).ad;
@@ -4898,4 +5182,307 @@ test('Synced public/salary.js adSalary keeps monthly ranges and converts annual 
     parseAd('Programista 80 - 100 zł/h netto + VAT'),
     { from: 13440, to: 16800, basis: 'netto', per: 'hour' },
   );
+});
+
+test('compare_contracts reuses mandateSelected inside matching mandateVariants with exact parity', () => {
+  const cases = [
+    { args: { gross: 10_000, year: 2027 }, reusedKey: 'standardWithPit2' },
+    { args: { gross: 10_000, year: 2027, mandatePit2: false }, reusedKey: 'standardWithoutPit2' },
+    { args: { gross: 10_000, year: 2027, mandateSick: true }, reusedKey: 'withSickAndPit2' },
+    { args: { gross: 6_000, year: 2027, mandateUnder26: true }, reusedKey: 'under26NoSchool' },
+    { args: { gross: 10_000, year: 2027, mandateUnder26: true, mandatePit2: false }, reusedKey: 'under26NoSchool' },
+    { args: { gross: 6_000, year: 2027, mandateStudent: true }, reusedKey: 'studentUnder26' },
+    { args: { gross: 10_000, year: 2027, mandateStudent: true, mandatePit2: false }, reusedKey: 'studentUnder26' },
+    { args: { gross: 10_000, year: 2027, mandateSick: true, mandatePit2: false }, reusedKey: null },
+  ];
+
+  for (const { args, reusedKey } of cases) {
+    const env = compareContracts(args);
+    const { selected, variants } = env.data.mandate;
+    const mandatePit2 = args.mandatePit2 ?? true;
+    const expectedVariants = {
+      standardWithPit2: zlecenie(args.gross, { sick: false, pit2: true }, T2027),
+      standardWithoutPit2: zlecenie(args.gross, { sick: false, pit2: false }, T2027),
+      withSickAndPit2: zlecenie(args.gross, { sick: true, pit2: true }, T2027),
+      under26NoSchool: zlecenie(args.gross, { under26: true, sick: false, pit2: mandatePit2 }, T2027),
+      studentUnder26: zlecenie(args.gross, { student: true, pit2: mandatePit2 }, T2027),
+    };
+    assert.deepEqual(variants, expectedVariants, JSON.stringify(args));
+    for (const [key, value] of Object.entries(variants)) {
+      if (key === reusedKey) {
+        assert.strictEqual(value, selected, `${key} should reuse mandateSelected for ${JSON.stringify(args)}`);
+      } else {
+        assert.notStrictEqual(value, selected, `${key} should not alias mandateSelected for ${JSON.stringify(args)}`);
+      }
+    }
+  }
+});
+
+test('Streamable HTTP accepts valid JSON-RPC 2.0 responses with 202, rejects malformed ones, caps protocol header errors, and exposes schema defaults', async () => {
+  // Standalone JSON-RPC 2.0 result and error responses return HTTP 202 Accepted.
+  for (const [payload, headers, expectedProtocol] of [
+    [{ jsonrpc: '2.0', id: 1, result: {} }, {}, '2025-11-25'],
+    [{ jsonrpc: '2.0', id: 'req-2', result: null }, { 'MCP-Protocol-Version': '2025-03-26' }, '2025-03-26'],
+    [{ jsonrpc: '2.0', id: null, result: { ok: true } }, {}, '2025-11-25'],
+    [{ jsonrpc: '2.0', id: 3, error: { code: -32601, message: 'Method not found' } }, {}, '2025-11-25'],
+    [{ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error', data: { detail: 'eof' } } }, { 'MCP-Protocol-Version': '2024-11-05' }, '2024-11-05'],
+  ]) {
+    const res = await mcpPost(payload, headers);
+    await assertEmptyResponse(res, 202);
+    assert.equal(res.headers.get('MCP-Protocol-Version'), expectedProtocol);
+  }
+
+  // Batches containing only responses (or responses and notifications) return HTTP 202 Accepted.
+  const responseOnlyBatch = await mcpPost([
+    { jsonrpc: '2.0', id: 10, result: {} },
+    { jsonrpc: '2.0', id: '11', error: { code: -32602, message: 'Invalid params' } },
+    { jsonrpc: '2.0', method: 'notifications/initialized' },
+  ]);
+  await assertEmptyResponse(responseOnlyBatch, 202);
+
+  // Mixed batches return HTTP 200 with responses only for requests.
+  const mixedBatch = await mcpPost([
+    { jsonrpc: '2.0', id: 'resp-1', result: { accepted: true } },
+    { jsonrpc: '2.0', id: 101, method: 'ping' },
+    { jsonrpc: '2.0', id: 'resp-2', error: { code: -32000, message: 'Client error' } },
+    { jsonrpc: '2.0', method: 'notifications/initialized' },
+    { jsonrpc: '2.0', id: 102, method: 'tools/list' },
+  ]);
+  assert.equal(mixedBatch.status, 200);
+  const mixedBatchBody = await mixedBatch.json();
+  assert.deepEqual(mixedBatchBody.map(({ id }) => id), [101, 102]);
+  assert.deepEqual(mixedBatchBody[0], { jsonrpc: '2.0', id: 101, result: {} });
+  assert.equal(mixedBatchBody[1].result.tools.length, 4);
+
+  // Malformed response payloads are rejected with JSON-RPC -32600.
+  for (const invalidResponse of [
+    { jsonrpc: '2.0', id: 1, result: {}, error: { code: -32600, message: 'Both present' } },
+    { jsonrpc: '2.0', id: 1 },
+    { jsonrpc: '2.0', result: {} },
+    { jsonrpc: '2.0', error: { code: -32600, message: 'Missing id' } },
+    { jsonrpc: '2.0', id: [], result: {} },
+    { jsonrpc: '2.0', id: {}, result: {} },
+    { jsonrpc: '2.0', id: true, result: {} },
+    { jsonrpc: '2.0', id: 1, error: null },
+    { jsonrpc: '2.0', id: 1, error: 'not an object' },
+    { jsonrpc: '2.0', id: 1, error: [] },
+    { jsonrpc: '2.0', id: 1, error: { code: 1.5, message: 'Non-integer code' } },
+    { jsonrpc: '2.0', id: 1, error: { code: '-32600', message: 'String code' } },
+    { jsonrpc: '2.0', id: 1, error: { message: 'Missing code' } },
+    { jsonrpc: '2.0', id: 1, error: { code: -32600, message: 123 } },
+    { jsonrpc: '2.0', id: 1, error: { code: -32600 } },
+    { jsonrpc: '1.0', id: 1, result: {} },
+  ]) {
+    await assertRpcError(await mcpPost(invalidResponse), 200, -32600, null);
+  }
+
+  // Oversized MCP-Protocol-Version headers are truncated to MAX_KEY_LENGTH in HTTP 400 errors.
+  const longProtocol = 'v'.repeat(500);
+  const longProtocolRes = await mcpPost(
+    { jsonrpc: '2.0', id: 1, method: 'ping' },
+    { 'MCP-Protocol-Version': longProtocol },
+  );
+  assert.equal(longProtocolRes.headers.get('MCP-Protocol-Version'), '2025-11-25');
+  const longProtocolBody = await longProtocolRes.clone().json();
+  assert.equal(
+    longProtocolBody.error.message,
+    `Unsupported MCP protocol version: ${'v'.repeat(MAX_KEY_LENGTH)}`,
+  );
+  const longProtocolData = await assertRpcError(longProtocolRes, 400, -32600, null);
+  assert.deepEqual(longProtocolData.supported, workerModule.SUPPORTED_PROTOCOL_VERSIONS);
+
+  // tools/list omits minLength on get_occupation_salary slug/code (server accepts empty string next to the other identifier)
+  // and exposes default: 2027 on year without top-level anyOf.
+  const listRes = await mcpPost({ jsonrpc: '2.0', id: 304, method: 'tools/list' });
+  assert.equal(listRes.status, 200);
+  const listBody = await listRes.json();
+  const byName = Object.fromEntries(listBody.result.tools.map((t) => [t.name, t]));
+  assert.equal(Object.prototype.hasOwnProperty.call(byName.get_occupation_salary.inputSchema.properties.slug, 'minLength'), false);
+  assert.equal(Object.prototype.hasOwnProperty.call(byName.get_occupation_salary.inputSchema.properties.code, 'minLength'), false);
+  assert.equal(byName.calculate_net_pay.inputSchema.properties.year.default, 2027);
+  assert.equal(byName.compare_contracts.inputSchema.properties.year.default, 2027);
+  for (const tool of listBody.result.tools) {
+    assert.equal(Object.prototype.hasOwnProperty.call(tool.inputSchema, 'anyOf'), false, tool.name);
+  }
+
+  // get_occupation_salary accepts an empty string alongside the other identifier.
+  for (const args of [
+    { slug: '', code: '251' },
+    { slug: 'programista', code: '' },
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', args);
+    assert.equal(rawResult.isError, undefined, JSON.stringify(args));
+    assert.equal(envelope.data.code, '251', JSON.stringify(args));
+  }
+});
+
+test('find_occupation resolves work-context tax, career-stage, work-mode, and industry queries while preserving clarify_region guardrails', async () => {
+  for (const [query, expected] of [
+    ['programista na JDG', { code: '251' }],
+    ['programista na ryczałcie', { code: '251' }],
+    ['programista na fakturę', { code: '251' }],
+    ['programista na działalności', { code: '251' }],
+    ['programista stacjonarnie', { code: '251' }],
+    ['lekarz rezydent', { code: '221' }],
+    ['lekarz na rezydenturze', { code: '221' }],
+    ['nauczyciel na stażu', { code: '234' }],
+    ['pielęgniarka oddziałowa', { code: '222', roleSlug: 'pielegniarka' }],
+    ['software engineer contractor', { code: '251' }],
+    ['żołnierz w wojsku', { roleSlug: 'zolnierz' }],
+    ['programista w fintechu', { code: '251' }],
+    ['programista w e-commerce', { code: '251' }],
+    ['software engineer in AI', { code: '251' }],
+    ['software engineer in banking', { code: '251' }],
+    ['nauczyciel w edukacji', { code: '234' }],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, undefined, query);
+    assert.equal(envelope.data.detectedContext.region, 'polska', query);
+    assert.ok(envelope.data.matches.length > 0, query);
+    assert.ok(envelope.nextSteps.length > 0, query);
+    if (expected.code) {
+      assert.ok(envelope.data.matches.some(({ code }) => code === expected.code), query);
+    }
+    if (expected.roleSlug) {
+      assert.equal(envelope.data.matches[0]?.roleSlug, expected.roleSlug, query);
+    }
+  }
+
+  // Genuine unknown places (including lowercase Polish -owa town names), capitalized bare tails, explicit location cues, and multi-word proper place names still clarify_region.
+  for (const query of [
+    'programista w Narnii',
+    'lekarz Augsburg',
+    'kierowca limanowa',
+    'nauczyciel dąbrowa',
+    'kucharz włoszczowa',
+    'sprzedawca ostrowa',
+    'lekarz Rezydent',
+    'lekarz Dermatolog',
+    'programista dermatolog',
+    'nurse PHP',
+    'nurse in Spring, TX',
+    'programista, miasto: agencja',
+    'programista, miasto: fintech',
+    'programista, miasto: JDG',
+    'software engineer in Ai City',
+    'software engineer in Banking Park',
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, 'clarify_region', query);
+    assert.equal(envelope.data.detectedContext.region, null, query);
+    assert.deepEqual(envelope.data.matches, [], query);
+    assert.deepEqual(envelope.nextSteps, [], query);
+  }
+
+  // Non-place work contexts are still rejected when passed as explicit region inputs.
+  for (const invalidRegion of ['na JDG', 'w fintechu', 'w wojsku', 'w edukacji']) {
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', {
+      slug: 'programista',
+      region: invalidRegion,
+    });
+    assert.equal(rawResult.isError, true, invalidRegion);
+    assert.equal(envelope.data, undefined, invalidRegion);
+  }
+});
+
+test('get_occupation_salary trims region error echoes and preserves case for unresolvedWorkPlaces', async () => {
+  // Reversed comparison queries with a capitalized unsupported town yield symmetric unresolved-location errors.
+  for (const region of ['Zakopane vs Warszawa', 'Warszawa vs Zakopane']) {
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', {
+      slug: 'programista',
+      region,
+    });
+    assert.equal(rawResult.isError, true, region);
+    assert.equal(
+      envelope.error,
+      'Could not resolve every work location. Use find_occupation to clarify the place before requesting pay.',
+      region,
+    );
+  }
+
+  // Whitespace-padded unknown and foreign regions echo concise trimmed text without padding bloat.
+  {
+    const paddedUnknown = `${' '.repeat(500)}Nibylandia`;
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', {
+      slug: 'programista',
+      region: paddedUnknown,
+    });
+    assert.equal(rawResult.isError, true);
+    assert.equal(
+      envelope.error,
+      'Unknown region "Nibylandia". Use "polska" for all of Poland, "warszawa", "mazowieckie-reg", or a voivodeship name such as "małopolskie".',
+    );
+  }
+  {
+    const paddedForeign = `${' '.repeat(500)}Berlin`;
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', {
+      slug: 'programista',
+      region: paddedForeign,
+    });
+    assert.equal(rawResult.isError, true);
+    assert.equal(
+      envelope.error,
+      'The region "Berlin" is outside the scope of this tool. It covers Poland only.',
+    );
+  }
+
+  // Padded valid regions and whitespace-only inputs continue to resolve normally.
+  for (const [region, expectedRegion] of [
+    [`${' '.repeat(200)}Warszawa${' '.repeat(200)}`, 'warszawa'],
+    [`${' '.repeat(495)}małopolskie`, 'małopolskie'],
+    ['   ', 'polska'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', {
+      slug: 'programista',
+      region,
+    });
+    assert.equal(rawResult.isError, undefined, region);
+    assert.equal(envelope.data.bandEstimate.region, expectedRegion, region);
+  }
+});
+
+test('get_occupation_salary emits exact 4-decimal regionFactor values and preserves PLN 10 salary bands across all regions', async () => {
+  const r10 = (v) => Math.round(v / 10) * 10;
+  const g251 = group('251');
+  const floor = (getCurrentRatesYear() === 2027 ? T2027 : T).minWage;
+
+  const expectedDriftRegions = {
+    podkarpackie: 0.783,
+    podlaskie: 0.837,
+    pomorskie: 0.994,
+    'świętokrzyskie': 0.869,
+    'warmińsko-mazurskie': 0.803,
+  };
+
+  const regionCases = [
+    ['polska', 1],
+    ...Object.entries(gusJson.regions).map(([slug, entry]) => [slug, Number((entry.i / 100).toFixed(4))]),
+  ];
+  assert.equal(regionCases.length, 19);
+
+  for (const [regionSlug, expectedFactor] of regionCases) {
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', {
+      code: '251',
+      region: regionSlug,
+    });
+    assert.equal(rawResult.isError, undefined, regionSlug);
+
+    const { bandEstimate } = envelope.data;
+    assert.equal(bandEstimate.region, regionSlug, regionSlug);
+    assert.equal(bandEstimate.regionFactor, expectedFactor, regionSlug);
+    assert.equal(String(bandEstimate.regionFactor), String(expectedFactor), regionSlug);
+    if (Object.prototype.hasOwnProperty.call(expectedDriftRegions, regionSlug)) {
+      assert.equal(bandEstimate.regionFactor, expectedDriftRegions[regionSlug], regionSlug);
+    }
+
+    const legacyFactor = regionSlug === 'polska' ? 1 : gusJson.regions[regionSlug].i / 100;
+    const expectedLow = Math.max(r10(((g251.raw[1] + g251.raw[2]) / 2) * INDEX.factor * legacyFactor), floor);
+    const expectedMid = Math.max(r10(g251.raw[4] * INDEX.factor * legacyFactor), floor);
+    const expectedHigh = Math.max(r10(((g251.raw[6] + g251.raw[7]) / 2) * INDEX.factor * legacyFactor), floor);
+    assert.equal(bandEstimate.lowGross, expectedLow, `${regionSlug} lowGross`);
+    assert.equal(bandEstimate.midGross, expectedMid, `${regionSlug} midGross`);
+    assert.equal(bandEstimate.highGross, expectedHigh, `${regionSlug} highGross`);
+  }
 });

@@ -26,12 +26,12 @@ registerHooks({
 const { default: worker } = await import('../mcp/src/index.ts');
 
 // Context-cost ceilings (UTF-8 bytes) so tool descriptions and canonical responses
-// do not silently bloat client context windows above the 50,000 B 4-tool target.
+// do not silently bloat client context windows above the 48,000 B 4-tool target.
 const BUDGETS = {
   initialize: 6_500, // baseline ~5,234 B
   toolsList: 10_000, // baseline ~8,202 B (4 tools)
   maxToolCount: 6,
-  maxTotalToolCallBytes: 50_000, // canonical 4-tool baseline 48,390 B
+  maxTotalToolCallBytes: 48_000, // tightened from 50,000 B after source/prose cleanup
   toolCalls: [
     {
       name: 'find_occupation',
@@ -135,7 +135,7 @@ for (const tc of BUDGETS.toolCalls) {
   });
 }
 
-test('combined canonical 4-tool wire total stays within 50,000 B context budget', async () => {
+test('combined canonical 4-tool wire total stays within 48,000 B context budget', async () => {
   let totalBytes = 0;
   for (const tc of BUDGETS.toolCalls) {
     const { bytes, json } = await mcpPost({
