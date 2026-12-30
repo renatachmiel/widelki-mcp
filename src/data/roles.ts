@@ -1374,6 +1374,118 @@ export const ROLES: Role[] = [
     "note": "Doradca podatkowy ma w klasyfikacji zawodów kod 241204, czyli należy do grupy GUS 241 (specjaliści do spraw finansowych), razem z m.in. biegłymi rewidentami, specjalistami do spraw rachunkowości, analitykami finansowymi i doradcami inwestycyjnymi. GUS nie podaje pensji samych doradców podatkowych, więc mediana dotyczy całej grupy na umowie o pracę. W tabeli pokazujemy też grupę 331 (m.in. księgowi)."
   },
   {
+    "slug": "dekarz",
+    "name": "dekarz",
+    "code": "712",
+    "q": "dekarz",
+    "extra": [
+      "711",
+      "721"
+    ],
+    "factors": [
+      "Pokrycie dachu. Blacha na rąbek, dachówka, papa i gont to różne umiejętności. Dekarz, który sam robi obróbki blacharskie, ma więcej zleceń.",
+      "Sezon. Zimą i w czasie deszczu dachów robi się mniej, więc przy płaceniu za metr miesiące bardzo się od siebie różnią.",
+      "Rola w ekipie: pomocnik, samodzielny dekarz albo osoba, która prowadzi ekipę i wycenia dach."
+    ],
+    "note": "Dekarz ma kod zawodu 712101 i należy do grupy GUS 712, czyli robotników budowlanych robót wykończeniowych. Są w niej też m.in. hydraulicy, glazurnicy i tynkarze. Osobnej mediany dla dekarzy GUS nie podaje."
+  },
+  {
+    "slug": "brukarz",
+    "name": "brukarz",
+    "code": "711",
+    "q": "brukarz",
+    "extra": [
+      "834",
+      "712"
+    ],
+    "factors": [
+      "Rodzaj zleceń: podjazdy i tarasy u ludzi, chodniki dla gminy albo duże place i drogi. Przy dużych zleceniach pracuje się przy maszynach, a przy domach liczy się docinanie i wzory.",
+      "Umiejętność obsługi zagęszczarki i minikoparki. Brukarz, który sam przygotuje podłoże, jest dla firmy więcej wart.",
+      "Pora roku. Najwięcej kostki układa się od wiosny do jesieni i wtedy dochodzą nadgodziny."
+    ],
+    "note": "W klasyfikacji zawodów brukarz (kod 711205) stoi obok murarza i należy do grupy GUS 711. Razem z nim są tam m.in. cieśle, zbrojarze i robotnicy budowlani. Tabela pokazuje pensje całej tej grupy na umowie o pracę."
+  },
+  {
+    "slug": "glazurnik",
+    "name": "glazurnik",
+    "code": "712",
+    "q": "glazurnik",
+    "extra": [
+      "713",
+      "711"
+    ],
+    "factors": [
+      "Własna firma czy etat. Dużo płytkarzy pracuje na swoim i umawia się z klientem na cenę za metr albo za całą łazienkę. Ich zarobków w danych GUS nie ma.",
+      "Materiał. Duże płyty, mozaika i cięcie pod kątem zajmują więcej czasu i kosztują klienta więcej niż zwykłe płytki.",
+      "Dokładność i polecenia. Klienci zostawiają glazurnikowi całe mieszkanie, więc ten z dobrymi opiniami może wybierać zlecenia."
+    ],
+    "note": "Glazurnik, nazywany też płytkarzem albo kafelkarzem, ma kod zawodu 712202. GUS wlicza go do grupy 712, w której są też m.in. dekarze, tynkarze i hydraulicy, i podaje jedną medianę dla nich wszystkich."
+  },
+  {
+    "slug": "ciesla",
+    "name": "cieśla",
+    "code": "711",
+    "q": "ciesla",
+    "extra": [
+      "752",
+      "712"
+    ],
+    "factors": [
+      "Specjalizacja. Cieśla szalunkowy robi formy pod beton na dużych budowach, a cieśla dachowy stawia więźby. To prawie dwa osobne zawody i urzędy pracy szukają ich oddzielnie.",
+      "Czytanie rysunku. Kto sam rozmierzy szalunek albo więźbę z projektu, prowadzi innych i dostaje więcej.",
+      "Praca na wyjeździe, także za granicą. Zagranicznych pensji nie ma w danych GUS."
+    ],
+    "note": "Cieśla ma kod 711501, a cieśla szalunkowy 711502. Oba zawody są w grupie GUS 711 (robotnicy budowlani robót stanu surowego), gdzie są też m.in. murarze i brukarze. Kwota u góry to środek pensji całej grupy."
+  },
+  {
+    "slug": "malarz",
+    "name": "malarz budowlany",
+    "code": "713",
+    "q": "malarz",
+    "extra": [
+      "712",
+      "711"
+    ],
+    "factors": [
+      "Co malujesz. Malowanie ścian w mieszkaniach to inna praca niż zabezpieczanie farbą mostów, hal i konstrukcji ze stali.",
+      "Dodatkowe umiejętności: gładzie, tapety, malowanie natryskowe. Dzięki nim jedna osoba wykończy całe mieszkanie.",
+      "Praca na wysokości. Przy elewacjach i konstrukcjach potrzebne są badania i szkolenie, a chętnych jest mniej."
+    ],
+    "note": "Malarz budowlany ma kod zawodu 713102. W grupie GUS 713 są razem z nim m.in. lakiernicy i kominiarze. Lakiernicy w fabrykach i warsztatach mogą zarabiać inaczej niż malarze ścian, dlatego obok mediany pokazujemy kwoty z ogłoszeń."
+  },
+  {
+    "slug": "tynkarz",
+    "name": "tynkarz",
+    "code": "712",
+    "q": "tynkarz",
+    "extra": [
+      "711",
+      "713"
+    ],
+    "factors": [
+      "Tynk ręczny czy maszynowy. Ekipa z agregatem robi w ciągu dnia dużo więcej metrów, a operator agregatu jest w niej najtrudniejszy do zastąpienia.",
+      "Miejsce pracy: tynki w środku budynku można robić prawie cały rok, a elewacje tylko w dobrej pogodzie.",
+      "Wielkość budowy. Na osiedlach ekipa przechodzi z mieszkania do mieszkania, a przy małych domach traci czas na dojazdy i rozstawianie sprzętu."
+    ],
+    "note": "Tynkarz to w klasyfikacji zawodów kod 712303, a monter ociepleń 712301. Obaj należą do grupy GUS 712, razem m.in. z dekarzami, glazurnikami i hydraulikami. Jedna mediana obejmuje więc kilka różnych fachów."
+  },
+  {
+    "slug": "zbrojarz",
+    "name": "zbrojarz",
+    "code": "711",
+    "q": "zbrojarz",
+    "extra": [
+      "721",
+      "931"
+    ],
+    "factors": [
+      "Stawka za tonę albo za godzinę. Na dużych budowach zbrojarzom płaci się często za tonę ułożonej stali.",
+      "Wielkość budowy. Mosty, tunele, wieżowce i hale potrzebują najwięcej stali, dlatego zbrojarze jeżdżą za takimi budowami po całym kraju.",
+      "Terminy betonowania. Zbrojenie musi być gotowe, zanim przyjedzie beton, więc często dochodzą nadgodziny i praca wieczorem."
+    ],
+    "note": "Zbrojarz (kod 711404) i betoniarz-zbrojarz (711402) są w grupie GUS 711. Oprócz nich liczy się tam m.in. murarzy, cieślów i robotników budowlanych. GUS nie pokazuje, ile z tej grupy zarabiają sami zbrojarze."
+  },
+  {
     "slug": "operator-zurawia",
     "name": "operator żurawia",
     "code": "834",
@@ -1388,6 +1500,38 @@ export const ROLES: Role[] = [
       "Umowa. Część operatorów wynajmuje się razem z firmą od dźwigów, a część pracuje na własnej działalności i tych drugich nie ma w danych."
     ],
     "note": "Operator żurawia wieżowego ma kod zawodu 834317, a jezdniowego 834316. GUS liczy ich w grupie 834 razem m.in. z operatorami koparek, wózków widłowych i suwnic oraz kierowcami ciągników. Na wysokim żurawiu można więc zarabiać więcej, niż pokazuje mediana."
+  },
+  {
+    "slug": "monter-konstrukcji-stalowych",
+    "name": "monter konstrukcji stalowych",
+    "code": "721",
+    "q": "monter konstrukcji stalowych",
+    "extra": [
+      "711",
+      "722"
+    ],
+    "factors": [
+      "Hala produkcyjna czy budowa. W zakładzie składa się elementy pod dachem, a na budowie skręca się je na wysokości i na wyjeździe, za co płaci się więcej.",
+      "Spawanie. Monter z uprawnieniami spawacza jest potrzebny przez cały montaż, a bez nich tylko przy skręcaniu.",
+      "Praca na wysokości i obsługa podnośnika. Do obu potrzebne są badania i uprawnienia."
+    ],
+    "note": "Kod zawodu to 721404. W grupie GUS 721 są razem z monterami konstrukcji m.in. spawacze, blacharze i formierze z odlewni. Mediana całej grupy zależy więc mocno od zarobków spawaczy."
+  },
+  {
+    "slug": "operator-cnc",
+    "name": "operator CNC",
+    "code": "722",
+    "q": "operator cnc",
+    "extra": [
+      "311",
+      "812"
+    ],
+    "factors": [
+      "Zakres pracy. Najmniej zarabia osoba, która tylko wkłada i wyjmuje detale. Więcej dostaje ten, kto sam ustawia maszynę, mierzy części i poprawia program.",
+      "Maszyna i sterowanie. Frezarki pięcioosiowe i tokarki z kilkoma wrzecionami obsłuży mniej osób niż proste maszyny trzyosiowe.",
+      "System zmianowy. Drogie maszyny pracują zwykle na dwie albo trzy zmiany, więc do pensji dochodzi dodatek za noc."
+    ],
+    "note": "Operator obrabiarek sterowanych numerycznie ma kod 722308. GUS liczy go w grupie 722, razem m.in. ze ślusarzami, tokarzami i szlifierzami. Kto programuje maszyny i ma studia, może trafić do inżynierów (technolog programista, kod 214931)."
   },
   {
     "slug": "operator-wozka-widlowego",
