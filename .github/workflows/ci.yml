@@ -35,3 +35,48 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      - name: Smoke test (local wrangler)
+        shell: bash
+        run: |
+          set -euo pipefail
+          log_file="$(mktemp)"
+          wrangler_pid=""
+          cleanup() {
+            if [ -n "$wrangler_pid" ]; then
+              kill -- -"$wrangler_pid" 2>/dev/null || kill "$wrangler_pid" 2>/dev/null || true
+              wait "$wrangler_pid" 2>/dev/null || true
+            fi
+            rm -f "$log_file"
+          }
+          trap cleanup EXIT
+
+          setsid npx wrangler dev --config mcp/wrangler.jsonc --port 8787 --ip 127.0.0.1 >"$log_file" 2>&1 </dev/null &
+          wrangler_pid=$!
+
+          ready=0
+          for _ in $(seq 1 30); do
+            if ! kill -0 "$wrangler_pid" 2>/dev/null; then
+              echo "wrangler dev exited before becoming ready" >&2
+              cat "$log_file" >&2
+              exit 1
+            fi
+            if [ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 2 http://127.0.0.1:8787/health || true)" = "200" ]; then
+              ready=1
+              break
+            fi
+            sleep 1
+          done
+
+          if [ "$ready" -ne 1 ]; then
+            echo "Timed out waiting for wrangler dev /health" >&2
+            cat "$log_file" >&2
+            exit 1
+          fi
+
+          smoke_status=0
+          npm run smoke -- http://127.0.0.1:8787/mcp || smoke_status=$?
+          if [ "$smoke_status" -ne 0 ]; then
+            echo "Local smoke test failed (exit $smoke_status); wrangler dev log:" >&2
+            cat "$log_file" >&2
+            exit "$smoke_status"
+          fi
