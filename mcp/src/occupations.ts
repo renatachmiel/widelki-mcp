@@ -953,11 +953,15 @@ export const LEVELS: Record<LevelKey, { n: string; lo: number; mid: number; hi: 
   lead: { n: 'Lead', lo: 70, mid: 80, hi: 90 },
 };
 
+const ELDERLY_PERSON_NOUN =
+  '(?:osob(?:a|y|ie|e|o)|pan(?:a|u|em|ie|ia|i)?|kobiet(?:a|y|e|o)|kobiecie|czlowiek(?:a|owi|iem|u)?|malzenstw(?:o|a|u|em|ie))';
+const SENIOR_STARSZ_RX = `(?<!\\b${ELDERLY_PERSON_NOUN} )starsz(?:y|a|ej|ego)(?! ${ELDERLY_PERSON_NOUN}\\b)`;
+
 const LEVEL_RX: [LevelKey, RegExp][] = [
-  ['lead', /\b(lead|leader|principal|staff|ekspert|expert|glowny|naczelny)\b/],
-  ['senior', /\b(senior|sr|starszy|starsza|doswiadczony|doswiadczona)\b/],
-  ['junior', new RegExp(`\\b(junior|jr|mlodszy|mlodsza|poczatkujacy|poczatkujaca|entry[ -]level|${SHARED_WORK_STEMS.internship}ysta|${SHARED_WORK_STEMS.internship}ystka|${SHARED_WORK_STEMS.internship}|intern|internship|trainee|praktykant|asystent|absolwent)\\b`)],
-  ['mid', /\b(mid|regular|samodzielny|samodzielna)\b/],
+  ['lead', /\b(lead|leader|principal|staff|ekspert|ekspertka|ekspertki|expert|glowny|glowna|glownej|glownego|naczelny|naczelna|naczelnej|naczelnego)\b/],
+  ['senior', new RegExp(`\\b(senior|sr|${SENIOR_STARSZ_RX}|doswiadczony|doswiadczona|doswiadczonej|doswiadczonego)\\b`)],
+  ['junior', new RegExp(`\\b(junior|jr|mlodszy|mlodsza|mlodszej|mlodszego|poczatkujacy|poczatkujaca|entry[ -]level|${SHARED_WORK_STEMS.internship}ysta|${SHARED_WORK_STEMS.internship}ystka|${SHARED_WORK_STEMS.internship}|intern|internship|trainee|praktykant|praktykantka|praktykantki|asystent|absolwent|absolwentka|absolwentki)\\b`)],
+  ['mid', /\b(mid|regular|samodzielny|samodzielna|samodzielnej|samodzielnego)\b/],
 ];
 const LEVEL_STRIP_RX = new RegExp(LEVEL_RX.map(([, rx]) => rx.source).join('|'), 'g');
 const CODE_LABEL_STRIP_RX = /\b(?:kod(?:u)?|grup(?:a|y|ie)|gus|kzis|code|group|zawod(?:u|owa|owej))\b/g;
@@ -2009,8 +2013,9 @@ function suggestCodes(raw: string, maxCount = 5, fullNormalized?: string): Fuzzy
   const normalized = norm(raw);
   const disqualifierText = fullNormalized ?? normalized;
   const words = normalized
+    .replace(LEVEL_STRIP_RX, ' ')
     .split(' ')
-    .filter((w) => w.length > 2 && !isPayOrQueryWord(w) && !CITY_WORDS.has(w) && !LEVEL_RX.some(([, rx]) => rx.test(w)));
+    .filter((w) => w.length > 2 && !isPayOrQueryWord(w) && !CITY_WORDS.has(w));
   if (!words.length) return [];
   const best = new Map<string, { candidate: FuzzyCandidate; score: number }>();
   const wordCount = words.length;
@@ -2073,14 +2078,15 @@ function resolveRegionSlug(input: unknown): string {
   if (input.length > MAX_RAW_INPUT_LENGTH) {
     throw new ToolInputError(`The region parameter must be at most ${MAX_REGION_LENGTH} characters.`);
   }
-  const raw = input.trim().toLowerCase();
-  if (raw.length > MAX_REGION_LENGTH) {
+  const trimmed = input.trim();
+  if (trimmed.length > MAX_REGION_LENGTH) {
     throw new ToolInputError(`The region parameter must be at most ${MAX_REGION_LENGTH} characters.`);
   }
+  const raw = trimmed.toLowerCase();
   const n = norm(raw);
   if (!raw || ['polska', 'cala polska', 'poland', 'nationwide', 'all of poland'].includes(n)) return 'polska';
   if (findForeignPlaces(n).length) {
-    throw new ToolInputError(`The region "${input}" is outside the scope of this tool. It covers Poland only.`);
+    throw new ToolInputError(`The region "${trimmed}" is outside the scope of this tool. It covers Poland only.`);
   }
   const regions = gus.regions as Record<string, { n: string; i: number }>;
   if (Object.hasOwn(regions, raw)) return raw;
@@ -2092,7 +2098,7 @@ function resolveRegionSlug(input: unknown): string {
   if (detected.slug === null) {
     throw new ToolInputError('Do you mean excluding only the city of Warsaw or the entire Warsaw capital region? Use "mazowieckie-reg" for the latter.');
   }
-  if (unresolvedWorkPlaces(raw).length) {
+  if (unresolvedWorkPlaces(trimmed).length) {
     throw new ToolInputError('Could not resolve every work location. Use find_occupation to clarify the place before requesting pay.');
   }
   const nonPoland = locations.filter(({ region }) => region !== 'polska');
@@ -2130,7 +2136,7 @@ function resolveRegionSlug(input: unknown): string {
     }
   }
   throw new ToolInputError(
-    `Unknown region "${input}". Use "polska" for all of Poland, "warszawa", "mazowieckie-reg", or a voivodeship name such as "małopolskie".`,
+    `Unknown region "${trimmed}". Use "polska" for all of Poland, "warszawa", "mazowieckie-reg", or a voivodeship name such as "małopolskie".`,
   );
 }
 
@@ -2857,7 +2863,7 @@ export function getOccupationSalaries(rawArgs: Record<string, unknown>): McpTool
   const levelInfo = LEVELS[levelKey];
   const regionsMap = gus.regions as Record<string, { n: string; i: number }>;
   const regionName = dataRegionName(regionSlug);
-  const regionFactor = regionSlug === 'polska' ? 1 : regionsMap[regionSlug].i / 100;
+  const regionFactor = regionSlug === 'polska' ? 1 : Math.round(regionsMap[regionSlug].i * 100) / 10_000;
   const scaleFactor = INDEX.factor * regionFactor;
   const r10 = (v: number) => Math.round(v / 10) * 10;
   const scaledRaw = g0.raw.map((v) => v * scaleFactor);
@@ -3044,7 +3050,7 @@ export function getOccupationSalaries(rawArgs: Record<string, unknown>): McpTool
               unflooredHighGross: rawBandHigh,
             }
           : {}),
-        note: 'The range uses GUS deciles and regional wage ratios from GUS Table 2, rounded to the nearest PLN 10 and floored at the full-time minimum wage. It covers the occupation group and the named data region. There are no separate city, specialisation or remote-work estimates. GUS does not report experience levels.',
+        note: 'GUS deciles and Table 2 regional ratios, rounded to the nearest PLN 10 and floored at minimum wage; no separate city, specialisation or remote-work estimates or GUS experience levels.',
       },
       statutoryMinimum: roleCopy?.minimum ?? null,
       cbopOffers: cbop,
