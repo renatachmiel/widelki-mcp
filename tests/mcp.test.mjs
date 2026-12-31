@@ -1980,8 +1980,8 @@ test('Occupation pay handles conflicting identifiers, statutory roles, source da
     assert.ok(offEnv.data.payTable.rows.length >= 1);
   }
   const { envelope: judgeBoth } = await callToolHttp('get_occupation_salary', { slug: 'sedzia', code: '261' });
-  assert.equal(judgeBoth.asOfDate, '2026-11-23');
-  assert.ok(judgeBoth.source.sources.some((s) => s.url.includes('MP/2025/743')));
+  assert.equal(judgeBoth.asOfDate, '2026-12-31');
+  assert.ok(judgeBoth.source.sources.some((s) => s.url.includes('MP/2026/779')));
 
   const expectedGus251 = group('251');
   const { envelope: progPay } = await callToolHttp('get_occupation_salary', {
