@@ -2340,6 +2340,69 @@ test('Localized occupation text does not reuse an old template for revised sourc
   assert.match(current.payTable.note, /linked occupation page/);
 });
 
+test('describeRole and describeStatutory memoize frozen copy by entry reference and match fresh clones', () => {
+  const pielegniarka = ROLES.find(({ slug }) => slug === 'pielegniarka');
+  const programista = ROLES.find(({ slug }) => slug === 'programista');
+  const policjant = UNIFORMED.find(({ slug }) => slug === 'policjant');
+  const sedzia = OFFICIALS_LIVE.find(({ slug }) => slug === 'sedzia');
+
+  for (const role of [pielegniarka, programista]) {
+    const first = describeRole(role);
+    const second = describeRole(role);
+    assert.strictEqual(second, first);
+    assert.ok(Object.isFrozen(first));
+    assert.ok(Object.isFrozen(first.factors));
+    assert.throws(() => { first.limitationsNote = 'mutated'; }, TypeError);
+    assert.throws(() => { first.factors.push('mutated'); }, TypeError);
+    if (first.minimum) {
+      assert.ok(Object.isFrozen(first.minimum));
+      assert.ok(Object.isFrozen(first.minimum.rows));
+      assert.ok(Object.isFrozen(first.minimum.rows[0]));
+      assert.throws(() => { first.minimum.heading = 'mutated'; }, TypeError);
+      assert.throws(() => { first.minimum.rows.push(first.minimum.rows[0]); }, TypeError);
+      assert.throws(() => { first.minimum.rows[0].label = 'mutated'; }, TypeError);
+    }
+
+    const cloned = describeRole(structuredClone(role));
+    assert.notStrictEqual(cloned, first);
+    assert.deepEqual(cloned, first);
+    assert.equal(JSON.stringify(cloned), JSON.stringify(first));
+  }
+
+  for (const entry of [policjant, sedzia]) {
+    const first = describeStatutory(entry);
+    const second = describeStatutory(entry);
+    assert.strictEqual(second, first);
+    assert.ok(Object.isFrozen(first));
+    assert.ok(Object.isFrozen(first.summary));
+    assert.ok(Object.isFrozen(first.summary.highlights));
+    assert.ok(Object.isFrozen(first.summary.highlights[0]));
+    assert.ok(Object.isFrozen(first.payTable));
+    assert.ok(Object.isFrozen(first.payTable.columns));
+    assert.ok(Object.isFrozen(first.payTable.rows));
+    assert.ok(Object.isFrozen(first.payTable.rows[0]));
+    assert.ok(Object.isFrozen(first.factors));
+    assert.throws(() => { first.netNote = 'mutated'; }, TypeError);
+    assert.throws(() => { first.summary.label = 'mutated'; }, TypeError);
+    assert.throws(() => { first.summary.highlights.push({ k: 'a', v: 'b' }); }, TypeError);
+    assert.throws(() => { first.summary.highlights[0].v = 'mutated'; }, TypeError);
+    assert.throws(() => { first.payTable.columns.push('mutated'); }, TypeError);
+    assert.throws(() => { first.payTable.rows[0].label = 'mutated'; }, TypeError);
+    assert.throws(() => { first.factors.push('mutated'); }, TypeError);
+    if (first.secondaryTable) {
+      assert.ok(Object.isFrozen(first.secondaryTable));
+      assert.ok(Object.isFrozen(first.secondaryTable.rows));
+      assert.ok(Object.isFrozen(first.secondaryTable.rows[0]));
+      assert.throws(() => { first.secondaryTable.rows[0].label = 'mutated'; }, TypeError);
+    }
+
+    const cloned = describeStatutory(structuredClone(entry));
+    assert.notStrictEqual(cloned, first);
+    assert.deepEqual(cloned, first);
+    assert.equal(JSON.stringify(cloned), JSON.stringify(first));
+  }
+});
+
 test('Both bilingual READMEs show the same current error envelope', async () => {
   const { envelope } = await callToolHttp('find_occupation', { query: 'programista', limit: 0 });
   for (const readme of ['README.md', 'README.pl.md']) {
