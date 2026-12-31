@@ -1792,27 +1792,55 @@ const ENGLISH_ALIAS_WORDS = new Set([
   'finance', 'lean', 'programmer', 'end', 'tech', 'lead',
 ]);
 
-const POLISH_OCCUPATION_PHRASES = [...new Set(
-  PHRASE_CANDIDATES
-    .filter((cand) => !cand.addedEnglish
-      && !cand.phrase.split(/[\s/&-]+/).filter(Boolean).every((w) => ENGLISH_ALIAS_WORDS.has(w)))
-    .map(({ phrase }) => phrase),
-)];
-
-function isPolishQuestion(query: string): boolean {
-  if (/[ąćęłńóśźż]/i.test(query)) return true;
-  const qNorm = norm(query);
-  if (/\b(?:ile|zarabia\w*|zarobk\w*|pensj\w*|wynagrodzen\w*|widelk\w*|stawk\w*|miejsce pracy|w|we|na|czy|albo|lub|oraz|firma|pracodawca|kraj|wojewodztw\w*|brutto|netto|sredni\w*|median[aye])\b/.test(qNorm)) {
-    return true;
+const POLISH_PHRASES_BY_FIRST_TOKEN = new Map<string, string[]>();
+const POLISH_PHRASE_FALLBACK: string[] = [];
+const seenPolishPhrases = new Set<string>();
+for (const cand of PHRASE_CANDIDATES) {
+  if (
+    cand.addedEnglish ||
+    seenPolishPhrases.has(cand.phrase) ||
+    cand.phrase.split(/[\s/&-]+/).filter(Boolean).every((w) => ENGLISH_ALIAS_WORDS.has(w))
+  ) {
+    continue;
   }
-  if (/\b(?:in|for|or|and|salary|salaries|pay|earnings|wages?|compensation|work location|city|country)\b/.test(qNorm)) {
-    return false;
+  seenPolishPhrases.add(cand.phrase);
+  const firstToken = FIRST_ALNUM_TOKEN.exec(cand.phrase)?.[0];
+  if (!firstToken) {
+    POLISH_PHRASE_FALLBACK.push(cand.phrase);
+    continue;
   }
-  return POLISH_OCCUPATION_PHRASES.some((phrase) => hasWord(qNorm, phrase));
+  const bucket = POLISH_PHRASES_BY_FIRST_TOKEN.get(firstToken);
+  if (bucket) bucket.push(cand.phrase);
+  else POLISH_PHRASES_BY_FIRST_TOKEN.set(firstToken, [cand.phrase]);
 }
 
-function workLocationQuestion(query: string, unknown: string[], known: RequestedLocation[]): string {
-  const polish = isPolishQuestion(query);
+function isPolishQuestion(query: string, qNorm?: string): boolean {
+  if (/[ąćęłńóśźż]/i.test(query)) return true;
+  const normalized = qNorm ?? norm(query);
+  if (/\b(?:ile|zarabia\w*|zarobk\w*|pensj\w*|wynagrodzen\w*|widelk\w*|stawk\w*|miejsce pracy|w|we|na|czy|albo|lub|oraz|firma|pracodawca|kraj|wojewodztw\w*|brutto|netto|sredni\w*|median[aye])\b/.test(normalized)) {
+    return true;
+  }
+  if (/\b(?:in|for|or|and|salary|salaries|pay|earnings|wages?|compensation|work location|city|country)\b/.test(normalized)) {
+    return false;
+  }
+  for (let i = 0; i < POLISH_PHRASE_FALLBACK.length; i++) {
+    if (hasWord(normalized, POLISH_PHRASE_FALLBACK[i])) return true;
+  }
+  const seenTokens = new Set<string>();
+  for (const match of normalized.matchAll(ALNUM_TOKENS_G)) {
+    const token = match[0];
+    if (seenTokens.has(token)) continue;
+    seenTokens.add(token);
+    const bucket = POLISH_PHRASES_BY_FIRST_TOKEN.get(token);
+    if (!bucket) continue;
+    for (let i = 0; i < bucket.length; i++) {
+      if (hasWord(normalized, bucket[i])) return true;
+    }
+  }
+  return false;
+}
+
+function workLocationQuestion(polish: boolean, unknown: string[], known: RequestedLocation[]): string {
   const labels = unknown.map((place) => '„' + place + '”').join(', ');
   const knownNames = known.map(({ name }) => name).join(', ');
   const context = knownNames ? (polish ? 'Rozpoznane miejsca pracy — ' : 'Recognised work locations — ') + knownNames + '. ' : '';
@@ -2378,6 +2406,8 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
   }
 
   const qNorm = norm(query);
+  let polishQuery: boolean | undefined;
+  const isPolishQuery = () => (polishQuery ??= isPolishQuestion(query, qNorm));
 
   let detectedLevel: LevelKey = 'typical';
   for (const [k, rx] of LEVEL_RX) {
@@ -2475,7 +2505,7 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
     };
   } else if (unresolvedLocation) {
     const scope = serviceProvenance().source.sources[0];
-    const polish = isPolishQuestion(query);
+    const polish = isPolishQuery();
     special = {
       intent: isDeclaredDomestic ? 'unsupported_geography' : 'clarify_region',
       explanation: isDeclaredDomestic
@@ -2484,7 +2514,7 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
               '” do obszaru płacowego. Szacunek dla tej miejscowości jest niedostępny.'
             : 'The work location is in Poland, but the available data cannot map “' + unknownPlaces.join('”, “') +
               '” to a pay region. An estimate for that locality is unavailable.')
-        : workLocationQuestion(query, unknownPlaces, locations),
+        : workLocationQuestion(polish, unknownPlaces, locations),
       source: scope,
       path: '/mcp/',
     };
@@ -2766,7 +2796,7 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
     ? ' GUS figures cover the occupation group; there are no separate estimates by specialisation or remote-work arrangement.' +
       (detectedRegion && detectedRegion !== 'polska'
         ? ' The available geographic estimate covers ' + dataRegionName(detectedRegion) + '.'
-        : isPolishQuestion(query) ? ' Zakres danych: Polska, dane ogólnokrajowe.' : ' Geographic scope: Poland, nationwide data.')
+        : isPolishQuery() ? ' Zakres danych: Polska, dane ogólnokrajowe.' : ' Geographic scope: Poland, nationwide data.')
     : '';
 
   const sources: SourceItem[] = [

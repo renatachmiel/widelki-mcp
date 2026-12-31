@@ -500,7 +500,14 @@ const statutoryCopy: Record<string, StatutoryCopy> = {
   },
 };
 
-export function describeStatutory(entry: Uniformed) {
+function deepFreeze<T>(value: T): T {
+  if (value === null || typeof value !== 'object' || Object.isFrozen(value)) return value;
+  Object.freeze(value);
+  for (const prop of Object.values(value)) deepFreeze(prop);
+  return value;
+}
+
+function buildStatutoryCopy(entry: Uniformed) {
   const copy = reviewedStatutoryCopy[entry.slug] === statutoryCopyRevision(entry) ? statutoryCopy[entry.slug] : undefined;
   const secondary = entry.table2;
   const secondaryCopy = copy?.secondary;
@@ -536,6 +543,16 @@ export function describeStatutory(entry: Uniformed) {
     factors: entry.factors.map((s, i) => copy?.factors[i] ? details(s, copy.factors[i]) : seePage),
     heroNote: entry.heroNote && copy?.hero ? details(entry.heroNote, copy.hero) : undefined,
   };
+}
+
+const statutoryCopyCache = new WeakMap<Uniformed, ReturnType<typeof buildStatutoryCopy>>();
+
+export function describeStatutory(entry: Uniformed) {
+  const cached = statutoryCopyCache.get(entry);
+  if (cached) return cached;
+  const result = deepFreeze(buildStatutoryCopy(entry));
+  statutoryCopyCache.set(entry, result);
+  return result;
 }
 
 // Keep role-specific caveats and pay factors separate from the shared survey scope.
@@ -716,7 +733,7 @@ const roleCopy: Readonly<Record<string, readonly [string, ...string[]]>> = {
     'Scope of duties: loading and unloading parts pays the least, while setting up machines, measuring tolerances and editing programmes pays more.', 'Machine and controller complexity: fewer operators can run five-axis mills and multi-spindle lathes than basic three-axis machines.', 'Shift patterns: expensive CNC machines typically run two or three shifts, adding night-work premiums to base pay.'],
 };
 
-export function describeRole(role: Role) {
+function buildRoleCopy(role: Role) {
   const reviewed = reviewedRoleCopy[role.slug] === roleCopyRevision(role);
   const [note, ...factors] = reviewed ? roleCopy[role.slug] ?? [] : [];
   const minimum = role.minimum;
@@ -737,4 +754,14 @@ export function describeRole(role: Role) {
       checked: minimum.checked,
     } : null,
   };
+}
+
+const roleCopyCache = new WeakMap<Role, ReturnType<typeof buildRoleCopy>>();
+
+export function describeRole(role: Role) {
+  const cached = roleCopyCache.get(role);
+  if (cached) return cached;
+  const result = deepFreeze(buildRoleCopy(role));
+  roleCopyCache.set(role, result);
+  return result;
 }
