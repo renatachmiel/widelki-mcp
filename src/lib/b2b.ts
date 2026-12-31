@@ -124,20 +124,41 @@ export function uop(gross: number, o: UopOpts = {}) {
   };
 }
 
+/* Wypłata na rękę w pierwszym miesiącu roku (styczeń, przed narastającymi limitami z kolejnych miesięcy). */
+function uopFirstMonthNet(gross: number, o: UopOpts = {}) {
+  const t = o.t ?? T;
+  const erBase = Math.max(0, Math.min(gross, t.capER));
+  const social = employeeSocial(gross, erBase, t);
+  const health = zusContrib(Math.max(0, gross - social), t.health);
+  const ppkEr = o.ppk ? zusContrib(gross, t.ppkEr) : 0;
+  const ppkEe = o.ppk ? zusContrib(Math.max(0, gross), t.ppkEe) : 0;
+  const rev = gross + ppkEr;
+  const exempt = o.under26 ? Math.max(0, Math.min(rev, t.youthLimit)) : 0;
+  const taxed = rev - exempt;
+  const socialDed = exempt > 0 ? social * taxed / rev : social;
+  const kup = Math.min(o.kupFar ? t.kupFar : t.kup, taxed);
+  const base = Math.max(0, Math.round((Math.round(taxed * 100) - Math.round(socialDed * 100) - Math.round(kup * 100)) / 100));
+  const midTop = t.pitMid ? t.pitMidThreshold! : t.pitThreshold;
+  const low = Math.max(0, Math.min(base, t.pitThreshold));
+  const mid = t.pitMid ? Math.max(0, Math.min(base - low, midTop - Math.max(0, t.pitThreshold))) : 0;
+  const high = base - low - mid;
+  const pit = Math.max(0, Math.round(low * t.pitLow + mid * (t.pitMid ?? 0) + high * t.pitHigh - t.pitReduce));
+  return r2(gross - social - health - pit - ppkEe);
+}
+
 /* Pensja brutto (pełne złote), przy której w pierwszym miesiącu roku zostaje podana kwota na rękę.
    Ludzie znają zwykle kwotę z konta, sprzed progu 120 000 zł, więc liczymy od pierwszego miesiąca. */
 export function grossFromNet(net: number, o: UopOpts = {}) {
-  const first = (g: number) => uop(g, o).months[0];
   let lo = Math.floor(net), hi = Math.ceil(net * 2.5) + 100;
   while (hi - lo > 1) {
     const mid = Math.floor((lo + hi) / 2);
-    if (first(mid) < net) lo = mid; else hi = mid;
+    if (uopFirstMonthNet(mid, o) < net) lo = mid; else hi = mid;
   }
   // Kwota na rękę nie rośnie idealnie równo (podatek zaokrąglany do złotówki), więc sprawdzamy sąsiednie kwoty
   // i bierzemy najbliższą, przy remisie niższą. Dzięki temu 7147,39 zł na rękę daje 10 000 zł, a nie 10 001 zł.
   let best = lo, diff = Infinity;
   for (let g = Math.max(0, lo - 3); g <= hi + 3; g++) {
-    const d = Math.abs(first(g) - net);
+    const d = Math.abs(uopFirstMonthNet(g, o) - net);
     if (d < diff - 1e-9) { best = g; diff = d; }
   }
   return best;
