@@ -906,29 +906,29 @@ export const OFFICIALS_LIVE: Uniformed[] = [
   {
     "slug": "sedzia",
     "name": "sędzia",
-    "checked": "2026-11-23",
+    "checked": "2026-12-31",
     "answer": {
       "label": "Sędzia sądu rejonowego na start",
-      "value": "17 934,69 zł",
+      "value": "18 927,92 zł",
       "unit": "brutto",
       "rows": [
         {
           "k": "Na rękę średnio",
-          "v": "12 960 zł"
+          "v": "13 550 zł"
         },
         {
           "k": "Sąd okręgowy na start",
-          "v": "20 646,77 zł"
+          "v": "21 790,19 zł"
         },
         {
           "k": "Sąd apelacyjny, najwyższa stawka",
-          "v": "28 258,07 zł"
+          "v": "29 823,01 zł"
         }
       ]
     },
     "start": {
-      "heading": "Pensja sędziego w 2026",
-      "lead": "Pensja zasadnicza brutto miesięcznie: mnożnik z ustawy razy podstawa 8748,63 zł, bez dodatków.",
+      "heading": "Pensja sędziego w 2027",
+      "lead": "Pensja zasadnicza brutto miesięcznie: mnożnik z ustawy razy podstawa 9233,13 zł, bez dodatków.",
       "cols": [
         "Brutto"
       ],
@@ -936,55 +936,55 @@ export const OFFICIALS_LIVE: Uniformed[] = [
         {
           "label": "Sąd rejonowy, stawka 1 (na start)",
           "values": [
-            17934.69
+            18927.92
           ],
-          "sub": "Na rękę średnio 12 960 zł"
+          "sub": "Na rękę średnio 13 550 zł"
         },
         {
           "label": "Sąd rejonowy, stawka 2 (po 5 latach)",
           "values": [
-            18984.53
+            20035.89
           ]
         },
         {
           "label": "Sąd rejonowy, stawka 3 (po 10 latach)",
           "values": [
-            19946.88
+            21051.54
           ]
         },
         {
           "label": "Sąd rejonowy, stawka 5 (najwyższa)",
           "values": [
-            21871.58
+            23082.83
           ]
         },
         {
           "label": "Sąd okręgowy, stawka 4 (na start)",
           "values": [
-            20646.77
+            21790.19
           ]
         },
         {
           "label": "Sąd okręgowy, stawka 8 (najwyższa)",
           "values": [
-            25546
+            26960.74
           ]
         },
         {
           "label": "Sąd apelacyjny, stawka 7 (na start)",
           "values": [
-            24058.73
+            25391.11
           ]
         },
         {
           "label": "Sąd apelacyjny, stawka 10 (najwyższa)",
           "values": [
-            28258.07
+            29823.01
           ],
-          "sub": "Na rękę średnio 19 050 zł"
+          "sub": "Na rękę średnio 19 980 zł"
         }
       ],
-      "note": "Podstawa na 2026 rok to przeciętne wynagrodzenie w drugim kwartale 2025 roku, 8748,63 zł (komunikat Prezesa GUS). Mnożniki od 2,05 do 3,23 są w załączniku do ustawy o ustroju sądów powszechnych."
+      "note": "Podstawa na 2027 rok to przeciętne wynagrodzenie w drugim kwartale 2026 roku, 9233,13 zł (komunikat Prezesa GUS). Mnożniki od 2,05 do 3,23 są w załączniku do ustawy o ustroju sądów powszechnych."
     },
     "factors": [
       "Rodzaj sądu. Sędzia sądu rejonowego zaczyna od stawki pierwszej, okręgowego od czwartej, a apelacyjnego od siódmej (art. 91a ustawy).",
@@ -999,8 +999,8 @@ export const OFFICIALS_LIVE: Uniformed[] = [
         "url": "https://eli.gov.pl/eli/DU/2024/334/ogl"
       },
       {
-        "name": "Komunikat Prezesa GUS z 8 sierpnia 2025 r. w sprawie przeciętnego wynagrodzenia w drugim kwartale 2025 r.: 8748,63 zł (M.P. 2025 poz. 743)",
-        "url": "https://eli.gov.pl/eli/MP/2025/743/ogl"
+        "name": "Komunikat Prezesa GUS z 10 sierpnia 2026 r. w sprawie przeciętnego wynagrodzenia w drugim kwartale 2026 r.: 9233,13 zł (M.P. 2026 poz. 779)",
+        "url": "https://eli.gov.pl/eli/MP/2026/779/ogl"
       },
       {
         "name": "Ustawa o podatku dochodowym od osób fizycznych, tekst jednolity Dz.U. 2026 poz. 592 (art. 27 ust. 1: podatek 12% do 120 000 zł dochodu w roku i 32% powyżej)",
@@ -1011,35 +1011,35 @@ export const OFFICIALS_LIVE: Uniformed[] = [
         "url": "https://eli.gov.pl/eli/DU/2025/1461/ogl"
       }
     ],
-    "sourcesIntro": "Nie podajemy tu mediany jak przy innych zawodach. Pensje sędziów, prokuratorów i kuratorów zawodowych ustalają ustawy i rozporządzenia, więc pokazujemy kwoty wprost z przepisów na 2026 rok.",
+    "sourcesIntro": "Nie podajemy tu mediany jak przy innych zawodach. Pensje sędziów i prokuratorów ustalają ustawy i rozporządzenia, więc pokazujemy kwoty wprost z przepisów na 2027 rok.",
     "heroNote": "Kwoty z ustawy o ustroju sądów powszechnych i komunikatu GUS."
   },
   {
     "slug": "prokurator",
     "name": "prokurator",
-    "checked": "2026-11-23",
+    "checked": "2026-12-31",
     "answer": {
       "label": "Prokurator w prokuraturze rejonowej, na start",
-      "value": "17 934,69 zł",
+      "value": "18 927,92 zł",
       "unit": "brutto",
       "rows": [
         {
           "k": "Na rękę średnio",
-          "v": "12 960 zł"
+          "v": "13 550 zł"
         },
         {
           "k": "Prokuratura okręgowa na start",
-          "v": "20 646,77 zł"
+          "v": "21 790,19 zł"
         },
         {
           "k": "Prokuratura regionalna, najwyższa stawka",
-          "v": "28 258,07 zł"
+          "v": "29 823,01 zł"
         }
       ]
     },
     "start": {
-      "heading": "Zarobki prokuratora w 2026",
-      "lead": "Pensja zasadnicza brutto miesięcznie: mnożnik z rozporządzenia razy podstawa 8748,63 zł, bez dodatków.",
+      "heading": "Zarobki prokuratora w 2027",
+      "lead": "Pensja zasadnicza brutto miesięcznie: mnożnik z rozporządzenia razy podstawa 9233,13 zł, bez dodatków.",
       "cols": [
         "Brutto"
       ],
@@ -1047,49 +1047,49 @@ export const OFFICIALS_LIVE: Uniformed[] = [
         {
           "label": "Prokuratura rejonowa, stawka 1 (na start)",
           "values": [
-            17934.69
+            18927.92
           ],
-          "sub": "Na rękę średnio 12 960 zł"
+          "sub": "Na rękę średnio 13 550 zł"
         },
         {
           "label": "Prokuratura rejonowa, stawka 2 (po 5 latach)",
           "values": [
-            18984.53
+            20035.89
           ]
         },
         {
           "label": "Prokuratura rejonowa, stawka 5 (najwyższa)",
           "values": [
-            21871.58
+            23082.83
           ]
         },
         {
           "label": "Prokuratura okręgowa, stawka 4 (na start)",
           "values": [
-            20646.77
+            21790.19
           ]
         },
         {
           "label": "Prokuratura okręgowa, stawka 8 (najwyższa)",
           "values": [
-            25546
+            26960.74
           ]
         },
         {
           "label": "Prokuratura regionalna, stawka 7 (na start)",
           "values": [
-            24058.73
+            25391.11
           ]
         },
         {
           "label": "Prokuratura regionalna, stawka 10 (najwyższa)",
           "values": [
-            28258.07
+            29823.01
           ],
-          "sub": "Na rękę średnio 19 050 zł"
+          "sub": "Na rękę średnio 19 980 zł"
         }
       ],
-      "note": "Podstawa na 2026 rok to przeciętne wynagrodzenie w drugim kwartale 2025 roku, 8748,63 zł (art. 123 Prawa o prokuraturze). Mnożniki od 2,05 do 3,23 są w rozporządzeniu Rady Ministrów, te same co u sędziów."
+      "note": "Podstawa na 2027 rok to przeciętne wynagrodzenie w drugim kwartale 2026 roku, 9233,13 zł (art. 123 Prawa o prokuraturze). Mnożniki od 2,05 do 3,23 są w rozporządzeniu Rady Ministrów, te same co u sędziów."
     },
     "factors": [
       "Szczebel prokuratury. Prokurator w prokuraturze rejonowej zaczyna od stawki pierwszej, w okręgowej od czwartej, a w regionalnej od siódmej (art. 124 § 3).",
@@ -1108,8 +1108,8 @@ export const OFFICIALS_LIVE: Uniformed[] = [
         "url": "https://eli.gov.pl/eli/DU/2023/1656/ogl"
       },
       {
-        "name": "Komunikat Prezesa GUS z 8 sierpnia 2025 r. w sprawie przeciętnego wynagrodzenia w drugim kwartale 2025 r.: 8748,63 zł (M.P. 2025 poz. 743)",
-        "url": "https://eli.gov.pl/eli/MP/2025/743/ogl"
+        "name": "Komunikat Prezesa GUS z 10 sierpnia 2026 r. w sprawie przeciętnego wynagrodzenia w drugim kwartale 2026 r.: 9233,13 zł (M.P. 2026 poz. 779)",
+        "url": "https://eli.gov.pl/eli/MP/2026/779/ogl"
       },
       {
         "name": "Ustawa o podatku dochodowym od osób fizycznych, tekst jednolity Dz.U. 2026 poz. 592 (art. 27 ust. 1: podatek 12% do 120 000 zł dochodu w roku i 32% powyżej)",
@@ -1120,7 +1120,7 @@ export const OFFICIALS_LIVE: Uniformed[] = [
         "url": "https://eli.gov.pl/eli/DU/2025/1461/ogl"
       }
     ],
-    "sourcesIntro": "Nie podajemy tu mediany jak przy innych zawodach. Pensje sędziów, prokuratorów i kuratorów zawodowych ustalają ustawy i rozporządzenia, więc pokazujemy kwoty wprost z przepisów na 2026 rok.",
+    "sourcesIntro": "Nie podajemy tu mediany jak przy innych zawodach. Pensje sędziów i prokuratorów ustalają ustawy i rozporządzenia, więc pokazujemy kwoty wprost z przepisów na 2027 rok.",
     "heroNote": "Kwoty z Prawa o prokuraturze, rozporządzenia Rady Ministrów i komunikatu GUS."
   },
   {
