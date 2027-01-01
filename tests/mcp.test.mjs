@@ -1551,6 +1551,34 @@ test('MCP accepts clarified scope, avoids a repeated question and distinguishes 
   assert.equal(broadenedAverage.data.intent, 'regional_pay');
   assert.match(broadenedAverage.explanation, /broader data region.*Łódzkie/i);
 
+  for (const [query, region, code, roleSlug, matchQuality, expectedAmbiguous] of [
+    ['barman w Bar woj. lubuskie', 'lubuskie', '513', 'barman', 'alias', undefined],
+    ['aktor w Tor woj. lubuskie', 'lubuskie', '265', 'aktor', 'alias', undefined],
+    ['helpdesk w Hel woj. pomorskie', 'pomorskie', '351', null, 'alias', false],
+    ['redaktor w Reda woj. pomorskie', 'pomorskie', '264', null, 'alias', false],
+  ]) {
+    const { envelope } = await callRegionalTool('find_occupation', { query });
+    assert.equal(envelope.data.matches[0]?.code, code, query);
+    assert.equal(envelope.data.matches[0]?.roleSlug, roleSlug, query);
+    assert.equal(envelope.data.matches[0]?.matchQuality, matchQuality, query);
+    assert.equal(envelope.data.detectedContext.region, region, query);
+    assert.equal(envelope.nextSteps[0].arguments.region, region, query);
+    if (expectedAmbiguous !== undefined) {
+      assert.equal(envelope.data.ambiguous, expectedAmbiguous, query);
+    }
+  }
+
+  const { envelope: broadenedOverlappingAverage } = await callRegionalTool('find_occupation', {
+    query: 'Średnia pensja w Sred, woj. lubuskie',
+  });
+  assert.equal(broadenedOverlappingAverage.data.intent, 'regional_pay');
+  assert.match(broadenedOverlappingAverage.explanation, /broader data region.*Lubuskie/i);
+
+  const { envelope: broadenedOverlappingMedian } = await callRegionalTool('find_occupation', {
+    query: 'Mediana pensji w Med, woj. lubuskie',
+  });
+  assert.equal(broadenedOverlappingMedian.data.intent, 'median_pay');
+
   for (const region of ['Augsburg', 'Warszawa czy Augsburg']) {
     const { rawResult, envelope } = await callRegionalTool('get_occupation_salary', { code: '222', region });
     assert.equal(rawResult.isError, true);
