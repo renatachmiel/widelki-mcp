@@ -300,6 +300,17 @@ const NOTICE_ERRORS: Record<string, string> = {
   priorTo: 'Enter an end date (YYYY-MM-DD) from the start of the period to deliveredOn in to',
 };
 
+function parseIsoDate(value: unknown, error: string): number {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    throw new ToolInputError(error);
+  }
+  const parsed = Date.parse(`${value}T00:00:00Z`);
+  if (!Number.isFinite(parsed) || new Date(parsed).toISOString().slice(0, 10) !== value) {
+    throw new ToolInputError(error);
+  }
+  return parsed;
+}
+
 function parsePriorPeriods(value: unknown): PriorPeriod[] {
   if (value === undefined) return [];
   if (!Array.isArray(value) || value.length > MAX_PRIOR_PERIODS) {
@@ -311,6 +322,11 @@ function parsePriorPeriods(value: unknown): PriorPeriod[] {
     }
     const period = item as Args;
     assertAllowedKeys(period, ['from', 'to', 'kind'], `priorPeriods[${i}]`);
+    const from = parseIsoDate(period.from, `${NOTICE_ERRORS.priorFrom} of priorPeriods[${i}].`);
+    const to = parseIsoDate(period.to, `${NOTICE_ERRORS.priorTo} of priorPeriods[${i}].`);
+    if (from > to) {
+      throw new ToolInputError(`${NOTICE_ERRORS.priorTo} of priorPeriods[${i}].`);
+    }
     return {
       from: period.from as string,
       to: period.to as string,
@@ -320,6 +336,12 @@ function parsePriorPeriods(value: unknown): PriorPeriod[] {
 }
 
 const NOTICE_DATES = ['deliveredOn', 'startedOn', 'contractEndsOn', 'agreedEndOn'] as const;
+const NOTICE_DATE_ERRORS: Record<(typeof NOTICE_DATES)[number], string> = {
+  deliveredOn: NOTICE_ERRORS.delivered,
+  startedOn: NOTICE_ERRORS.start,
+  contractEndsOn: NOTICE_ERRORS.contractEnd,
+  agreedEndOn: NOTICE_ERRORS.agreedEnd,
+};
 
 export function calculateNoticePeriod(args: Args): Envelope {
   assertAllowedKeys(
@@ -328,9 +350,10 @@ export function calculateNoticePeriod(args: Args): Envelope {
     'calculate_notice_period',
   );
   const contract = parseChoice(args.contract, 'contract', keysOf(CONTRACTS));
+  const parsedDates: Partial<Record<(typeof NOTICE_DATES)[number], number>> = {};
   for (const field of NOTICE_DATES) {
-    if (args[field] !== undefined && typeof args[field] !== 'string') {
-      throw new ToolInputError(`Enter a date in ${field} (YYYY-MM-DD).`);
+    if (args[field] !== undefined) {
+      parsedDates[field] = parseIsoDate(args[field], NOTICE_DATE_ERRORS[field]);
     }
   }
   const shorten = args.employerShortensToMonths;
@@ -348,7 +371,14 @@ export function calculateNoticePeriod(args: Args): Envelope {
     ['priorPeriods', 'servedSixMonths', 'servedThreeYears', 'employerShortensToMonths'],
     'does not apply to a trial contract, where notice depends only on trialLength.',
   );
-  rejectUnless(args.agreedEndOn === undefined, ['employerShortensToMonths'], 'cannot be combined with agreedEndOn.');
+  rejectUnless(
+    args.agreedEndOn === undefined,
+    ['priorPeriods', 'servedSixMonths', 'servedThreeYears', 'trialLength', 'employerShortensToMonths'],
+    'cannot be combined with agreedEndOn.',
+  );
+  if (parsedDates.startedOn !== undefined && parsedDates.deliveredOn !== undefined && parsedDates.startedOn > parsedDates.deliveredOn) {
+    throw new ToolInputError(NOTICE_ERRORS['delivered,start']);
+  }
   const confirmed = (field: 'servedSixMonths' | 'servedThreeYears') =>
     args[field] === undefined ? undefined : parseOptionalBool(args[field], false, field);
 
