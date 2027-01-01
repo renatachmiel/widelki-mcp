@@ -2,13 +2,17 @@
 
 import { SERVER_INSTRUCTIONS } from './instructions.ts';
 import { TOOLS, executeMcpTool, toolInputFailurePayload } from './tools.ts';
-import { ERROR_DISCLAIMER, MAX_KEY_LENGTH, ToolInputError, serviceProvenance, withUtm } from './envelope.ts';
+import { ERROR_DISCLAIMER, MAX_KEY_LENGTH, SITE_ORIGIN, ToolInputError, serviceProvenance, withUtm } from './envelope.ts';
 
 export const SERVER_INFO = {
   name: 'widelkiplacowe-mcp',
   title: 'Widełki Płacowe – Polish salary data and net pay calculator',
-  version: '0.2.1',
+  version: '2.0.0',
+  icons: [{ src: `${SITE_ORIGIN}/img/widelki-ikona-512.png`, mimeType: 'image/png', sizes: ['512x512'] }],
 } as const;
+
+// Clients that look for a favicon on the connector's host get the site's icon.
+const FAVICON_PATHS = ['/favicon.ico', '/favicon.svg'];
 
 export const SUPPORTED_PROTOCOL_VERSIONS = [
   '2025-11-25',
@@ -319,6 +323,10 @@ export default {
 
     if (method === 'OPTIONS') {
       return emptyResponse(204);
+    }
+
+    if (FAVICON_PATHS.includes(path) && (method === 'GET' || method === 'HEAD')) {
+      return emptyResponse(302, undefined, { Location: `${SITE_ORIGIN}${path}` });
     }
 
     const isMetadataPath = path === '/' || path === '/health';

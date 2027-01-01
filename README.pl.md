@@ -27,7 +27,7 @@ Adres: `https://mcp.widelkiplacowe.pl/mcp`. Połączenie przez Streamable HTTP, 
 
 Na próbę zapytaj: „Użyj Widełek Płacowych. Ile zostanie na rękę z 8 000 zł brutto na etacie w 2026 roku? Pokaż styczeń i średnią miesięczną z całego roku”. Rozwiń wywołanie narzędzia, żeby zobaczyć kwoty i ich źródło.
 
-## Cztery narzędzia
+## Jedenaście narzędzi
 
 Od wersji 0.2.0 nazwy narzędzi, parametry, opisy i komunikaty serwera są po angielsku. Zawodów nadal możesz szukać po polsku i angielsku, np. wpisując `programista` albo `software engineer`. Nazwy zawodów i źródeł zostają w oryginale.
 
@@ -37,6 +37,13 @@ Od wersji 0.2.0 nazwy narzędzi, parametry, opisy i komunikaty serwera są po an
 | `get_occupation_salary` | Pokazuje decyle GUS, szacunki płac i – dla wybranych stanowisk – stawki z przepisów. | Jaka była mediana w znalezionym zawodzie? Jakie widełki szacujecie dla seniora w Warszawie? |
 | `calculate_net_pay` | Liczy wypłaty na etacie miesiąc po miesiącu i koszt firmy w 2026 lub 2027 roku. Działa też w drugą stronę, od styczniowej wypłaty na rękę. | Ile brutto na umowie da mi 7 000 zł na rękę w styczniu 2027 roku bez PPK? |
 | `compare_contracts` | Porównuje etat, B2B i umowę zlecenie według stawek na 2026 lub 2027 rok. Liczy też, ile trzeba zafakturować na B2B, żeby zostało tyle samo co na etacie. | Porównaj 10 000 zł brutto na etacie z fakturą na 13 000 zł netto bez VAT miesięcznie. |
+| `calculate_sick_pay` | Liczy wynagrodzenie chorobowe i wypłatę na rękę w miesiącu z L4. | Ile mniej dostanę na rękę po 10 dniach L4 przy 6 000 zł brutto? |
+| `calculate_maternity_pay` | Liczy miesięczny zasiłek macierzyński i rodzicielski w obu wariantach. | Ile wyniesie macierzyński przy 6 000 zł brutto? |
+| `calculate_annual_leave` | Podaje wymiar urlopu i ekwiwalent za niewykorzystane dni. | Ile dostanę za 10 dni niewykorzystanego urlopu przy 6 000 zł brutto? |
+| `calculate_notice_period` | Podaje okres wypowiedzenia i ostatni dzień umowy. | Pracuję od 1 stycznia 2024 r., wypowiedzenie dałem 11 grudnia 2026 r. Kiedy kończy się umowa? |
+| `calculate_severance` | Liczy odprawę przy zwolnieniu albo emerytalną, brutto i na rękę. | Jaka odprawa należy się po 5 latach przy 8 000 zł brutto, gdy firma likwiduje stanowisko? |
+| `calculate_overtime` | Liczy nadgodziny i dodatek nocny w wybranym miesiącu. | Ile dostanę za 10 nadgodzin w listopadzie 2027 r. przy 6 000 zł brutto? |
+| `adjust_pay_for_inflation` | Pokazuje, ile dawna pensja powinna wynosić dziś według cen i płac z GUS. | Od 2020 roku zarabiam 6 000 zł brutto. Ile to powinno być teraz? |
 
 Przy pytaniu o zawód najpierw wywołaj `find_occupation`, a otrzymany `slug` lub `code` przekaż do `get_occupation_salary`. Gdy pasują dwa stanowiska, dopytaj użytkownika, o które chodzi.
 
@@ -48,6 +55,15 @@ Przykładowe argumenty `tools/call`:
 - `get_occupation_salary`: `{"code":"251","level":"typical"}`
 - `calculate_net_pay`: `{"amount":7000,"mode":"net","year":2027,"ppk":false}`. Jeśli podajesz kwotę brutto, użyj `"mode":"gross"`.
 - `compare_contracts`: `{"year":2027,"gross":10000,"b2bRate":13000,"b2bForm":"flat_rate","b2bFlatRate":0.12,"b2bSocialInsurance":"full","mandateGross":9000}`
+- `calculate_sick_pay`: `{"monthlyGross":6000,"sickDays":10}`
+- `calculate_maternity_pay`: `{"monthlyGross":6000}`
+- `calculate_annual_leave`: `{"yearsWorked":6,"education":"general_secondary","monthlyGross":6000,"unusedDays":10}`
+- `calculate_notice_period`: `{"contract":"permanent","startedOn":"2024-01-01","deliveredOn":"2026-12-11"}`
+- `calculate_severance`: `{"type":"redundancy","monthlyGross":8000,"yearsWithEmployer":5}`
+- `calculate_overtime`: `{"monthlyGross":6000,"month":11,"hours50":10}`
+- `adjust_pay_for_inflation`: `{"monthlyGross":6000,"sinceYear":2020}`
+
+Siedem kalkulatorów dodanych w wersji 2.0.0 dotyczy umowy o pracę. Tam, gdzie jest parametr `year`, możesz podać `2026` albo `2027`; domyślnie liczymy dla `2027`.
 
 Porównanie umów obsługuje parametr `year` (`2026` lub `2027`) i domyślnie przyjmuje `2027`, gdy `year` zostanie pominięty. Dla ryczałtu B2B (`flat_rate`) w 2027 roku składka zdrowotna jest szacowana na podstawie przeciętnego wynagrodzenia z IV kwartału 2025 (9 228,64 zł), dopóki GUS nie ogłosi danych za IV kwartał 2026 pod koniec stycznia 2027. Dodatkowe pole `uop.netAvgMonthly2027` dotyczy wyłącznie etatu. W `compare_contracts` zamiast kwoty brutto (`gross`) możesz podać styczniową wypłatę na rękę (`employmentNet`). Pozostałe wartości `b2bForm` to `flat_tax` (podatek liniowy) i `progressive` (skala). W `b2bSocialInsurance` możesz też wybrać `reduced` (preferencyjny ZUS) albo `start_relief` (ulga na start). Opcje umowy zlecenia ustawisz przez `mandateSick`, `mandatePit2`, `mandateStudent` i `mandateUnder26`. W obu kalkulatorach włączysz podwyższone koszty uzyskania przychodu na etacie przez `higherDeductibleExpenses`.
 
@@ -108,7 +124,7 @@ npm run smoke
 
 Kod Workera rozwijamy tutaj, w `mcp/`. Wspólne moduły obliczeń i dane pochodzą ze strony. Automat otwiera PR z dokładną kopią zatwierdzonych plików z `src/lib/`, `src/data/` oraz `public/data/gus-2024.json` i `public/data/oferty.json`. Nie kopiuj ani nie poprawiaj tych plików ręcznie. CI sprawdza na 20 kwotach, czy wyniki zgadzają się co do grosza. Więcej: [jak pomóc w projekcie](CONTRIBUTING.md).
 
-Wydania serwera numerujemy zgodnie z [SemVer](https://semver.org/); `0.x` to seria początkowa. Zobacz [historię zmian](CHANGELOG.md). Kod: [MIT](LICENSE). Dane opracowane przez projekt: [CC BY 4.0](LICENSE-DATA), z podaniem źródła i zachowaniem praw dostawców danych pierwotnych.
+Wydania serwera numerujemy zgodnie z [SemVer](https://semver.org/). Zobacz [historię zmian](CHANGELOG.md). Kod: [MIT](LICENSE). Dane opracowane przez projekt: [CC BY 4.0](LICENSE-DATA), z podaniem źródła i zachowaniem praw dostawców danych pierwotnych.
 
 ## Co jest dopiero w planie
 
