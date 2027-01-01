@@ -3985,7 +3985,17 @@ test('Region normalization resolves spaced, en-dashed, inflected, English, and q
     ['warmińsko\u2013mazurskie', 'warmińsko-mazurskie'],
     ['warmińsko mazurskim', 'warmińsko-mazurskie'],
     ['kuyavian pomeranian', 'kujawsko-pomorskie'],
+    ['Kuyavia-Pomerania', 'kujawsko-pomorskie'],
+    ['Kuyavia Pomerania', 'kujawsko-pomorskie'],
+    ['Kuyavia and Pomerania', 'kujawsko-pomorskie'],
+    ['Kuyavia-Pomerania Voivodeship', 'kujawsko-pomorskie'],
+    ['Kuyavia and Pomerania Province', 'kujawsko-pomorskie'],
     ['warmian masurian', 'warmińsko-mazurskie'],
+    ['Warmia-Masuria', 'warmińsko-mazurskie'],
+    ['Warmia Masuria', 'warmińsko-mazurskie'],
+    ['Warmia and Masuria', 'warmińsko-mazurskie'],
+    ['Warmia-Masuria Voivodeship', 'warmińsko-mazurskie'],
+    ['Warmia and Masuria Province', 'warmińsko-mazurskie'],
     ['Praga Północ', 'warszawa'],
     ['Praga Południe', 'warszawa'],
     ['Bielsko Biała', 'śląskie'],
@@ -4023,6 +4033,11 @@ test('Region normalization resolves spaced, en-dashed, inflected, English, and q
     ['Poznań w Wielkopolsce', 'wielkopolskie'],
     ['Katowice, Śląsk', 'śląskie'],
     ['Katowice na Śląsku', 'śląskie'],
+    ['Górny Śląsk', 'śląskie'],
+    ['na Górnym Śląsku', 'śląskie'],
+    ['Górnego Śląska', 'śląskie'],
+    ['Katowice, Górny Śląsk', 'śląskie'],
+    ['Katowice na Górnym Śląsku', 'śląskie'],
     ['Gdańsk, Pomorze', 'pomorskie'],
     ['Gdańsk na Pomorzu', 'pomorskie'],
     ['Gdańsk, Trójmiasto', 'pomorskie'],
@@ -4045,6 +4060,10 @@ test('Region normalization resolves spaced, en-dashed, inflected, English, and q
     ['Kraków, małopolskie, Polska', 'małopolskie'],
     ['Bydgoszcz, woj. kujawsko pomorskie', 'kujawsko-pomorskie'],
     ['Bydgoszcz, Kuyavian-Pomeranian province', 'kujawsko-pomorskie'],
+    ['Bydgoszcz, Kuyavia-Pomerania', 'kujawsko-pomorskie'],
+    ['Bydgoszcz, Kuyavia and Pomerania', 'kujawsko-pomorskie'],
+    ['Olsztyn, Warmia-Masuria', 'warmińsko-mazurskie'],
+    ['Olsztyn, Warmia and Masuria', 'warmińsko-mazurskie'],
     ['Radom, mazowieckie-reg', 'mazowieckie-reg'],
   ]) {
     const { rawResult, envelope } = await callToolHttp('get_occupation_salary', {
@@ -4065,7 +4084,7 @@ test('Region normalization resolves spaced, en-dashed, inflected, English, and q
   }
 
   // Cross-voivodeship city + macro-region pairs and genuine multi-city pairs must still fail as multi-region.
-  for (const multiRegion of ['Kraków, Pomorze', 'Gdańsk i Gdynia']) {
+  for (const multiRegion of ['Kraków, Pomorze', 'Gdańsk i Gdynia', 'Kraków, Górny Śląsk']) {
     const { rawResult, envelope } = await callToolHttp('get_occupation_salary', {
       slug: 'programista',
       region: multiRegion,
@@ -6334,6 +6353,24 @@ test('All 16 official English voivodeship names, common English aliases, and met
     ['Tri-City', 'pomorskie'],
     ['Tri City', 'pomorskie'],
     ['Holy Cross Voivodeship', 'świętokrzyskie'],
+    ['Kuyavia-Pomerania', 'kujawsko-pomorskie'],
+    ['Kuyavia-Pomerania Voivodeship', 'kujawsko-pomorskie'],
+    ['Kuyavia-Pomerania Province', 'kujawsko-pomorskie'],
+    ['Kuyavia Pomerania', 'kujawsko-pomorskie'],
+    ['Kuyavia Pomerania Voivodeship', 'kujawsko-pomorskie'],
+    ['Kuyavia Pomerania Province', 'kujawsko-pomorskie'],
+    ['Kuyavia and Pomerania', 'kujawsko-pomorskie'],
+    ['Kuyavia and Pomerania Voivodeship', 'kujawsko-pomorskie'],
+    ['Kuyavia and Pomerania Province', 'kujawsko-pomorskie'],
+    ['Warmia-Masuria', 'warmińsko-mazurskie'],
+    ['Warmia-Masuria Voivodeship', 'warmińsko-mazurskie'],
+    ['Warmia-Masuria Province', 'warmińsko-mazurskie'],
+    ['Warmia Masuria', 'warmińsko-mazurskie'],
+    ['Warmia Masuria Voivodeship', 'warmińsko-mazurskie'],
+    ['Warmia Masuria Province', 'warmińsko-mazurskie'],
+    ['Warmia and Masuria', 'warmińsko-mazurskie'],
+    ['Warmia and Masuria Voivodeship', 'warmińsko-mazurskie'],
+    ['Warmia and Masuria Province', 'warmińsko-mazurskie'],
   ];
 
   for (const [alias, expectedSlug] of commonAliases) {
@@ -6357,6 +6394,32 @@ test('All 16 official English voivodeship names, common English aliases, and met
     assert.equal(salaryRes.envelope.data.bandEstimate.highGross, canonical.highGross, `highGross: ${alias}`);
   }
 
+  // Polish Górny Śląsk inflections resolve cleanly in find_occupation and get_occupation_salary.
+  {
+    const canonical = await getCanonicalBand('śląskie');
+    for (const [query, region] of [
+      ['programista Górny Śląsk', 'Górny Śląsk'],
+      ['programista na Górnym Śląsku', 'na Górnym Śląsku'],
+      ['programista z Górnego Śląska', 'Górnego Śląska'],
+    ]) {
+      const findRes = await callToolHttp('find_occupation', { query });
+      assert.equal(findRes.rawResult.isError, undefined, `find_occupation: ${query}`);
+      assert.notEqual(findRes.envelope.data.intent, 'clarify_region', `find_occupation: ${query}`);
+      assert.equal(findRes.envelope.data.detectedContext.region, 'śląskie', `find_occupation: ${query}`);
+      assert.ok(findRes.envelope.data.matches.length > 0, `find_occupation: ${query}`);
+
+      const salaryRes = await callToolHttp('get_occupation_salary', {
+        slug: 'programista',
+        region,
+      });
+      assert.equal(salaryRes.rawResult.isError, undefined, `get_occupation_salary: ${region}`);
+      assert.equal(salaryRes.envelope.data.bandEstimate.region, 'śląskie', `get_occupation_salary: ${region}`);
+      assert.equal(salaryRes.envelope.data.bandEstimate.lowGross, canonical.lowGross, `lowGross: ${region}`);
+      assert.equal(salaryRes.envelope.data.bandEstimate.midGross, canonical.midGross, `midGross: ${region}`);
+      assert.equal(salaryRes.envelope.data.bandEstimate.highGross, canonical.highGross, `highGross: ${region}`);
+    }
+  }
+
   // Combined city/metro + voivodeship inputs resolve as a single region.
   const combinedCases = [
     ['Gdańsk, Pomeranian Voivodeship', 'pomorskie'],
@@ -6367,6 +6430,12 @@ test('All 16 official English voivodeship names, common English aliases, and met
     ['Rzeszów, Subcarpathian Voivodeship', 'podkarpackie'],
     ['Zielona Góra, Lubusz Voivodeship', 'lubuskie'],
     ['Katowice, Upper Silesia', 'śląskie'],
+    ['Katowice, Górny Śląsk', 'śląskie'],
+    ['Katowice na Górnym Śląsku', 'śląskie'],
+    ['Bydgoszcz, Kuyavia-Pomerania', 'kujawsko-pomorskie'],
+    ['Bydgoszcz, Kuyavia and Pomerania', 'kujawsko-pomorskie'],
+    ['Olsztyn, Warmia-Masuria', 'warmińsko-mazurskie'],
+    ['Olsztyn, Warmia and Masuria', 'warmińsko-mazurskie'],
   ];
 
   for (const [region, expectedSlug] of combinedCases) {
