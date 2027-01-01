@@ -133,6 +133,12 @@ test('severance: statutory months, the cap and senior relief', async () => {
   const retired = async (args) => (await ok('calculate_severance', { type: 'retirement', ...args }, '/odprawa-emerytalna/')).data;
   subset(await retired({ monthlyGross: 8000 }), { months: 1, gross: 8000, takeHome: 7040 });
   subset(await retired({ monthlyGross: 20000, retirementMonths: 6, seniorRelief: true }), { gross: 120000, tax: 4137 }); // (120,000 − 85,528) × 12%
+  // Tax base rounded to full PLN before PIT (art. 63 § 1 Ordynacji podatkowej).
+  subset(await retired({ monthlyGross: 4951.56, taxRate: 32 }), { gross: 4951.56, tax: 1585, takeHome: 3366.56 });
+  subset(await retired({ monthlyGross: 4954.17, taxRate: 12 }), { gross: 4954.17, tax: 594, takeHome: 4360.17 });
+  subset(await pay({ yearsWithEmployer: 1, monthlyGross: 4951.56, taxRate: 32 }), { gross: 4951.56, tax: 1585, takeHome: 3366.56 });
+  subset(await retired({ monthlyGross: 85528, seniorRelief: true }), { gross: 85528, tax: 0, takeHome: 85528 });
+  subset(await retired({ monthlyGross: 15080.37, retirementMonths: 6, seniorRelief: true }), { gross: 90482.22, tax: 594, takeHome: 89888.22 });
   await fails('calculate_severance', { type: 'redundancy', monthlyGross: 8000 }, /yearsWithEmployer/);
   await fails('calculate_severance', { type: 'redundancy', monthlyGross: 8000, yearsWithEmployer: 3, seniorRelief: true }, /only to type "retirement"/);
   await fails('calculate_severance', { type: 'retirement', monthlyGross: 8000, retirementMonths: 4 }, /1, 2, 3 or 6/);
