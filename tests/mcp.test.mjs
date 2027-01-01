@@ -6887,3 +6887,146 @@ test('lowercase town names and an unknown place next to a known city still ask f
     assert.equal(envelope.data.intent, 'clarify_region', query);
   }
 });
+
+test('Cached static MCP control responses and metadata routes preserve exact JSON bytes, headers, and ID escaping', async () => {
+  const { serviceProvenance } = await import('../mcp/src/envelope.ts');
+  const { TOOLS } = await import('../mcp/src/tools.ts');
+  const { SERVER_INSTRUCTIONS } = await import('../mcp/src/instructions.ts');
+
+  const expectedService = serviceProvenance();
+  const expectedMeta = { 'widelkiplacowe.pl/provenance': expectedService };
+  const latestVersion = workerModule.SUPPORTED_PROTOCOL_VERSIONS[0];
+
+  const assertJsonHeaders = (res, expectedProtocol) => {
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get('Content-Type'), 'application/json; charset=utf-8');
+    assert.equal(res.headers.get('Access-Control-Allow-Origin'), '*');
+    assert.equal(res.headers.get('Cache-Control'), 'no-store');
+    assert.equal(res.headers.get('X-Content-Type-Options'), 'nosniff');
+    assert.equal(res.headers.get('MCP-Protocol-Version'), expectedProtocol);
+  };
+
+  // 1. initialize across all 4 supported protocol versions (cold + warm) and unknown version fallback
+  for (const version of workerModule.SUPPORTED_PROTOCOL_VERSIONS) {
+    for (const id of [1, `init-${version}`]) {
+      const res = await mcpPost({
+        jsonrpc: '2.0',
+        id,
+        method: 'initialize',
+        params: { protocolVersion: version, capabilities: {} },
+      });
+      assertJsonHeaders(res, version);
+      const raw = await res.text();
+      const expected = JSON.stringify({
+        jsonrpc: '2.0',
+        id,
+        result: {
+          protocolVersion: version,
+          capabilities: { tools: { listChanged: false } },
+          serverInfo: workerModule.SERVER_INFO,
+          instructions: SERVER_INSTRUCTIONS,
+          _meta: expectedMeta,
+        },
+      });
+      assert.equal(raw, expected, `initialize parity mismatch for ${version} (id=${JSON.stringify(id)})`);
+    }
+  }
+
+  const fallbackInitRes = await mcpPost({
+    jsonrpc: '2.0',
+    id: 'fallback-"id"\\n\t',
+    method: 'initialize',
+    params: { protocolVersion: '2099-12-31-custom-unbounded', capabilities: {} },
+  });
+  assertJsonHeaders(fallbackInitRes, latestVersion);
+  assert.equal(
+    await fallbackInitRes.text(),
+    JSON.stringify({
+      jsonrpc: '2.0',
+      id: 'fallback-"id"\\n\t',
+      result: {
+        protocolVersion: latestVersion,
+        capabilities: { tools: { listChanged: false } },
+        serverInfo: workerModule.SERVER_INFO,
+        instructions: SERVER_INSTRUCTIONS,
+        _meta: expectedMeta,
+      },
+    }),
+  );
+
+  // 2. tools/list, resources/list, prompts/list (cold + warm + special IDs)
+  const staticCases = [
+    ['tools/list', { tools: TOOLS }],
+    ['resources/list', { resources: [] }],
+    ['prompts/list', { prompts: [] }],
+  ];
+  const testIds = [0, 42, '', 'req-1', 'quote"slash\\line\nzażółć'];
+  for (const [method, fields] of staticCases) {
+    for (const id of testIds) {
+      const res = await mcpPost(
+        { jsonrpc: '2.0', id, method },
+        { 'MCP-Protocol-Version': '2025-03-26' },
+      );
+      assertJsonHeaders(res, '2025-03-26');
+      const raw = await res.text();
+      const expected = JSON.stringify({
+        jsonrpc: '2.0',
+        id,
+        result: { ...fields, _meta: expectedMeta },
+      });
+      assert.equal(raw, expected, `${method} parity mismatch for id=${JSON.stringify(id)}`);
+    }
+  }
+
+  // 3. GET / and GET /health (including trailing slash, cold + warm)
+  const expectedMetadata = JSON.stringify({
+    ...expectedService,
+    name: workerModule.SERVER_INFO.name,
+    title: workerModule.SERVER_INFO.title,
+    version: workerModule.SERVER_INFO.version,
+    transport: 'streamable-http',
+    stateless: true,
+    readOnly: true,
+    auth: 'none',
+    mcpEndpoint: '/mcp',
+    supportedProtocolVersions: workerModule.SUPPORTED_PROTOCOL_VERSIONS,
+    tools: TOOLS.map((t) => t.name),
+    siteUrl: withUtm('/'),
+    license: { data: 'CC BY 4.0 (the source page link in url is required)', code: 'MIT' },
+    methodologyUrl: withUtm('/metodologia/'),
+  });
+  for (const urlPath of ['/', '/health', '/health/', '/']) {
+    const res = await worker.fetch(new Request(`https://mcp.widelkiplacowe.pl${urlPath}`, { method: 'GET' }));
+    assertJsonHeaders(res, latestVersion);
+    assert.equal(await res.text(), expectedMetadata, `GET ${urlPath} parity mismatch`);
+  }
+
+  // 4. JSON-RPC batch mixing cached static control methods, notifications, and special IDs
+  const batchRes = await mcpPost([
+    { jsonrpc: '2.0', method: 'notifications/initialized' },
+    { jsonrpc: '2.0', id: 0, method: 'initialize', params: { protocolVersion: '2024-11-05', capabilities: {} } },
+    { jsonrpc: '2.0', id: 'tools:"\\n\u0007', method: 'tools/list' },
+    { jsonrpc: '2.0', id: 99, method: 'resources/list' },
+    { jsonrpc: '2.0', id: '', method: 'prompts/list' },
+  ]);
+  assertJsonHeaders(batchRes, '2024-11-05');
+  const batchRaw = await batchRes.text();
+  const expectedBatch = JSON.stringify([
+    {
+      jsonrpc: '2.0',
+      id: 0,
+      result: {
+        protocolVersion: '2024-11-05',
+        capabilities: { tools: { listChanged: false } },
+        serverInfo: workerModule.SERVER_INFO,
+        instructions: SERVER_INSTRUCTIONS,
+        _meta: expectedMeta,
+      },
+    },
+    { jsonrpc: '2.0', id: 'tools:"\\n\u0007', result: { tools: TOOLS, _meta: expectedMeta } },
+    { jsonrpc: '2.0', id: 99, result: { resources: [], _meta: expectedMeta } },
+    { jsonrpc: '2.0', id: '', result: { prompts: [], _meta: expectedMeta } },
+  ]);
+  assert.equal(batchRaw, expectedBatch);
+});
+
