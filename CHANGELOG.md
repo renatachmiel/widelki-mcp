@@ -4,6 +4,15 @@ This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Added
+
+- `npm run catalog` builds the Claude directory text and the ChatGPT plugin archive from `catalog/`, with the rate year, version and test-case figures filled in by the server's own code.
+- `npm run registry` publishes `server.json` to the Official MCP Registry.
+
+### Changed
+
+- Tool titles, descriptions, default years and server instructions take the year from `getCurrentRatesYear()`.
+
 ## 2.0.1 - 2027-01-01
 
 ### Changed

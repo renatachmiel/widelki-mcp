@@ -1,0 +1,1 @@
+Version 2.0: seven new calculators (sick pay, maternity benefit, annual leave, notice period, severance, overtime, inflation), {{YEAR}} rates by default and a new logo.
