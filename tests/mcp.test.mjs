@@ -74,9 +74,9 @@ test('Registry manifest describes the same version and only the hosted transport
   assert.equal(manifest.title, workerModule.SERVER_INFO.title);
   assert.equal(
     manifest.description,
-    'Polish salary data (GUS), payroll and net pay calculator: UoP, B2B, zlecenie. Zarobki, brutto netto.',
+    'Polish salary data and pay calculators: brutto netto, B2B, L4, urlop, wypowiedzenie, odprawa (GUS).',
   );
-  assert.equal(manifest.description.length, 100);
+  assert.ok(manifest.description.length <= 100);
   assert.deepEqual(manifest.remotes, [{ type: 'streamable-http', url: 'https://mcp.widelkiplacowe.pl/mcp' }]);
   assert.deepEqual(manifest.repository, {
     url: 'https://github.com/renatachmiel/widelki-mcp',
@@ -243,7 +243,7 @@ test('Streamable HTTP negotiation, JSON-RPC batches, protocol errors, and the 64
   const batchMixedBody = await batchMixed.json();
   assert.deepEqual(batchMixedBody.map(({ id }) => id), [201, 202, 203, 204]);
   assert.equal(batchMixedBody[0].id, 201);
-  assert.equal(batchMixedBody[1].result.tools.length, 4);
+  assert.equal(batchMixedBody[1].result.tools.length, 11);
   assert.deepEqual(batchMixedBody[0].result, {});
   assert.equal(batchMixedBody[2].result.isError, true);
   assertProvenance(batchMixedBody[2].result.structuredContent, 2027);
@@ -383,7 +383,9 @@ test('Streamable HTTP negotiation, JSON-RPC batches, protocol errors, and the 64
   assert.equal(healthRes.status, 200);
   const health = await healthRes.json();
   assertProvenance(health, null);
-  assert.deepEqual(health.tools, ['find_occupation', 'get_occupation_salary', 'calculate_net_pay', 'compare_contracts']);
+  assert.deepEqual(health.tools, ['find_occupation', 'get_occupation_salary', 'calculate_net_pay', 'compare_contracts',
+    'calculate_sick_pay', 'calculate_maternity_pay', 'calculate_annual_leave', 'calculate_notice_period', 'calculate_severance', 'calculate_overtime', 'adjust_pay_for_inflation',
+  ]);
   assert.equal(new URL(health.siteUrl).searchParams.get('utm_source'), 'mcp');
 
   const listBody = await (await mcpPost({ jsonrpc: '2.0', id: 303, method: 'tools/list' })).json();
@@ -1402,7 +1404,7 @@ test('Read-only tools keep benign user text as data and omit it from website lin
   });
   const reply = await mcpPost({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
   const { result } = await reply.json();
-  assert.equal(result.tools.length, 4);
+  assert.equal(result.tools.length, 11);
   for (const { annotations } of result.tools) {
     assert.equal(annotations.readOnlyHint, true);
     assert.equal(annotations.destructiveHint, false);
@@ -2276,6 +2278,7 @@ test('English 0.2 tool contract rejects old names and validates follow-up calls'
   const { result: { tools } } = await res.json();
   assert.deepEqual(tools.map(({ name }) => name), [
     'find_occupation', 'get_occupation_salary', 'calculate_net_pay', 'compare_contracts',
+    'calculate_sick_pay', 'calculate_maternity_pay', 'calculate_annual_leave', 'calculate_notice_period', 'calculate_severance', 'calculate_overtime', 'adjust_pay_for_inflation',
   ]);
   const schemas = Object.fromEntries(tools.map(({ name, inputSchema }) => [name, inputSchema]));
   assert.deepEqual(schemas.get_occupation_salary.properties.level.enum, ['typical', 'junior', 'mid', 'senior', 'lead']);
@@ -2308,7 +2311,7 @@ test('English 0.2 tool contract rejects old names and validates follow-up calls'
     const body = await r.clone().json();
     assert.equal(
       body.error.message,
-      `Unknown tool: ${name}. Available tools: find_occupation, get_occupation_salary, calculate_net_pay, compare_contracts.`,
+      `Unknown tool: ${name}. Available tools: find_occupation, get_occupation_salary, calculate_net_pay, compare_contracts, calculate_sick_pay, calculate_maternity_pay, calculate_annual_leave, calculate_notice_period, calculate_severance, calculate_overtime, adjust_pay_for_inflation.`,
     );
     await assertRpcError(r, 200, -32602, 1);
   }
@@ -2527,15 +2530,15 @@ test('Both bilingual READMEs document batch rate limits, privacy policy, and liv
   }
 });
 
-test('CHANGELOG Unreleased section matches current compare_contracts rates and directory status', () => {
+test('CHANGELOG 2.0.0 section matches current compare_contracts rates and directory status', () => {
   const changelog = fs.readFileSync(path.join(repoRoot, 'CHANGELOG.md'), 'utf8');
-  const unreleasedMatch = changelog.match(/(?:^|\r?\n)## Unreleased\r?\n([\s\S]*?)(?=\r?\n## |$)/);
-  assert.ok(unreleasedMatch, 'Missing ## Unreleased section in CHANGELOG.md');
+  const unreleasedMatch = changelog.match(/(?:^|\r?\n)## 2\.0\.0[^\r\n]*\r?\n([\s\S]*?)(?=\r?\n## |$)/);
+  assert.ok(unreleasedMatch, 'Missing ## 2.0.0 section in CHANGELOG.md');
   const unreleased = unreleasedMatch[1];
 
   const currentYear = getCurrentRatesYear();
-  assert.match(unreleased, /`compare_contracts`[^\n]*2026[^\n]*2027/, 'CHANGELOG Unreleased must state compare_contracts supports 2026 and 2027');
-  assert.match(unreleased, new RegExp(`defaults to ${currentYear}`), `CHANGELOG Unreleased must state compare_contracts defaults to ${currentYear}`);
+  assert.match(unreleased, /`compare_contracts`[^\n]*2026[^\n]*2027/, 'CHANGELOG 2.0.0 must state compare_contracts supports 2026 and 2027');
+  assert.match(unreleased, new RegExp(`defaults to ${currentYear}`), `CHANGELOG 2.0.0 must state compare_contracts defaults to ${currentYear}`);
 
   const stalePatterns = [
     /Contract comparisons explicitly use 2026 rates/i,
@@ -2544,7 +2547,7 @@ test('CHANGELOG Unreleased section matches current compare_contracts rates and d
     /remain a plan/i,
   ];
   for (const stalePattern of stalePatterns) {
-    assert.doesNotMatch(unreleased, stalePattern, `CHANGELOG Unreleased must not contain outdated claim (${stalePattern})`);
+    assert.doesNotMatch(unreleased, stalePattern, `CHANGELOG 2.0.0 must not contain outdated claim (${stalePattern})`);
   }
 });
 
@@ -4691,7 +4694,7 @@ test('calculate_net_pay explanation reports under-26 relief expiry without dupli
 });
 
 test('unknown tool and method errors suggest close matches, bound echoed input, and validate params.name type', async () => {
-  const validTools = 'find_occupation, get_occupation_salary, calculate_net_pay, compare_contracts';
+  const validTools = 'find_occupation, get_occupation_salary, calculate_net_pay, compare_contracts, calculate_sick_pay, calculate_maternity_pay, calculate_annual_leave, calculate_notice_period, calculate_severance, calculate_overtime, adjust_pay_for_inflation';
 
   // Close-match typos and separator/case variants receive a suggestion and the full valid tool list.
   for (const [mistyped, expectedSuggestion] of [
@@ -4743,7 +4746,7 @@ test('unknown tool and method errors suggest close matches, bound echoed input, 
     longToolBody.error.message,
     `Unknown tool: ${'x'.repeat(MAX_KEY_LENGTH)}. Available tools: ${validTools}.`,
   );
-  assert.ok(longToolBody.error.message.length < 400);
+  assert.ok(longToolBody.error.message.length < 500);
   await assertRpcError(longToolRes, 200, -32602, 1);
 
   // Oversized unknown JSON-RPC methods are capped at MAX_KEY_LENGTH (200) echoed characters.
@@ -5663,7 +5666,7 @@ test('Streamable HTTP accepts valid JSON-RPC 2.0 responses with 202, rejects mal
   const mixedBatchBody = await mixedBatch.json();
   assert.deepEqual(mixedBatchBody.map(({ id }) => id), [101, 102]);
   assert.deepEqual(mixedBatchBody[0], { jsonrpc: '2.0', id: 101, result: {} });
-  assert.equal(mixedBatchBody[1].result.tools.length, 4);
+  assert.equal(mixedBatchBody[1].result.tools.length, 11);
 
   // Malformed response payloads are rejected with JSON-RPC -32600.
   for (const invalidResponse of [

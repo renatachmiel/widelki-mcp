@@ -6,7 +6,14 @@ export type ToolName =
   | 'find_occupation'
   | 'get_occupation_salary'
   | 'calculate_net_pay'
-  | 'compare_contracts';
+  | 'compare_contracts'
+  | 'calculate_sick_pay'
+  | 'calculate_maternity_pay'
+  | 'calculate_annual_leave'
+  | 'calculate_notice_period'
+  | 'calculate_severance'
+  | 'calculate_overtime'
+  | 'adjust_pay_for_inflation';
 
 export interface SourceItem {
   name: string;
