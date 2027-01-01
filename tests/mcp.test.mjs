@@ -6089,3 +6089,138 @@ test('get_occupation_salary emits exact 4-decimal regionFactor values and preser
     assert.equal(bandEstimate.highGross, expectedHigh, `${regionSlug} highGross`);
   }
 });
+
+test('Indexed region lookup, single-region wrapper short-circuit, error precedence, and hoisted multi-cue phrase scans', async () => {
+  // ASCII and diacritic region slugs, full GUS display names, and city aliases resolve identically.
+  const regionCases = [
+    ['krakow', 'małopolskie'],
+    ['Kraków', 'małopolskie'],
+    ['malopolskie', 'małopolskie'],
+    ['Małopolskie', 'małopolskie'],
+    ['lodzkie', 'łódzkie'],
+    ['Łódzkie', 'łódzkie'],
+    ['slaskie', 'śląskie'],
+    ['swietokrzyskie', 'świętokrzyskie'],
+    ['warminsko-mazurskie', 'warmińsko-mazurskie'],
+    ['Warmińsko-Mazurskie', 'warmińsko-mazurskie'],
+    ['Warszawa i okolice (region stołeczny)', 'warszawa'],
+    ['Mazowieckie poza regionem stołecznym', 'mazowieckie-reg'],
+    ['gdansk', 'pomorskie'],
+    ['Gdańsk', 'pomorskie'],
+    ['wroclaw', 'dolnośląskie'],
+    ['Wrocław', 'dolnośląskie'],
+  ];
+
+  for (const [region, expected] of regionCases) {
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', {
+      slug: 'programista',
+      region,
+    });
+    assert.equal(rawResult.isError, undefined, `Expected region "${region}" to succeed`);
+    assert.equal(envelope.data.bandEstimate.region, expected, `Region "${region}"`);
+  }
+
+  // Wrapped single-region strings pass via the short-circuit path.
+  const wrappedRegionCases = [
+    ['w Krakowie', 'małopolskie'],
+    ['woj. małopolskie', 'małopolskie'],
+    ['w woj. małopolskim', 'małopolskie'],
+    ['Kraków, Polska', 'małopolskie'],
+    ['małopolskie voivodeship', 'małopolskie'],
+    ['w Gdańsku', 'pomorskie'],
+  ];
+
+  for (const [region, expected] of wrappedRegionCases) {
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', {
+      slug: 'programista',
+      region,
+    });
+    assert.equal(rawResult.isError, undefined, `Expected wrapped region "${region}" to succeed`);
+    assert.equal(envelope.data.bandEstimate.region, expected, `Wrapped region "${region}"`);
+  }
+
+  // Error precedence: Warsaw disambiguation > unresolvedWorkPlaces > multi-region > unknown region.
+  const { rawResult: warsawRes, envelope: warsawEnv } = await callToolHttp('get_occupation_salary', {
+    slug: 'programista',
+    region: 'mazowieckie bez warszawy',
+  });
+  assert.equal(warsawRes.isError, true);
+  assert.match(warsawEnv.error, /Do you mean excluding only the city of Warsaw/);
+
+  const { rawResult: mixedRes, envelope: mixedEnv } = await callToolHttp('get_occupation_salary', {
+    slug: 'programista',
+    region: 'Kraków, Warszawa i Zakopane',
+  });
+  assert.equal(mixedRes.isError, true);
+  assert.equal(
+    mixedEnv.error,
+    'Could not resolve every work location. Use find_occupation to clarify the place before requesting pay.',
+  );
+
+  const { rawResult: badWrapRes, envelope: badWrapEnv } = await callToolHttp('get_occupation_salary', {
+    slug: 'programista',
+    region: 'Kraków i Zakopane',
+  });
+  assert.equal(badWrapRes.isError, true);
+  assert.equal(
+    badWrapEnv.error,
+    'Could not resolve every work location. Use find_occupation to clarify the place before requesting pay.',
+  );
+
+  const { rawResult: multiRes, envelope: multiEnv } = await callToolHttp('get_occupation_salary', {
+    slug: 'programista',
+    region: 'Kraków vs Warszawa',
+  });
+  assert.equal(multiRes.isError, true);
+  assert.equal(
+    multiEnv.error,
+    'Use one region per call. Call get_occupation_salary separately for each supported data region.',
+  );
+
+  const { rawResult: unknownRes, envelope: unknownEnv } = await callToolHttp('get_occupation_salary', {
+    slug: 'programista',
+    region: 'kraina-oz',
+  });
+  assert.equal(unknownRes.isError, true);
+  assert.match(unknownEnv.error, /^Unknown region "kraina-oz"\./);
+
+  // Multi-cue Polish occupation queries, tech-term role guards, and registered-phrase cues.
+  const { rawResult: multiCueRes, envelope: multiCueEnv } = await callToolHttp('find_occupation', {
+    query: 'pielęgniarka w Warszawie czy w Krakowie albo w Gdańsku',
+  });
+  assert.equal(multiCueRes.isError, undefined);
+  assert.equal(multiCueEnv.data.intent, 'compare_locations');
+  assert.equal(multiCueEnv.data.matches[0]?.roleSlug, 'pielegniarka');
+  assert.deepEqual(
+    multiCueEnv.data.locations.map((l) => l.region),
+    ['warszawa', 'małopolskie', 'pomorskie'],
+  );
+
+  // Tech-term cues still resolve for matching roles without false clarify_region.
+  for (const [query, expectedCode] of [
+    ['programista w Pythonie', '251'],
+    ['księgowa w Excelu', '331'],
+    ['konstruktor w AutoCAD', '214'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, undefined, query);
+    assert.equal(envelope.data.matches[0]?.code, expectedCode, query);
+  }
+
+  // Tech-term cue with non-matching role domain still triggers clarify_region.
+  const { rawResult: wrongTechRes, envelope: wrongTechEnv } = await callToolHttp('find_occupation', {
+    query: 'pielęgniarka w Pythonie',
+  });
+  assert.equal(wrongTechRes.isError, undefined);
+  assert.equal(wrongTechEnv.data.intent, 'clarify_region');
+
+  // Multi-cue query with an unresolved place still triggers clarify_region.
+  const { rawResult: unresolvedCueRes, envelope: unresolvedCueEnv } = await callToolHttp('find_occupation', {
+    query: 'pielęgniarka w Warszawie czy w Krakowie albo w Zakopanem',
+  });
+  assert.equal(unresolvedCueRes.isError, undefined);
+  assert.equal(unresolvedCueEnv.data.intent, 'clarify_region');
+  assert.match(unresolvedCueEnv.explanation, /Zakopanem/);
+});
+
