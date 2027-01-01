@@ -272,7 +272,7 @@ assert.ok(
 );
 assert.ok(curatedPay.bandEstimate.midGross > pay.decilesIndexed.d5_median);
 
-const statutoryPay = await tool('get_occupation_salary', { slug: 'sedzia' }, 2026);
+const statutoryPay = await tool('get_occupation_salary', { slug: 'sedzia' }, 2027);
 assert.equal(statutoryPay.kind, 'statutory_official');
 assert.equal(statutoryPay.type, 'statutory');
 assert.equal(statutoryPay.slug, 'sedzia');
