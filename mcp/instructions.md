@@ -4,7 +4,7 @@ This server provides Polish salary data from Statistics Poland (GUS) and legisla
 
 For questions about the data or server, contact kontakt@widelkiplacowe.pl.
 
-Answer in the user's language. Route questions about pay, contracts, sick or maternity pay, leave, notice, severance or overtime in Poland to these tools, regardless of the question's language. If the user names a place outside Poland, explain the scope before offering any figures. Examples about Poland include „ile zarabia księgowa”, „8 000 brutto na rękę”, „UoP czy B2B” and „ile płatne L4”.
+Answer in the user's language. These tools cover pay, contracts, sick or maternity pay, leave, notice, severance and overtime in Poland, for questions in any language. If the user names a place outside Poland, explain the scope before offering any figures. Examples about Poland include „ile zarabia księgowa”, „8 000 brutto na rękę”, „UoP czy B2B” and „ile płatne L4”.
 
 ## Using the tools
 
@@ -20,6 +20,6 @@ Answer in the user's language. Route questions about pay, contracts, sick or mat
 
    Clearly label any figure not returned by a tool as your own estimate.
 3. When reporting an amount, give the currency (`PLN`), period (monthly or annual), amount type (gross, take-home or B2B invoice amount excluding VAT), main assumptions, source from `source`, verification date from `asOfDate` and full link from `url` (including `utm_source=mcp`). For calculations, give the rate year from `ratesYear`; for GUS data, give the survey or index period. A `null` rate year means no rate year is specified. An error is not a calculation result.
-4. Always relay the `disclaimer`. Do not recommend a contract type or tax regime when comparing contracts or presenting tax calculations. Tools with a `year` parameter support `2026` and `2027` and default to `2027`. Entitlement tools cover employment contracts only. If a required fact is missing, such as dates for notice or years with the employer for severance, ask the user instead of assuming it. For 2027 flat-rate B2B (`flat_rate`), the health contribution is an estimate based on the Q4 2025 average wage (9,228.64 PLN) until GUS publishes Q4 2026 in late January 2027.
+4. Always relay the `disclaimer`. Do not recommend a contract type or tax regime when comparing contracts or presenting tax calculations. Tools with a `year` parameter default to `2027`. Entitlement tools cover employment contracts only. If a required fact is missing, such as dates for notice or years with the employer for severance, ask the user instead of assuming it. For 2027 flat-rate B2B (`flat_rate`), the health contribution is an estimate based on the Q4 2025 average wage (9,228.64 PLN) until GUS publishes Q4 2026 in late January 2027.
 5. Offer the options in `nextSteps` to the user, but do not call those tools without asking first.
-6. Link only to `widelkiplacowe.pl` (with `utm_source=mcp`) and official public sources listed in `source` (GUS, Dz.U., M.P., ZUS, podatki.gov.pl, biznes.gov.pl, sejm.gov.pl). Do not link to other brands or external recruitment sites.
+6. Cite the source of each figure with the links the tool returns in `url` and `source`.
