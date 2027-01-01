@@ -268,6 +268,7 @@ test('overtime: hours of the month, 50% and 100% supplements, night supplement',
 
 test('inflation: chained GUS indices', async () => {
   const cpi = JSON.parse(fs.readFileSync(new URL('../src/data/cpi.json', import.meta.url), 'utf8'));
+  const { wages } = await import('../src/lib/podwyzka.ts');
   // Independent chain: month-on-month indices only. Rounding of published indices allows a small difference.
   const start = (2020 - cpi.first) * 12;
   const chained = cpi.mom.slice(start + 1).reduce((f, m) => f * m / 100, 1);
@@ -276,6 +277,12 @@ test('inflation: chained GUS indices', async () => {
   assert.equal(data.raiseToMatchPrices, data.grossToMatchPrices - 6000);
   assert.equal(data.until, cpi.last);
   assert.deepEqual(nextSteps[0].arguments, { amount: data.grossToMatchPrices, year: getCurrentRatesYear() });
+  // Early 2010 interpolates across the 2009-2010 wage anchor rather than clamping to July 2010.
+  const y2010 = (await ok('adjust_pay_for_inflation', { monthlyGross: 6000, sinceYear: 2010 })).data;
+  const fromJuly2010Pct = Math.round((wages('2010-07', cpi.last) - 1) * 1000) / 10;
+  assert.equal(y2010.since, '2010-01');
+  assert.ok(y2010.averagePayGrowthPercent > fromJuly2010Pct, `${y2010.averagePayGrowthPercent} should exceed ${fromJuly2010Pct}`);
+  assert.equal(y2010.grossToMatchAveragePay, Math.round(6000 * wages('2010-01', cpi.last) / 10) * 10);
   await fails('adjust_pay_for_inflation', { monthlyGross: 6000, sinceYear: 2009 }, /2010/);
   await fails('adjust_pay_for_inflation', { monthlyGross: 500, sinceYear: 2020 }, /1,000 PLN/);
 });
