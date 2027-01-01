@@ -19,7 +19,7 @@ export const ROLES: Role[] = [
       "Dodatki z Karty Nauczyciela i regulaminu samorządu: za wysługę lat, motywacyjny, funkcyjny (np. wychowawstwo), za warunki pracy.",
       "Godziny ponadwymiarowe i zastępstwa. To one najczęściej robią różnicę między dwiema osobami z tym samym stopniem."
     ],
-    "note": "Grupa GUS 234 obejmuje nauczycieli szkół podstawowych i specjalistów wychowania małego dziecka. Nauczycieli liceów i techników pokazujemy w osobnym wierszu tabeli.",
+    "note": "Grupa GUS 234 obejmuje nauczycieli szkół podstawowych i specjalistów wychowania małego dziecka. Nauczyciele liceów i techników są w grupie 233.",
     "minimum": {
       "heading": "Siatka płac nauczycieli w 2026",
       "lead": "Tyle co najmniej wynosi pensja zasadnicza nauczyciela na cały etat w szkole publicznej, bez dodatków i nadgodzin. Stawki obowiązują od 1 stycznia 2026 roku. Na rękę liczymy samą tę kwotę na umowie o pracę.",
@@ -780,7 +780,7 @@ export const ROLES: Role[] = [
       "W publicznej szkole i przedszkolu logopeda jest nauczycielem. Wtedy pensję zasadniczą wyznacza stopień awansu i wykształcenie, tak samo jak u innych nauczycieli.",
       "Praca prywatna. Logopeda z własnym gabinetem rozlicza się od zajęć i takich kwot nie ma w danych GUS."
     ],
-    "note": "Logopedów pracujących w ochronie zdrowia GUS liczy w grupie 229 razem z fizjoterapeutami i innymi specjalistami ochrony zdrowia. Logopedzi w szkołach są w grupach nauczycieli; w tabeli pokazujemy też grupę 235, czyli innych specjalistów nauczania. Logopedzi z własną działalnością nie są w danych."
+    "note": "Logopedów pracujących w ochronie zdrowia GUS liczy w grupie 229 razem z fizjoterapeutami i innymi specjalistami ochrony zdrowia. Logopedzi w szkołach są w grupach nauczycieli. Logopedzi z własną działalnością nie są w danych."
   },
   {
     "slug": "kierowca-autobusu",
@@ -850,7 +850,7 @@ export const ROLES: Role[] = [
       "Rodzaj prac: instalacje w nowych budynkach, remonty, serwis kotłów i pomp ciepła, awarie w nocy i w weekendy.",
       "Uprawnienia, np. świadectwo kwalifikacyjne do pracy przy instalacjach gazowych. Z nimi można brać więcej zleceń."
     ],
-    "note": "Grupa GUS 712 to robotnicy robót wykończeniowych: hydraulicy i monterzy instalacji razem z glazurnikami, dekarzami i tynkarzami, na umowie o pracę. W tabeli pokazujemy też grupę 711, czyli robotników budowlanych robót stanu surowego. Hydraulicy z własną działalnością nie są w danych."
+    "note": "Grupa GUS 712 to robotnicy robót wykończeniowych: hydraulicy i monterzy instalacji razem z glazurnikami, dekarzami i tynkarzami, na umowie o pracę. Hydraulicy z własną działalnością nie są w danych."
   },
   {
     "slug": "automatyk",
@@ -867,7 +867,7 @@ export const ROLES: Role[] = [
       "Praca przy maszynach na zmiany albo w biurze przy programowaniu sterowników PLC. Za zmiany i dyżury należą się dodatki.",
       "Uprawnienia elektryczne SEP i znajomość konkretnych systemów sterowania."
     ],
-    "note": "Technik automatyk jest w grupie GUS 311 razem z innymi technikami, np. mechanikami i budowlanymi. W tabeli pokazujemy też grupy 742 (monterzy elektronicy) i 741 (elektrycy i elektromonterzy), w których pracują automatycy utrzymania ruchu. Inżynierowie elektrycy automatycy po studiach są w grupie 215."
+    "note": "Technik automatyk jest w grupie GUS 311 razem z innymi technikami, np. mechanikami i budowlanymi. Automatycy utrzymania ruchu mogą być też w grupie 742 (monterzy elektronicy) albo 741 (elektrycy i elektromonterzy). Inżynierowie elektrycy automatycy po studiach są w grupie 215."
   },
   {
     "slug": "mechatronik",
@@ -899,7 +899,7 @@ export const ROLES: Role[] = [
       "Uprawnienia, np. do instalacji gazowych albo do pracy z czynnikami chłodniczymi przy klimatyzacji i pompach ciepła.",
       "Delegacje i nadgodziny przy dużych budowach, także za granicą."
     ],
-    "note": "Monterzy instalacji wodnych, grzewczych i gazowych są w grupie GUS 712 razem z hydraulikami, dlatego liczby są takie same jak na stronie ile zarabia hydraulik. Monterzy instalacji elektrycznych są w grupie 741, a telekomunikacyjnych w 742, obie pokazujemy w tabeli."
+    "note": "Monterzy instalacji wodnych, grzewczych i gazowych są w grupie GUS 712 razem z hydraulikami, dlatego liczby są takie same jak na stronie ile zarabia hydraulik. Monterzy instalacji elektrycznych są w grupie 741, a telekomunikacyjnych w 742."
   },
   {
     "slug": "pilot-samolotu",
@@ -942,7 +942,7 @@ export const ROLES: Role[] = [
       "Doświadczenie i zakres pracy, np. praca na cztery ręce, pomoc przy zabiegach chirurgicznych i implantach.",
       "Miasto. W dużych miastach gabinety płacą zwykle więcej niż w małych."
     ],
-    "note": "Zawód asystentka stomatologiczna ma w klasyfikacji kod 325101, w grupie GUS 325 (inny średni personel do spraw zdrowia). W grupie są też m.in. higienistki stomatologiczne, terapeuci zajęciowi, technicy masażyści i inspektorzy BHP, więc sama asystentka może zarabiać mniej, niż pokazuje mediana. W tabeli pokazujemy też grupę 532 (opiekunowie medyczni i pokrewni) i 226 (lekarze dentyści)."
+    "note": "Zawód asystentka stomatologiczna ma w klasyfikacji kod 325101, w grupie GUS 325 (inny średni personel do spraw zdrowia). W grupie są też m.in. higienistki stomatologiczne, terapeuci zajęciowi, technicy masażyści i inspektorzy BHP, więc sama asystentka może zarabiać mniej, niż pokazuje mediana."
   },
   {
     "slug": "dyrektor-szkoly",
@@ -974,7 +974,7 @@ export const ROLES: Role[] = [
       "Firma: urząd, szkoła, szpital, mała firma albo firma informatyczna. Firmy IT płacą zwykle więcej.",
       "Umowa. Część informatyków pracuje na B2B i takich kwot nie ma w danych GUS."
     ],
-    "note": "Słowo „informatyk” oznacza różne prace. Główną liczbą jest grupa GUS 351: technicy informatycy i pracownicy pomocy technicznej. W tabeli pokazujemy też grupę 252 (administratorzy sieci i baz danych) i 251 (programiści)."
+    "note": "Słowo „informatyk” oznacza różne prace. Główną liczbą jest grupa GUS 351: technicy informatycy i pracownicy pomocy technicznej. Administratorzy sieci i baz danych są w grupie 252, a programiści w grupie 251."
   },
   {
     "slug": "kurier",
@@ -989,7 +989,7 @@ export const ROLES: Role[] = [
       "Sposób płacenia: stała pensja albo stawka za każdą paczkę. Przy stawce za paczkę zarobek zależy od liczby przesyłek.",
       "Rejon i sezon. Przed świętami paczek jest więcej."
     ],
-    "note": "W klasyfikacji zawodów „kurier” ma kod 441202 i jest w grupie 441 (pozostali pracownicy obsługi biura), razem z listonoszami. Kurier, który rozwozi paczki samochodem, pracuje jak kierowca samochodu dostawczego, dlatego główną liczbą jest grupa GUS 832: kierowcy samochodów osobowych, dostawczych i motocykli, w tym taksówkarze i kurierzy na motocyklach. Grupę 441 pokazujemy w tabeli, bo GUS nie podaje, w której z nich firmy zgłaszają kurierów. To pensje na umowie o pracę. Kurierzy z własną działalnością i na umowach cywilnych nie są w danych."
+    "note": "W klasyfikacji zawodów „kurier” ma kod 441202 i jest w grupie 441 (pozostali pracownicy obsługi biura), razem z listonoszami. Kurier, który rozwozi paczki samochodem, pracuje jak kierowca samochodu dostawczego, dlatego główną liczbą jest grupa GUS 832: kierowcy samochodów osobowych, dostawczych i motocykli, w tym taksówkarze i kurierzy na motocyklach. GUS nie podaje, w której z tych dwóch grup firmy zgłaszają kurierów. To pensje na umowie o pracę. Kurierzy z własną działalnością i na umowach cywilnych nie są w danych."
   },
   {
     "slug": "aktor",
@@ -1005,7 +1005,7 @@ export const ROLES: Role[] = [
       "Rozpoznawalność. Za dzień zdjęciowy znany aktor dostaje dużo więcej niż debiutant. Takich stawek nie ma w danych GUS.",
       "Liczba spektakli i prób w miesiącu. W wielu teatrach do pensji dochodzi dodatek za każde zagrane przedstawienie."
     ],
-    "note": "Grupa GUS 265 to twórcy i artyści na umowie o pracę: aktorzy razem z muzykami, śpiewakami, tancerzami, plastykami, reżyserami i prezenterami. GUS nie podaje pensji samych aktorów, więc mediana dotyczy całej grupy. Umowy o dzieło i umowy za udział w filmie czy serialu nie są w danych. W tabeli pokazujemy też grupy 343 (m.in. muzycy i aktorzy cyrkowi w grupie średniego personelu) i 264 (literaci i dziennikarze)."
+    "note": "Grupa GUS 265 to twórcy i artyści na umowie o pracę: aktorzy razem z muzykami, śpiewakami, tancerzami, plastykami, reżyserami i prezenterami. GUS nie podaje pensji samych aktorów, więc mediana dotyczy całej grupy. Umowy o dzieło i umowy za udział w filmie czy serialu nie są w danych."
   },
   {
     "slug": "kominiarz",
@@ -1021,7 +1021,7 @@ export const ROLES: Role[] = [
       "Tytuł mistrza w rzemiośle kominiarskim. Okresową kontrolę przewodów kominowych w budynku robi mistrz kominiarski albo osoba z uprawnieniami budowlanymi (art. 62 ust. 6 Prawa budowlanego, Dz.U. 2026 poz. 524). Kominiarz bez tytułu mistrza i bez takich uprawnień nie może jej przeprowadzić.",
       "Liczba budynków w rejonie. Kontrolę przewodów kominowych trzeba zrobić co najmniej raz w roku, więc każdy budynek z kominem to stała praca."
     ],
-    "note": "Kominiarze są w grupie GUS 713 (malarze, pracownicy czyszczący konstrukcje budowlane i pokrewni), razem z malarzami budowlanymi i lakiernikami. GUS nie podaje pensji samych kominiarzy, więc mediana dotyczy całej grupy na umowie o pracę. Kominiarze z własną firmą nie są w danych. W tabeli pokazujemy też grupy 712 i 711, czyli innych robotników budowlanych."
+    "note": "Kominiarze są w grupie GUS 713 (malarze, pracownicy czyszczący konstrukcje budowlane i pokrewni), razem z malarzami budowlanymi i lakiernikami. GUS nie podaje pensji samych kominiarzy, więc mediana dotyczy całej grupy na umowie o pracę. Kominiarze z własną firmą nie są w danych."
   },
   {
     "slug": "krupier",
@@ -1037,7 +1037,7 @@ export const ROLES: Role[] = [
       "Gry, które krupier umie prowadzić: ruletka, blackjack, poker.",
       "Praca w nocy i w weekendy. Kasyna działają do rana, więc do pensji dochodzi dodatek za pracę w nocy."
     ],
-    "note": "Krupierzy są w grupie GUS 421 (pracownicy obrotu pieniężnego), razem z kasjerami bankowymi, bukmacherami, pracownikami lombardów i windykatorami. GUS nie podaje pensji samych krupierów, więc mediana dotyczy całej grupy na umowie o pracę. Napiwki nie są w danych. W tabeli pokazujemy też grupy 523 (kasjerzy) i 513 (kelnerzy i barmani), czyli inne prace przy obsłudze klientów, często na zmiany."
+    "note": "Krupierzy są w grupie GUS 421 (pracownicy obrotu pieniężnego), razem z kasjerami bankowymi, bukmacherami, pracownikami lombardów i windykatorami. GUS nie podaje pensji samych krupierów, więc mediana dotyczy całej grupy na umowie o pracę. Napiwki nie są w danych."
   },
   {
     "slug": "dziennikarz",
@@ -1053,7 +1053,7 @@ export const ROLES: Role[] = [
       "Stanowisko: reporter, wydawca, redaktor prowadzący, redaktor naczelny. Pensja rośnie z odpowiedzialnością za wydanie.",
       "Umowa. Wielu dziennikarzy pracuje na umowie o dzieło albo na B2B i dostaje wierszówkę, czyli stawkę za tekst albo materiał. Takich kwot nie ma w danych GUS."
     ],
-    "note": "Grupa GUS 264 to literaci, dziennikarze i filolodzy na umowie o pracę: dziennikarze razem z redaktorami, autorami tekstów i tłumaczami. GUS nie podaje pensji samych dziennikarzy, więc mediana dotyczy całej grupy. Prezenterzy radiowi i telewizyjni są w grupie 265, a specjaliści do spraw public relations w grupie 243. Obie pokazujemy w tabeli."
+    "note": "Grupa GUS 264 to literaci, dziennikarze i filolodzy na umowie o pracę: dziennikarze razem z redaktorami, autorami tekstów i tłumaczami. GUS nie podaje pensji samych dziennikarzy, więc mediana dotyczy całej grupy. Prezenterzy radiowi i telewizyjni są w grupie 265, a specjaliści do spraw public relations w grupie 243."
   },
   {
     "slug": "listonosz",
@@ -1069,7 +1069,7 @@ export const ROLES: Role[] = [
       "Rejon. Listonosz w mieście chodzi pieszo albo jeździ rowerem, a na wsi zwykle samochodem.",
       "Dodatki i premie, które ustala regulamin wynagradzania albo układ zbiorowy w firmie."
     ],
-    "note": "Listonosze są w grupie GUS 441 (pozostali pracownicy obsługi biura), razem z kurierami, pracownikami kadr, archiwistami, korektorami i pomocnikami w bibliotekach. Dlatego pensja listonosza może być inna niż mediana całej grupy. GUS nie podaje pensji samych listonoszy, więc mediana dotyczy całej grupy na umowie o pracę. W tabeli pokazujemy też grupę 832 (kierowcy samochodów osobowych i dostawczych, w tym kurierzy) i 933 (proste prace w transporcie i w magazynach)."
+    "note": "Listonosze są w grupie GUS 441 (pozostali pracownicy obsługi biura), razem z kurierami, pracownikami kadr, archiwistami zakładowymi, korektorami i pomocnikami w bibliotekach. Dlatego pensja listonosza może być inna niż mediana całej grupy. GUS nie podaje pensji samych listonoszy, więc mediana dotyczy całej grupy na umowie o pracę."
   },
   {
     "slug": "instruktor-jazdy",
@@ -1085,7 +1085,7 @@ export const ROLES: Role[] = [
       "Kategorie prawa jazdy, których uczysz. Instruktor może uczyć tylko tych kategorii, na które ma uprawnienia, np. tylko B albo także C, CE i D.",
       "Liczba godzin w miesiącu. Przy płacy za godzinę zarobek zależy od liczby kursantów, a zimą i w wakacje bywa ich różnie."
     ],
-    "note": "Instruktorzy nauki jazdy mają w klasyfikacji zawodów osobną grupę 5165, ale GUS pokazuje ich w większej grupie 516 (pozostali pracownicy usług osobistych), razem z opiekunami zwierząt i pracownikami zakładów pogrzebowych. Mediana dotyczy więc całej grupy na umowie o pracę. Instruktorzy z własną szkołą jazdy i na zleceniu nie są w danych. W tabeli pokazujemy też grupy kierowców 833 i 832."
+    "note": "Instruktorzy nauki jazdy mają w klasyfikacji zawodów osobną grupę 5165, ale GUS pokazuje ich w większej grupie 516 (pozostali pracownicy usług osobistych), razem z opiekunami zwierząt i pracownikami zakładów pogrzebowych. Mediana dotyczy więc całej grupy na umowie o pracę. Instruktorzy z własną szkołą jazdy i na zleceniu nie są w danych."
   },
   {
     "slug": "fryzjer",
@@ -1101,7 +1101,7 @@ export const ROLES: Role[] = [
       "Prowizja od usług i kosmetyków. W części salonów do pensji dochodzi procent od usług, a do tego napiwki. GUS nie wlicza napiwków.",
       "Miasto i klienci. W dużych miastach usługi są droższe, a stali klienci to stała liczba wizyt w miesiącu."
     ],
-    "note": "Grupa GUS 514 to fryzjerzy, kosmetyczki i pokrewni na umowie o pracę. GUS nie podaje pensji samych fryzjerów, więc mediana dotyczy całej grupy. W październiku 2024 roku co najmniej sześć na dziesięć osób w tej grupie dostało pensję nie wyższą niż ówczesna najniższa krajowa (4300 zł brutto). Dlatego kilka kwot w tabeli jest takich samych. Fryzjerzy na swoim i z wynajętym fotelem nie są w danych. W tabeli pokazujemy też grupy 516 (inne usługi osobiste) i 522 (sprzedawcy)."
+    "note": "Grupa GUS 514 to fryzjerzy, kosmetyczki i pokrewni na umowie o pracę. GUS nie podaje pensji samych fryzjerów, więc mediana dotyczy całej grupy. W październiku 2024 roku co najmniej sześć na dziesięć osób w tej grupie dostało pensję nie wyższą niż ówczesna najniższa krajowa (4300 zł brutto). Dlatego kilka kwot w tabeli jest takich samych. Fryzjerzy na swoim i z wynajętym fotelem nie są w danych."
   },
   {
     "slug": "kierownik-budowy",
@@ -1117,7 +1117,7 @@ export const ROLES: Role[] = [
       "Wielkość i rodzaj budowy: domy jednorodzinne, osiedla, drogi, mosty, hale. Duże firmy, które prowadzą całą budowę, płacą zwykle więcej.",
       "Umowa. Część kierowników budowy pracuje na B2B albo prowadzi kilka mniejszych budów na zlecenie. Takich kwot nie ma w danych GUS."
     ],
-    "note": "Kierownicy budowy są w grupie GUS 132 (kierownicy w górnictwie, przemyśle, budownictwie i dystrybucji), razem z kierownikami produkcji, magazynów i logistyki. GUS nie podaje pensji samych kierowników budowy, więc mediana dotyczy całej grupy na umowie o pracę. W tabeli pokazujemy też grupy 214 (inżynierowie, w tym inżynierowie budownictwa) i 312 (mistrzowie i brygadziści)."
+    "note": "Kierownicy budowy są w grupie GUS 132 (kierownicy w górnictwie, przemyśle, budownictwie i dystrybucji), razem z kierownikami produkcji, magazynów i logistyki. GUS nie podaje pensji samych kierowników budowy, więc mediana dotyczy całej grupy na umowie o pracę. Inżynierowie budownictwa są w grupie 214, a mistrzowie i brygadziści w grupie 312."
   },
   {
     "slug": "agent-nieruchomosci",
@@ -1133,7 +1133,7 @@ export const ROLES: Role[] = [
       "Umowa. Część agentów pracuje na B2B albo na umowie zlecenie. Takich kwot nie ma w danych GUS.",
       "Miasto i rynek. W dużych miastach mieszkania są droższe, więc prowizja od jednej transakcji też jest wyższa."
     ],
-    "note": "Agenci i pośrednicy nieruchomości mogą być w jednej z dwóch grup GUS. Główną liczbą jest grupa 244 (specjaliści do spraw rynku nieruchomości), w której są też rzeczoznawcy majątkowi i zarządcy nieruchomości. Dlatego mediana tej grupy może być wyższa niż pensja agenta w biurze. W tabeli pokazujemy też grupę 333 (pośrednicy usług biznesowych), w której jest podgrupa agentów i administratorów nieruchomości, oraz grupę 332 (przedstawiciele handlowi). GUS nie podaje, ile osób firmy zgłaszają w każdej z nich. To pensje na umowie o pracę. Agenci na samej prowizji z faktury nie są w danych."
+    "note": "Agenci i pośrednicy nieruchomości mogą być w jednej z dwóch grup GUS. Główną liczbą jest grupa 244 (specjaliści do spraw rynku nieruchomości), w której są też rzeczoznawcy majątkowi i zarządcy nieruchomości. Dlatego mediana tej grupy może być wyższa niż pensja agenta w biurze. Druga to grupa 333 (pośrednicy usług biznesowych), w której jest podgrupa agentów i administratorów nieruchomości. GUS nie podaje, ile osób firmy zgłaszają w każdej z nich. To pensje na umowie o pracę. Agenci na samej prowizji z faktury nie są w danych."
   },
   {
     "slug": "kucharz",
@@ -1150,7 +1150,7 @@ export const ROLES: Role[] = [
       "Rodzaj miejsca. Inaczej płaci restauracja, hotel, stołówka w szkole czy szpitalu, a inaczej bar szybkiej obsługi.",
       "Umowa. W gastronomii wiele osób pracuje na umowie zlecenie albo w sezonie. Takich kwot nie ma w danych GUS."
     ],
-    "note": "Grupa GUS 512 to kucharze na umowie o pracę. W październiku 2024 roku co najmniej dwie na dziesięć osób w tej grupie dostały pensję nie wyższą niż ówczesna najniższa krajowa (4300 zł brutto). Kucharze na umowie zlecenie nie są w danych. GUS bada firmy, w których pracuje więcej niż 9 osób, więc małych restauracji i barów nie ma w danych. W tabeli pokazujemy też grupy 343 (m.in. szefowie kuchni, razem z fotografami i dekoratorami), 941 (pomoc kuchenna i inne prace przy posiłkach) i 513 (kelnerzy i barmani)."
+    "note": "Grupa GUS 512 to kucharze na umowie o pracę. W październiku 2024 roku co najmniej dwie na dziesięć osób w tej grupie dostały pensję nie wyższą niż ówczesna najniższa krajowa (4300 zł brutto). Kucharze na umowie zlecenie nie są w danych. GUS bada firmy, w których pracuje więcej niż 9 osób, więc małych restauracji i barów nie ma w danych. Szefowie kuchni są w grupie 343, a pomoc kuchenna w grupie 941."
   },
   {
     "slug": "kelner",
@@ -1166,7 +1166,7 @@ export const ROLES: Role[] = [
       "Rodzaj lokalu i miasto. W droższych restauracjach, hotelach i dużych miastach pensje i napiwki są zwykle wyższe.",
       "Umowa. Wielu kelnerów pracuje na umowie zlecenie, dorywczo albo w sezonie. Takich kwot nie ma w danych GUS."
     ],
-    "note": "Grupa GUS 513 to kelnerzy i barmani na umowie o pracę. GUS nie podaje pensji samych kelnerów, więc mediana dotyczy całej grupy. W październiku 2024 roku co najmniej cztery na dziesięć osób w tej grupie dostały pensję nie wyższą niż ówczesna najniższa krajowa (4300 zł brutto), dlatego kilka kwot w tabeli jest takich samych. Napiwków, które goście dają do ręki, i umów zlecenie nie ma w danych. GUS bada firmy, w których pracuje więcej niż 9 osób, więc małych lokali też nie ma w danych. W tabeli pokazujemy też grupy 512 (kucharze) i 941 (pomoc kuchenna)."
+    "note": "Grupa GUS 513 to kelnerzy i barmani na umowie o pracę. GUS nie podaje pensji samych kelnerów, więc mediana dotyczy całej grupy. W październiku 2024 roku co najmniej cztery na dziesięć osób w tej grupie dostały pensję nie wyższą niż ówczesna najniższa krajowa (4300 zł brutto), dlatego kilka kwot w tabeli jest takich samych. Napiwków, które goście dają do ręki, i umów zlecenie nie ma w danych. GUS bada firmy, w których pracuje więcej niż 9 osób, więc małych lokali też nie ma w danych."
   },
   {
     "slug": "stolarz",
@@ -1181,7 +1181,7 @@ export const ROLES: Role[] = [
       "Własny zakład. Wielu stolarzy robi meble na zamówienie we własnej firmie. Takich kwot nie ma w danych GUS.",
       "Doświadczenie i maszyny. Stolarz, który obsługuje maszyny sterowane komputerowo (CNC) albo robi meble na wymiar, zwykle zarabia więcej."
     ],
-    "note": "Grupa GUS 752 to robotnicy obróbki drewna, stolarze meblowi i pokrewni na umowie o pracę, m.in. stolarze i operatorzy maszyn do drewna. GUS nie podaje pensji samych stolarzy, więc mediana dotyczy całej grupy. W październiku 2024 roku co najmniej dwie na dziesięć osób w tej grupie dostały pensję nie wyższą niż ówczesna najniższa krajowa (4300 zł brutto). Stolarze z własnym zakładem nie są w danych. GUS bada firmy, w których pracuje więcej niż 9 osób, więc małych zakładów stolarskich nie ma w danych. W tabeli pokazujemy też grupę 711, w której są cieśle i stolarze budowlani."
+    "note": "Grupa GUS 752 to robotnicy obróbki drewna, stolarze meblowi i pokrewni na umowie o pracę, m.in. stolarze i operatorzy maszyn do drewna. GUS nie podaje pensji samych stolarzy, więc mediana dotyczy całej grupy. W październiku 2024 roku co najmniej dwie na dziesięć osób w tej grupie dostały pensję nie wyższą niż ówczesna najniższa krajowa (4300 zł brutto). Stolarze z własnym zakładem nie są w danych. GUS bada firmy, w których pracuje więcej niż 9 osób, więc małych zakładów stolarskich nie ma w danych. Cieśle i stolarze budowlani są w grupie 711."
   },
   {
     "slug": "smieciarz",
@@ -1197,7 +1197,7 @@ export const ROLES: Role[] = [
       "Firma. Odpady wywożą spółki miejskie i prywatne firmy. Każda ma własne zasady płac, dodatki i premie.",
       "Godziny pracy. Praca zaczyna się często bardzo wcześnie rano. Za każdą godzinę w porze nocnej należy się dodatek (art. 151⁸ Kodeksu pracy)."
     ],
-    "note": "Śmieciarze, czyli ładowacze nieczystości, są w grupie GUS 961 (ładowacze nieczystości i pokrewni) na umowie o pracę. W tej grupie są też m.in. zamiatacze ulic i sortowacze odpadów, więc mediana dotyczy całej grupy. W tabeli pokazujemy też grupy 833 (kierowcy ciężarówek, w tym śmieciarek) i 962 (m.in. dozorcy, woźni i gońcy)."
+    "note": "Śmieciarze, czyli ładowacze nieczystości, są w grupie GUS 961 (ładowacze nieczystości i pokrewni) na umowie o pracę. W tej grupie są też m.in. zamiatacze ulic i sortowacze odpadów, więc mediana dotyczy całej grupy. Kierowcy śmieciarek są w grupie 833, razem z innymi kierowcami ciężarówek."
   },
   {
     "slug": "przedstawiciel-handlowy",
@@ -1261,7 +1261,7 @@ export const ROLES: Role[] = [
       "Staż i stanowisko. Z latami pracy rośnie dodatek za staż, a awans z podleśniczego na leśniczego daje wyższą pensję.",
       "Pracodawca. Leśniczy pracuje w nadleśnictwie Lasów Państwowych, w parku narodowym albo w lasach prywatnych. Każdy z nich ma własne zasady płac."
     ],
-    "note": "W klasyfikacji zawodów nie ma osobnego kodu leśniczego ani podleśniczego. Najbliższy zawód to technik leśnik (kod 314301), który należy do grupy GUS 314 (technicy nauk biologicznych, rolniczych i technologii żywności). W tej grupie są też m.in. technicy rolnictwa i technologii żywności, więc mediana dotyczy całej grupy na umowie o pracę. GUS nie podaje pensji samych leśniczych. W tabeli pokazujemy też grupy 213 (m.in. inżynierowie leśnictwa) i 621 (robotnicy leśni)."
+    "note": "W klasyfikacji zawodów nie ma osobnego kodu leśniczego ani podleśniczego. Najbliższy zawód to technik leśnik (kod 314301), który należy do grupy GUS 314 (technicy nauk biologicznych, rolniczych i technologii żywności). W tej grupie są też m.in. technicy rolnictwa i technologii żywności, więc mediana dotyczy całej grupy na umowie o pracę. GUS nie podaje pensji samych leśniczych. Inżynierowie leśnictwa są w grupie 213, a robotnicy leśni w grupie 621."
   },
   {
     "slug": "trener-personalny",
@@ -1288,7 +1288,7 @@ export const ROLES: Role[] = [
       "Rodzaj transportu. Inaczej płaci spedycja drogowa, morska, lotnicza czy kolejowa. Przewozy międzynarodowe wymagają zwykle znajomości języków.",
       "Doświadczenie i własni klienci. Spedytor z siecią przewoźników i stałymi klientami może wynegocjować wyższą pensję."
     ],
-    "note": "Spedytor ma w klasyfikacji zawodów kod 333105, czyli należy do grupy GUS 333 (pośrednicy usług biznesowych). W tej grupie są też m.in. agenci celni, organizatorzy imprez oraz agenci i administratorzy nieruchomości, więc mediana dotyczy całej grupy na umowie o pracę. GUS nie podaje pensji samych spedytorów. W tabeli pokazujemy też grupę 432 (m.in. magazynierzy, planiści i dyspozytorzy transportu)."
+    "note": "Spedytor ma w klasyfikacji zawodów kod 333105, czyli należy do grupy GUS 333 (pośrednicy usług biznesowych). W tej grupie są też m.in. agenci celni, organizatorzy imprez oraz agenci i administratorzy nieruchomości, więc mediana dotyczy całej grupy na umowie o pracę. GUS nie podaje pensji samych spedytorów. Planiści i dyspozytorzy transportu są w grupie 432."
   },
   {
     "slug": "fotograf",
@@ -1303,7 +1303,7 @@ export const ROLES: Role[] = [
       "Etat czy własna działalność. Wielu fotografów pracuje na własny rachunek i bierze stawkę za sesję albo za dzień zdjęć.",
       "Sprzęt i portfolio. Dobre portfolio i własny sprzęt pozwalają brać droższe zlecenia."
     ],
-    "note": "Fotograf ma w klasyfikacji zawodów kod 343101, czyli należy do grupy GUS 343 (średni personel w zakresie działalności artystycznej, kulturalnej i kulinarnej). W tej grupie są też m.in. dekoratorzy wnętrz, pracownicy bibliotek i muzeów oraz szefowie kuchni, więc mediana dotyczy całej grupy na umowie o pracę. Fotografowie na własnej działalności nie są w danych. W tabeli pokazujemy też grupę 265 (twórcy i artyści, m.in. artyści fotograficy)."
+    "note": "Fotograf ma w klasyfikacji zawodów kod 343101, czyli należy do grupy GUS 343 (średni personel w zakresie działalności artystycznej, kulturalnej i kulinarnej). W tej grupie są też m.in. dekoratorzy wnętrz, pracownicy bibliotek i muzeów oraz szefowie kuchni, więc mediana dotyczy całej grupy na umowie o pracę. Fotografowie na własnej działalności nie są w danych. Artyści fotograficy są w grupie 265."
   },
   {
     "slug": "technik-weterynarii",
@@ -1318,7 +1318,7 @@ export const ROLES: Role[] = [
       "Dyżury. W lecznicach całodobowych do pensji dochodzą dodatki za pracę w nocy i w święta.",
       "Doświadczenie. Z czasem technik może przejąć więcej zadań przy zabiegach i badaniach."
     ],
-    "note": "Technik weterynarii ma w klasyfikacji zawodów kod 324002, czyli należy do grupy GUS 324 (technicy weterynarii), razem z laborantami weterynaryjnymi. Mediana dotyczy tej grupy na umowie o pracę. W październiku 2024 roku co najmniej jedna na dziesięć osób w tej grupie dostała najniższą krajową (4300 zł brutto). W tabeli pokazujemy też grupę 225 (lekarze weterynarii)."
+    "note": "Technik weterynarii ma w klasyfikacji zawodów kod 324002, czyli należy do grupy GUS 324 (technicy weterynarii), razem z laborantami weterynaryjnymi. Mediana dotyczy tej grupy na umowie o pracę. W październiku 2024 roku co najmniej jedna na dziesięć osób w tej grupie dostała najniższą krajową (4300 zł brutto). Lekarze weterynarii są w grupie 225."
   },
   {
     "slug": "cukiernik",
@@ -1345,7 +1345,7 @@ export const ROLES: Role[] = [
       "Pora roku. Zimą kopanie grobu w zmarzniętej ziemi trwa dłużej, a liczba pogrzebów zmienia się w ciągu roku.",
       "Dodatkowe zadania. Grabarz często dba też o porządek na cmentarzu albo pomaga przy pogrzebie, co może podnieść pensję."
     ],
-    "note": "Grabarz ma w klasyfikacji zawodów kod 931201, czyli należy do grupy GUS 931 (robotnicy wykonujący prace proste w górnictwie i budownictwie), razem z m.in. kopaczami, robotnikami przy budowie dróg i pomocniczymi robotnikami budowlanymi. GUS nie podaje pensji samych grabarzy, więc mediana dotyczy całej grupy na umowie o pracę. W październiku 2024 roku co najmniej dwie na dziesięć osób w tej grupie dostały najniższą krajową (4300 zł brutto). W tabeli pokazujemy też grupę 516, w której są m.in. pracownicy zakładów pogrzebowych."
+    "note": "Grabarz ma w klasyfikacji zawodów kod 931201, czyli należy do grupy GUS 931 (robotnicy wykonujący prace proste w górnictwie i budownictwie), razem z m.in. kopaczami, robotnikami przy budowie dróg i pomocniczymi robotnikami budowlanymi. GUS nie podaje pensji samych grabarzy, więc mediana dotyczy całej grupy na umowie o pracę. W październiku 2024 roku co najmniej dwie na dziesięć osób w tej grupie dostały najniższą krajową (4300 zł brutto). Pracownicy zakładów pogrzebowych są w grupie 516."
   },
   {
     "slug": "ochroniarz",
@@ -1372,7 +1372,7 @@ export const ROLES: Role[] = [
       "Firma. Duże firmy doradcze i działy podatkowe w korporacjach płacą zwykle więcej niż małe biura.",
       "Własna kancelaria. Część doradców prowadzi własną działalność. Takich zarobków nie ma w danych GUS."
     ],
-    "note": "Doradca podatkowy ma w klasyfikacji zawodów kod 241204, czyli należy do grupy GUS 241 (specjaliści do spraw finansowych), razem z m.in. biegłymi rewidentami, specjalistami do spraw rachunkowości, analitykami finansowymi i doradcami inwestycyjnymi. GUS nie podaje pensji samych doradców podatkowych, więc mediana dotyczy całej grupy na umowie o pracę. W tabeli pokazujemy też grupę 331 (m.in. księgowi)."
+    "note": "Doradca podatkowy ma w klasyfikacji zawodów kod 241204, czyli należy do grupy GUS 241 (specjaliści do spraw finansowych), razem z m.in. biegłymi rewidentami, specjalistami do spraw rachunkowości, analitykami finansowymi i doradcami inwestycyjnymi. GUS nie podaje pensji samych doradców podatkowych, więc mediana dotyczy całej grupy na umowie o pracę."
   },
   {
     "slug": "dekarz",
