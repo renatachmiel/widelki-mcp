@@ -19,6 +19,8 @@ registerHooks({
 const { default: worker } = await import('../mcp/src/index.ts');
 const { TOOLS } = await import('../mcp/src/tools.ts');
 const { ENTITLEMENT_PATHS } = await import('../mcp/src/entitlements.ts');
+const { workYear } = await import('../src/lib/calendar.ts');
+const { nightRates } = await import('../src/lib/night.ts');
 
 async function call(name, args) {
   const res = await worker.fetch(new Request('https://mcp.widelkiplacowe.pl/mcp', {
@@ -149,6 +151,40 @@ test('overtime: hours of the month, 50% and 100% supplements, night supplement',
   await fails('calculate_overtime', { month: 1 }, /above 0/);
   await fails('calculate_overtime', { month: 1, hours50: 2 }, /monthlyGross/);
   await fails('calculate_overtime', { month: 13, nightHours: 2 }, /1 to 12/);
+
+  const round2 = (v) => Math.round(v * 100) / 100;
+  for (const year of [2026, 2027]) {
+    const calendar = workYear(year).months;
+    const nights = nightRates(year);
+    // Run twice per year to cover both cache population and repeated cached lookups.
+    for (let pass = 0; pass < 2; pass++) {
+      for (const month of [1, 5, 11, 12]) {
+        const expectedHours = calendar[month - 1].hours;
+        const expectedRate = nights[month - 1].rate;
+        assert.equal(nights[month - 1].hours, expectedHours);
+
+        const otOnly = await ok('calculate_overtime', { monthlyGross: 7200, month, hours50: 6, hours100: 2, year });
+        assert.equal(otOnly.ratesYear, year);
+        assert.equal(otOnly.data.workingHours, expectedHours);
+        assert.equal(otOnly.data.nightWork, undefined);
+        assert.equal(otOnly.data.totalExtraGross, otOnly.data.overtime.totalGross);
+
+        const nightOnly = await ok('calculate_overtime', { month, nightHours: 12, year }, '/dodatek-nocny/');
+        assert.equal(nightOnly.ratesYear, year);
+        assert.equal(nightOnly.data.workingHours, expectedHours);
+        assert.equal(nightOnly.data.overtime, undefined);
+        subset(nightOnly.data.nightWork, { nightHours: 12, supplementPerHour: expectedRate, totalGross: round2(expectedRate * 12) });
+        assert.equal(nightOnly.data.totalExtraGross, round2(expectedRate * 12));
+
+        const combined = await ok('calculate_overtime', { monthlyGross: 7200, month, hours50: 6, hours100: 2, nightHours: 12, year });
+        assert.equal(combined.ratesYear, year);
+        assert.equal(combined.data.workingHours, expectedHours);
+        assert.deepEqual(combined.data.overtime, otOnly.data.overtime);
+        assert.deepEqual(combined.data.nightWork, nightOnly.data.nightWork);
+        assert.equal(combined.data.totalExtraGross, round2(otOnly.data.overtime.totalGross + nightOnly.data.nightWork.totalGross));
+      }
+    }
+  }
 });
 
 test('inflation: chained GUS indices', async () => {
