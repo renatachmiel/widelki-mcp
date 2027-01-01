@@ -84,6 +84,16 @@ test('maternity pay: 100%, 70% and 81.5% with the 1,000 PLN floor', async () => 
   assert.equal(small.toppedUpToFloor, true);
   assert.equal(small.variant100Then70.parentalMonthlyTakeHome, 1000);
   assert.deepEqual(smallPayload.nextSteps[0].arguments, { amount: 1000, year: 2027 });
+  for (const [monthlyGross, parentalMonthlyTakeHome, toppedUpToFloor] of [
+    [1655.53, 1000, true],
+    [1655.54, 1000, false],
+    [1655.55, 1000, false],
+    [1655.56, 1000.01, false],
+  ]) {
+    const boundary = (await ok('calculate_maternity_pay', { monthlyGross, fullTime: false, year: 2027 })).data;
+    assert.equal(boundary.variant100Then70.parentalMonthlyTakeHome, parentalMonthlyTakeHome, `n70 for gross=${monthlyGross}`);
+    assert.equal(boundary.toppedUpToFloor, toppedUpToFloor, `toppedUpToFloor for gross=${monthlyGross}`);
+  }
 });
 
 test('annual leave: 20 or 26 days, part time, part year and payout', async () => {
