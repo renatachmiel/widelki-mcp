@@ -12,6 +12,7 @@ This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Changed
 
 - Tool titles, descriptions, default years and server instructions take the year from `getCurrentRatesYear()`.
+- Server instructions describe the scope and how to cite sources. They no longer limit which sites an answer may link to.
 
 ## 2.0.1 - 2027-01-01
 
