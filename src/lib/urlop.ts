@@ -23,9 +23,12 @@ export interface Urlop { staz: number; base: number; year: number; months: numbe
 
 /** work: lata pracy, school: lata za szkołę, n/d: etat, months: miesiące pracy w tej firmie w danym roku (1–12). */
 export function urlop(work: number, school: number, n: number, d: number, months = 12): Urlop {
-  const staz = Math.round((work + school) * 100) / 100;
-  const base = staz >= 10 ? 26 : 20;                       // art. 154 § 1
+  const rawStaz = work + school;
+  const base = rawStaz >= 10 - 1e-9 ? 26 : 20;              // art. 154 § 1
+  const rounded = Math.round(rawStaz * 100) / 100;
+  const staz = base === 20 && rounded >= 10 ? 9.99 : rounded;
   const year = Math.ceil(base * n / d - 1e-9);              // art. 154 § 2: część etatu, w górę do pełnego dnia
   const now = Math.min(year, Math.ceil(year * months / 12 - 1e-9)); // art. 155²a i 155³
-  return { staz, base, year, months, now, hours: year * 8, nowHours: now * 8, toFull: Math.max(0, Math.round((10 - staz) * 100) / 100) };
+  const toFull = base === 26 ? 0 : Math.max(0.01, Math.round((10 - staz) * 100) / 100);
+  return { staz, base, year, months, now, hours: year * 8, nowHours: now * 8, toFull };
 }

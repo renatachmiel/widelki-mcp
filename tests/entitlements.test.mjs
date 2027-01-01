@@ -77,6 +77,33 @@ test('annual leave: 20 or 26 days, part time, part year and payout', async () =>
   const days = async (args) => (await ok('calculate_annual_leave', args)).data.entitlement.daysThisYear;
   assert.equal(await days({ yearsWorked: 1, education: 'university' }), 20);
   assert.equal(await days({ yearsWorked: 2, education: 'university' }), 26);
+  // Tenure just below 10 years must not round up into the 26-day bracket (art. 154 § 1).
+  for (const args of [
+    { yearsWorked: 9.995 },
+    { yearsWorked: 9.999 },
+    { yearsWorked: 1.995, education: 'university' },
+  ]) {
+    const res = await ok('calculate_annual_leave', args);
+    subset(res.data.entitlement, {
+      serviceYearsWithEducation: 9.99,
+      fullTimeDaysPerYear: 20,
+      daysPerYear: 20,
+      daysThisYear: 20,
+      hoursThisYear: 160,
+      yearsTo26Days: 0.01,
+    });
+  }
+  for (const args of [{ yearsWorked: 10 }, { yearsWorked: 2, education: 'university' }]) {
+    const res = await ok('calculate_annual_leave', args);
+    subset(res.data.entitlement, {
+      serviceYearsWithEducation: 10,
+      fullTimeDaysPerYear: 26,
+      daysPerYear: 26,
+      daysThisYear: 26,
+      hoursThisYear: 208,
+      yearsTo26Days: 0,
+    });
+  }
   assert.equal(await days({ yearsWorked: 12, workingTime: '3/4' }), 20); // 19.5 rounded up
   assert.equal(await days({ yearsWorked: 0, monthsThisYear: 5 }), 9); // 20 × 5/12 = 8.33
   // 251 working days / 12 = 20.92; 6,000 / 20.92 = 286.81; × 10.
