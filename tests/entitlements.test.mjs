@@ -22,6 +22,7 @@ const { ENTITLEMENT_PATHS } = await import('../mcp/src/entitlements.ts');
 const { getCurrentRatesYear } = await import('../mcp/src/envelope.ts');
 const { workYear } = await import('../src/lib/calendar.ts');
 const { nightRates } = await import('../src/lib/night.ts');
+const { S } = await import('../src/data/sources.ts');
 
 async function call(name, args) {
   const res = await worker.fetch(new Request('https://mcp.widelkiplacowe.pl/mcp', {
@@ -97,6 +98,7 @@ test('maternity pay: 100%, 70% and 81.5% with the 1,000 PLN floor', async () => 
 });
 
 test('annual leave: 20 or 26 days, part time, part year and payout', async () => {
+  const sourceUrls = (payload) => payload.source.sources.map((s) => s.url);
   const days = async (args) => (await ok('calculate_annual_leave', args)).data.entitlement.daysThisYear;
   assert.equal(await days({ yearsWorked: 1, education: 'university' }), 20);
   assert.equal(await days({ yearsWorked: 2, education: 'university' }), 26);
@@ -132,7 +134,14 @@ test('annual leave: 20 or 26 days, part time, part year and payout', async () =>
   // 251 working days / 12 = 20.92; 6,000 / 20.92 = 286.81; × 10.
   const payout = await ok('calculate_annual_leave', { monthlyGross: 6000, unusedDays: 10 }, '/ekwiwalent-za-urlop/');
   subset(payout.data.unusedLeavePayout, { coefficient: 20.92, dailyGross: 286.81, totalGross: 2868.1 });
-  assert.equal((await ok('calculate_annual_leave', { yearsWorked: 1 })).ratesYear, null);
+  assert.deepEqual(sourceUrls(payout), [S.kp.url, S.urlop97.url, S.holidays.url]);
+  const entitlementOnly = await ok('calculate_annual_leave', { yearsWorked: 1 });
+  assert.equal(entitlementOnly.ratesYear, null);
+  assert.deepEqual(sourceUrls(entitlementOnly), [S.kp.url, S.stazAct.url]);
+  const combined = await ok('calculate_annual_leave', { yearsWorked: 2, education: 'university', monthlyGross: 6000, unusedDays: 10 });
+  subset(combined.data.entitlement, { serviceYearsWithEducation: 10, daysThisYear: 26 });
+  subset(combined.data.unusedLeavePayout, { coefficient: 20.92, dailyGross: 286.81, totalGross: 2868.1 });
+  assert.deepEqual(sourceUrls(combined), [S.kp.url, S.stazAct.url, S.urlop97.url, S.holidays.url]);
   await fails('calculate_annual_leave', {}, /Enter yearsWorked/);
   await fails('calculate_annual_leave', { education: 'university', monthlyGross: 6000, unusedDays: 2 }, /together/);
   await fails('calculate_annual_leave', { monthlyGross: 6000 }, /unusedDays/);
