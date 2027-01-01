@@ -24,6 +24,7 @@ registerHooks({
 });
 
 const { default: worker } = await import('../mcp/src/index.ts');
+const { callMcpTool, toolInputFailure } = await import('../mcp/src/tools.ts');
 
 // Context-cost ceilings (UTF-8 bytes) so tool descriptions and canonical responses
 // do not silently bloat client context windows above the 48,000 B 4-tool target.
@@ -181,4 +182,152 @@ test('combined canonical 4-tool wire total stays within 48,000 B context budget'
     totalBytes <= BUDGETS.maxTotalToolCallBytes,
     `combined canonical 4-tool wire total ${totalBytes} B exceeds budget ${BUDGETS.maxTotalToolCallBytes} B`,
   );
+});
+
+test('single-pass serialization matches JSON.stringify byte-for-byte for all tools, isError, diacritics, and quotes', async () => {
+  for (const tc of BUDGETS.toolCalls) {
+    const id = `req-"${tc.name}"-żółć`;
+    const { raw } = await mcpPost({
+      jsonrpc: '2.0',
+      id,
+      method: 'tools/call',
+      params: { name: tc.name, arguments: tc.args },
+    });
+    const expected = JSON.stringify({
+      jsonrpc: '2.0',
+      id,
+      result: callMcpTool(tc.name, tc.args),
+    });
+    assert.equal(raw, expected, `${tc.name} raw wire JSON must match JSON.stringify byte-for-byte`);
+  }
+
+  // Polish diacritics, quotes, and backslashes in tool inputs and responses.
+  const polishArgs = { query: 'główna księgowa "Warszawa" \\ 2026' };
+  const polishRes = await mcpPost({
+    jsonrpc: '2.0',
+    id: 42,
+    method: 'tools/call',
+    params: { name: 'find_occupation', arguments: polishArgs },
+  });
+  assert.equal(
+    polishRes.raw,
+    JSON.stringify({
+      jsonrpc: '2.0',
+      id: 42,
+      result: callMcpTool('find_occupation', polishArgs),
+    }),
+  );
+
+  // ToolInputError (isError: true) preserves exact key order and byte-for-byte parity.
+  const errorCases = [
+    { name: 'find_occupation', args: { query: '' } },
+    { name: 'get_occupation_salary', args: { slug: 'nieznany-"zawód"-łódź' } },
+    { name: 'calculate_net_pay', args: { amount: -50, year: 2026 } },
+    { name: 'compare_contracts', args: { gross: 10_000, employmentNet: 7_000 } },
+  ];
+  for (const [idx, ec] of errorCases.entries()) {
+    const id = `err-${idx}`;
+    let expectedErrorMessage = '';
+    try {
+      callMcpTool(ec.name, ec.args);
+      assert.fail(`Expected ${ec.name} to throw ToolInputError`);
+    } catch (err) {
+      expectedErrorMessage = err.message;
+    }
+    const { raw, json } = await mcpPost({
+      jsonrpc: '2.0',
+      id,
+      method: 'tools/call',
+      params: { name: ec.name, arguments: ec.args },
+    });
+    assert.equal(json.result?.isError, true, `${ec.name} should set isError: true`);
+    assert.deepEqual(
+      Object.keys(json.result),
+      ['content', 'structuredContent', 'isError'],
+      `${ec.name} error result key order must match toolInputFailure`,
+    );
+    const expected = JSON.stringify({
+      jsonrpc: '2.0',
+      id,
+      result: toolInputFailure(ec.name, ec.args, expectedErrorMessage),
+    });
+    assert.equal(raw, expected, `${ec.name} isError raw wire JSON must match JSON.stringify byte-for-byte`);
+  }
+});
+
+test('single-pass serialization preserves byte-for-byte parity for mixed 20-call JSON-RPC batch', async () => {
+  const batch = [
+    {
+      jsonrpc: '2.0',
+      id: 'init-1',
+      method: 'initialize',
+      params: {
+        protocolVersion: '2025-03-26',
+        capabilities: {},
+        clientInfo: { name: 'batch-parity-test', version: '1.0.0' },
+      },
+    },
+    { jsonrpc: '2.0', id: 'ping-1', method: 'ping' },
+    { jsonrpc: '2.0', id: 'list-1', method: 'tools/list', params: {} },
+    // Notification (no id) must be omitted from the response array.
+    { jsonrpc: '2.0', method: 'notifications/initialized' },
+    // Unknown tool -> JSON-RPC error (-32602).
+    { jsonrpc: '2.0', id: 'unk-1', method: 'tools/call', params: { name: 'unknown_tool', arguments: {} } },
+    // Invalid request -> JSON-RPC error (-32600).
+    { jsonrpc: '2.0', id: 'bad-1' },
+    // ToolInputError -> tool result with isError: true.
+    { jsonrpc: '2.0', id: 'err-calc', method: 'tools/call', params: { name: 'calculate_net_pay', arguments: { amount: 0 } } },
+    // Remaining 13 calls cycle through all 4 canonical tools (total = 20 items).
+    ...Array.from({ length: 13 }, (_, i) => {
+      const tc = BUDGETS.toolCalls[i % BUDGETS.toolCalls.length];
+      return {
+        jsonrpc: '2.0',
+        id: 100 + i,
+        method: 'tools/call',
+        params: { name: tc.name, arguments: tc.args },
+      };
+    }),
+  ];
+  assert.equal(batch.length, 20);
+
+  const res = await worker.fetch(
+    new Request('https://mcp.widelkiplacowe.pl/mcp', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json, text/event-stream',
+      },
+      body: JSON.stringify(batch),
+    }),
+    {},
+  );
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('mcp-protocol-version'), '2025-03-26');
+  const raw = await res.text();
+  const parsed = JSON.parse(raw);
+
+  // Notification was omitted, so 19 responses are returned.
+  assert.equal(Array.isArray(parsed), true);
+  assert.equal(parsed.length, 19);
+  assert.equal(raw, JSON.stringify(parsed), 'batch wire JSON must be compact and identical to JSON.stringify(parsed)');
+
+  // Verify every tool call entry matches callMcpTool / toolInputFailure byte-for-byte.
+  const errEntry = parsed.find((item) => item.id === 'err-calc');
+  assert.equal(errEntry?.result?.isError, true);
+  assert.equal(
+    errEntry.result.content[0].text,
+    JSON.stringify(errEntry.result.structuredContent),
+  );
+
+  for (let i = 0; i < 13; i++) {
+    const tc = BUDGETS.toolCalls[i % BUDGETS.toolCalls.length];
+    const id = 100 + i;
+    const entry = parsed.find((item) => item.id === id);
+    assert.ok(entry, `missing batch response for id ${id}`);
+    assert.equal(
+      JSON.stringify(entry),
+      JSON.stringify({ jsonrpc: '2.0', id, result: callMcpTool(tc.name, tc.args) }),
+      `batch entry ${id} (${tc.name}) must match callMcpTool byte-for-byte`,
+    );
+  }
 });

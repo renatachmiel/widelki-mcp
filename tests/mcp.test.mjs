@@ -486,12 +486,18 @@ test('Rate year follows the selected ruleset, including on errors, independently
       assert.ok(sources.includes(S.pit2027.url), '2027 response must cite pit2027 (Sejm print 3293)');
     }
     if (isComparison) {
+      assert.ok(sources.includes(S.bizHealth.url), `${year} ${b2bForm ?? 'unknown'} comparison must cite bizHealth`);
+      if (b2bForm === 'flat_rate') {
+        assert.ok(sources.includes(S.zusHealth.url), `${year} flat_rate comparison must cite zusHealth`);
+      } else {
+        assert.ok(!sources.includes(S.zusHealth.url), `${year} ${b2bForm ?? 'unknown'} comparison must not cite zusHealth`);
+      }
       if (year === 2027) {
         assert.ok(!sources.includes(S.zus2026.url), '2027 comparison must not cite zus2026');
         if (b2bForm === 'flat_tax') {
           assert.ok(sources.includes(S.healthDeduct2027.url), '2027 flat_tax comparison must cite healthDeduct2027');
         } else {
-          assert.ok(!sources.includes(S.healthDeduct2027.url), `2027 ${b2bForm} comparison must not cite healthDeduct2027`);
+          assert.ok(!sources.includes(S.healthDeduct2027.url), `2027 ${b2bForm ?? 'unknown'} comparison must not cite healthDeduct2027`);
         }
       } else {
         assert.ok(sources.includes(S.zus2026.url), '2026 comparison must cite zus2026');
@@ -515,8 +521,8 @@ test('Rate year follows the selected ruleset, including on errors, independently
   assert.equal(gus.data.rawDeciles2024.period, '2024-10');
   assert.equal(gus.data.netAndEmployerCostAtMedian.ratesYear, year);
   assert.match(gus.nextSteps.find(({ tool }) => tool === 'compare_contracts').description, /2027 rates/);
-  for (const slug of ['policjant', 'sedzia']) {
-    assertProvenance((await callToolHttp('get_occupation_salary', { slug })).envelope, 2026);
+  for (const [slug, expectedStatutoryYear] of [['policjant', 2026], ['sedzia', 2027]]) {
+    assertProvenance((await callToolHttp('get_occupation_salary', { slug })).envelope, expectedStatutoryYear);
   }
   const autoCmp = (await callToolHttp('compare_contracts', { gross: 10_000 })).envelope;
   checkRates(autoCmp, year, { isComparison: true, b2bForm: 'flat_rate' });
@@ -526,10 +532,6 @@ test('Rate year follows the selected ruleset, including on errors, independently
   const cmp8000 = (await callToolHttp('compare_contracts', { gross: 8000, year: 2027 })).envelope;
   checkRates(cmp8000, 2027, { isComparison: true, b2bForm: 'flat_rate' });
   assert.ok(cmp8000.source.sources.some((s) => s.url === S.pit2027.url), 'compare_contracts({gross: 8000, year: 2027}) must cite pit2027');
-  for (const b2bForm of ['flat_rate', 'flat_tax', 'progressive']) {
-    const formCmp = (await callToolHttp('compare_contracts', { gross: 10_000, year: 2027, b2bForm })).envelope;
-    checkRates(formCmp, 2027, { isComparison: true, b2bForm });
-  }
   for (const explicit of [2026, 2027]) {
     const netRes = (await net({ amount: 10_000, year: explicit })).envelope;
     checkRates(netRes, explicit);
@@ -546,6 +548,18 @@ test('Rate year follows the selected ruleset, including on errors, independently
     const cmpErr = await callToolHttp('compare_contracts', { gross: -1, year: explicit });
     assert.equal(cmpErr.rawResult.isError, true);
     checkRates(cmpErr.envelope, explicit, { isComparison: true, b2bForm: 'flat_rate' });
+    for (const b2bForm of ['flat_rate', 'flat_tax', 'progressive']) {
+      const formCmp = (await callToolHttp('compare_contracts', { gross: 10_000, year: explicit, b2bForm })).envelope;
+      checkRates(formCmp, explicit, { isComparison: true, b2bForm });
+      const formErr = await callToolHttp('compare_contracts', { gross: -1, year: explicit, b2bForm });
+      assert.equal(formErr.rawResult.isError, true);
+      checkRates(formErr.envelope, explicit, { isComparison: true, b2bForm });
+    }
+    for (const invalidForm of ['invalid', 'toString', 123, null]) {
+      const invalidErr = await callToolHttp('compare_contracts', { gross: 10_000, year: explicit, b2bForm: invalidForm });
+      assert.equal(invalidErr.rawResult.isError, true);
+      checkRates(invalidErr.envelope, explicit, { isComparison: true, b2bForm: null });
+    }
   }
   for (const [tool, args, expectedYear] of [
     ['find_occupation', {}, null],
@@ -2007,6 +2021,16 @@ test('Occupation pay handles conflicting identifiers, statutory roles, source da
   assert.equal(strazakPay.data.type, 'statutory');
   assert.match(strazakPay.explanation, /starting pay/i);
 
+  for (const uni of UNIFORMED) {
+    const { envelope: uniEnv } = await callToolHttp('get_occupation_salary', { slug: uni.slug });
+    assertUnifiedEnvelope(uniEnv);
+    assert.equal(uniEnv.data.kind, 'statutory_uniformed');
+    assert.equal(uniEnv.data.type, 'statutory');
+    const yearMatch = uniEnv.data.payTable.heading.match(/\b(\d{4})\b/);
+    assert.ok(yearMatch, `${uni.slug}: expected 4-digit year in payTable.heading`);
+    assert.equal(uniEnv.ratesYear, Number(yearMatch[1]), `${uni.slug}: ratesYear must match payTable.heading year`);
+  }
+
   for (const off of OFFICIALS_LIVE) {
     const { envelope: offEnv } = await callToolHttp('get_occupation_salary', { slug: off.slug });
     assertUnifiedEnvelope(offEnv);
@@ -2016,6 +2040,12 @@ test('Occupation pay handles conflicting identifiers, statutory roles, source da
     assert.equal(offEnv.source.sources.length, off.sources.length);
     assert.equal(offEnv.source.sources[0].url, off.sources[0].url);
     assert.ok(offEnv.data.payTable.rows.length >= 1);
+    const yearMatch = offEnv.data.payTable.heading.match(/\b(\d{4})\b/);
+    assert.ok(yearMatch, `${off.slug}: expected 4-digit year in payTable.heading`);
+    assert.equal(offEnv.ratesYear, Number(yearMatch[1]), `${off.slug}: ratesYear must match payTable.heading year`);
+    if (off.slug === 'sedzia' || off.slug === 'prokurator') {
+      assert.equal(offEnv.ratesYear, 2027, `${off.slug}: expected 2027 ratesYear`);
+    }
   }
   const { envelope: judgeBoth } = await callToolHttp('get_occupation_salary', { slug: 'sedzia', code: '261' });
   assert.equal(judgeBoth.asOfDate, '2026-12-31');

@@ -6,9 +6,22 @@ Rok we wszystkich opisach bierze się z jednego miejsca: `getCurrentRatesYear()`
 
 | Termin | Co się zmienia |
 | --- | --- |
-| Druga połowa grudnia | Stawki na nowy rok: minimalna, limit ZUS, podstawy ZUS. Agent przygotowuje PR-y. |
-| 1 stycznia | Agent scala PR-y, Marcin zmienia dwa panele. |
+| 2 listopada, 9:00 (w 2027 wtorek) | Plan. Agent wypisuje stawki już ogłoszone i te, których brakuje, i otwiera PR-y w repo `widelkiplacowe` i tutaj. Roku bieżącego jeszcze nie przełącza. |
+| 1 grudnia | Agent sprawdza brakujące stawki i zmiany w podatkach i składkach. |
+| 28 grudnia | Ostatnie sprawdzenie. Kwota bez ogłoszenia dostaje na stronie status szacunku. |
+| 1 stycznia | Agent przełącza rok i scala PR-y, żeby nowe stawki działały od tego dnia. Marcin zmienia dwa panele. |
 | Koniec stycznia | GUS podaje średnią za IV kwartał. Składka zdrowotna na ryczałcie przestaje być szacunkiem, więc zdanie o szacunku znika z `mcp/src/instructions.ts`, `mcp/instructions.md` i obu README. |
+
+### Kiedy ogłaszają stawki
+
+| Stawka | Ogłoszenie na 2027 |
+| --- | --- |
+| Płaca minimalna i stawka godzinowa | 15 września 2026, Dz.U. poz. 1213 |
+| Prognoza przeciętnego wynagrodzenia i limit 30-krotności ZUS | 4 listopada 2026, M.P. poz. 1098 (rok wcześniej 25 listopada) |
+| Limit odliczenia składki zdrowotnej na podatku liniowym | 20 listopada 2026, M.P. poz. 1163 |
+| Skala PIT i stawki procentowe składek | tylko gdy zmieni się ustawa, sprawdzać do końca grudnia |
+
+Na początku listopada pewna jest więc zwykle tylko płaca minimalna. Podstawy ZUS przedsiębiorcy i minimalną składkę zdrowotną liczymy z tych kwot. Ogłoszenia są w `https://api.sejm.gov.pl/eli`.
 
 ## Kolejność
 
