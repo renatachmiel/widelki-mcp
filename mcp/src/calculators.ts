@@ -230,7 +230,8 @@ function comparisonSources(year: RatesYear, youth = false, ppk = false, b2bForm?
   const keys: (keyof typeof S)[] = [
     'zusRates',
     ...(year === 2026 ? (['zus2026'] as const) : []),
-    'zusHealth', 'bizHealth', 'pitScale', 'pitAct', 'zusCivil',
+    ...(b2bForm === 'ryczalt' ? (['zusHealth'] as const) : []),
+    'bizHealth', 'pitScale', 'pitAct', 'zusCivil',
     ...(year === 2026
       ? (['min2026', 'cap2026'] as const)
       : ([
@@ -252,7 +253,13 @@ export function calculatorErrorProvenance(tool: 'calculate_net_pay' | 'compare_c
   const record = args as Record<string, unknown> | undefined;
   const year = netRatesYear(record?.year);
   if (year === null) return serviceProvenance(path);
-  const b2bForm = record?.b2bForm === 'flat_tax' ? 'liniowy' : undefined;
+  const rawB2bForm = record?.b2bForm;
+  const b2bForm: Form | undefined =
+    rawB2bForm === undefined
+      ? B2B_DEFAULTS.form
+      : typeof rawB2bForm === 'string' && Object.hasOwn(B2B_FORMS, rawB2bForm)
+        ? B2B_FORMS[rawB2bForm as keyof typeof B2B_FORMS]
+        : undefined;
   return provenance(path, year, S.pitAct.name, isNet ? netPaySources(year) : comparisonSources(year, false, false, b2bForm));
 }
 
