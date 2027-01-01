@@ -5,8 +5,9 @@ const r2 = (v: number) => Math.round(v * 100) / 100;
 export interface ZlOpts { student?: boolean; under26?: boolean; sick?: boolean; pit2?: boolean }
 
 /* Jedna umowa zlecenie, jedyny tytuł do ZUS: symulacja 12 miesięcy (limit 30-krotności E/R, miesięczny limit
-   250% podstawy dobrowolnego chorobowego z art. 20 ust. 3 ustawy systemowej, ulga dla młodych i progi PIT
-   ze stawek t). student = uczeń lub student do 26 lat (bez ZUS i zdrowotnej, ale z limitem ulgi PIT).
+   250% podstawy dobrowolnego chorobowego z art. 20 ust. 3 ustawy systemowej, ulga dla młodych). Zleceniodawca
+   przez cały rok pobiera najniższą stawkę podatku, także po progu (art. 41 ust. 1 ustawy o PIT). Wyższy podatek
+   wychodzi dopiero w zeznaniu rocznym: doplata = podatek z rocznej skali minus pobrane zaliczki (ujemna: zwrot). student = uczeń lub student do 26 lat (bez ZUS i zdrowotnej, ale z limitem ulgi PIT).
    under26 = ulga dla młodych (PIT 0 do t.youthLimit w roku). pit2 = złożony PIT-2 (t.pitReduce mniej podatku). */
 export function zlecenie(gross: number, o: ZlOpts = {}, t: Rates = T) {
   const young = !!(o.student || o.under26);
@@ -31,18 +32,17 @@ export function zlecenie(gross: number, o: ZlOpts = {}, t: Rates = T) {
     const socialDed = exempt > 0 ? (gross > 0 ? social * taxed / gross : 0) : social;
     const kup = r2((taxed - socialDed) * 0.2);
     const base = Math.max(0, Math.round((Math.round(taxed * 100) - Math.round(socialDed * 100) - Math.round(kup * 100)) / 100));
-    const midTop = t.pitMid ? t.pitMidThreshold! : t.pitThreshold;
-    const low = Math.max(0, Math.min(base, t.pitThreshold - cumIncome));
-    const mid = t.pitMid ? Math.max(0, Math.min(base - low, midTop - Math.max(cumIncome, t.pitThreshold))) : 0;
-    const high = base - low - mid;
-    if (base - low > 0 && thresholdMonth === null) thresholdMonth = m;
     cumIncome += base;
-    const pit = Math.max(0, Math.round(low * t.pitLow + mid * (t.pitMid ?? 0) + high * t.pitHigh - (o.pit2 ? t.pitReduce : 0)));
+    if (cumIncome > t.pitThreshold && thresholdMonth === null) thresholdMonth = m;
+    const pit = Math.max(0, Math.round(base * t.pitLow - (o.pit2 ? t.pitReduce : 0)));
     const net = r2(gross - social - health - pit);
     const erCost = o.student ? gross : r2(employerCost(gross, t, erBase));
     months.push(net);
     tot.social += social; tot.health += health; tot.pit += pit; tot.net += net; tot.erCost += erCost;
   }
+  const midTop = t.pitMid ? t.pitMidThreshold! : t.pitThreshold;
+  const mid = Math.max(0, Math.min(cumIncome, midTop) - t.pitThreshold), high = Math.max(0, cumIncome - midTop);
+  const yearPit = Math.max(0, Math.round((cumIncome - mid - high) * t.pitLow + mid * (t.pitMid ?? 0) + high * t.pitHigh - 12 * t.pitReduce));
   const avg = (v: number) => r2(v / 12);
   return {
     gross,
@@ -54,6 +54,7 @@ export function zlecenie(gross: number, o: ZlOpts = {}, t: Rates = T) {
     months,
     firstMonthNet: months[0],
     thresholdMonth,
+    doplata: thresholdMonth ? yearPit - tot.pit : 0,
     youthMonth,
     zusCapMonth,
   };

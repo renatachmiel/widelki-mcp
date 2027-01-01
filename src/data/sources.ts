@@ -15,8 +15,8 @@ export const S = {
   "pitAct": {
     "name": "Ustawa o podatku dochodowym od osób fizycznych, tekst jednolity Dz.U. 2026 poz. 592",
     "url": "https://eli.gov.pl/eli/DU/2026/592/ogl",
-    "checked": "2026-11-16",
-    "note": "art. 21 ust. 1 pkt 154 (ulga dla pracujących seniorów do 85 528 zł), art. 27 ust. 1 (skala 12% i 32%, próg 120 000 zł), art. 31a ust. 5, 7 i 8 (oświadczenie dla firmy)"
+    "checked": "2027-01-01",
+    "note": "art. 21 ust. 1 pkt 154 (ulga dla pracujących seniorów do 85 528 zł), art. 27 ust. 1 (skala 12% i 32%, próg 120 000 zł), art. 31a ust. 5, 7 i 8 (oświadczenie dla firmy), art. 41 ust. 1 (od zlecenia zaliczka według najniższej stawki)"
   },
   "healthAct": {
     "name": "Ustawa o świadczeniach opieki zdrowotnej finansowanych ze środków publicznych, tekst jednolity Dz.U. 2025 poz. 1461",
