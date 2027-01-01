@@ -133,7 +133,8 @@ export function calculateSickPay(args: Args): Envelope {
       `With ${plural(days, 'day')} of sick leave at ${rate}% in ${year} and pay of ${fmtZlAuto(r.pay)} gross, take-home pay for the month is about ${fmtZl2(r.net)}, compared with ${fmtZl2(r.normal)} without sick leave. ` +
       `Sick pay is ${fmtZl2(r.daily)} gross per calendar day, ${fmtZl2(r.sick)} in total.` +
       (r.lifted ? ` The full-time base was raised to the ${year} minimum wage.` : '') +
-      ' The employer pays for the first 33 days of sick leave in a calendar year (14 days from the year after the employee turns 50). Later days are a benefit (zasiłek).',
+      ' The employer pays for the first 33 days of sick leave in a calendar year (14 days from the year after the employee turns 50). Later days are a benefit (zasiłek). A new employee usually gains the right to sick pay after 30 days of continuous insurance, with exceptions such as 10 years of earlier compulsory insurance or a commuting accident. An accident at work is paid at 100% as a benefit from the first day.' +
+      (days === 28 || days === 29 ? ' If the sick leave covers the whole of February, no salary for worked days is due and the real amount is lower than shown.' : ''),
     nextSteps: [netPayStep(r.pay, year, 'Show the full-month payroll breakdown without sick leave.')],
     primarySource: englishSource('zasAct').name,
     sources: sourcesFor('kpL4', 'zasAct', 'sysL4', 'healthL4', 'pitL4', 'wagesL4', minWageSource(year)),
@@ -237,7 +238,7 @@ export function calculateAnnualLeave(args: Args): Envelope {
       (r.toFull > 0 ? ` The full-time entitlement rises from 20 to 26 days after another ${plural(r.toFull, 'year')}.` : ''),
     );
     methods.push(
-      'Entitlement: 20 days below 10 years of service, 26 days from 10 years. Only the highest completed level of education counts. Part-time and part-year results are rounded up to a full day; one leave day is 8 hours. A first-ever job follows a different rule in its first calendar year (1/12 after each month worked).',
+      'Entitlement: 20 days below 10 years of service, 26 days from 10 years. Only the highest completed level of education counts, and work done during those studies is not added on top. Documented mandate and self-employed work counts from 1 January 2026 in the public sector and from 1 May 2026 elsewhere. Part-time and part-year results are rounded up to a full day, and a started month counts as a full one; one leave day is 8 hours. A first-ever job follows a different rule in its first calendar year (1/12 after each month worked).',
     );
   }
 
@@ -335,6 +336,18 @@ export function calculateNoticePeriod(args: Args): Envelope {
   if (shorten !== undefined && shorten !== 1 && shorten !== 2) {
     throw new ToolInputError('Enter 1 or 2 in employerShortensToMonths.');
   }
+  const rejectUnless = (applies: boolean, fields: readonly string[], rule: string) => {
+    const field = applies ? undefined : fields.find((name) => args[name] !== undefined);
+    if (field) throw new ToolInputError(`${field} ${rule}`);
+  };
+  rejectUnless(contract !== 'permanent', ['contractEndsOn'], 'applies only to fixed_term and trial contracts. Check the contract type.');
+  rejectUnless(contract === 'trial', ['trialLength'], 'applies only to a trial contract.');
+  rejectUnless(
+    contract !== 'trial',
+    ['startedOn', 'priorPeriods', 'publicSector', 'servedSixMonths', 'servedThreeYears', 'employerShortensToMonths'],
+    'does not apply to a trial contract, where notice depends only on trialLength.',
+  );
+  rejectUnless(args.agreedEndOn === undefined, ['employerShortensToMonths'], 'cannot be combined with agreedEndOn.');
   const confirmed = (field: 'servedSixMonths' | 'servedThreeYears') =>
     args[field] === undefined ? undefined : parseOptionalBool(args[field], false, field);
 
@@ -371,7 +384,7 @@ export function calculateNoticePeriod(args: Args): Envelope {
     agreement: 'Both sides agreed this end date, so no notice period applies.',
     notice: `The notice period is ${period}.`,
     expiry: `The notice period would be ${period}, but the contract expires first.`,
-    shortened: `The employer shortened the three-month notice to ${period}. The employee is owed compensation for the remaining time.`,
+    shortened: `The employer shortened the three-month notice to ${period}. This is allowed only for bankruptcy, liquidation or other reasons unrelated to the employee, and then compensation is due for the remaining time. An end date agreed by both sides gives no such compensation.`,
     noReduction: `The notice period is ${period}. Shortening it would not bring the end date forward.`,
   }[r.reason];
 
@@ -386,7 +399,7 @@ export function calculateNoticePeriod(args: Args): Envelope {
     explanation: `${why} The last day of employment is ${r.end}.`,
     nextSteps: [
       { tool: 'calculate_annual_leave', description: 'Calculate the payout for leave unused when employment ends.' },
-      { tool: 'calculate_severance', description: 'Check redundancy severance if the employer ends the contract for reasons unrelated to the employee.' },
+      { tool: 'calculate_severance', description: 'Check redundancy severance if the contract ends, also by mutual agreement, for reasons unrelated to the employee.' },
     ],
     primarySource: englishSource('kp').name,
     sources: sourcesFor('kp', 'stazAct', 'holidays'),
@@ -443,7 +456,7 @@ export function calculateSeverance(args: Args): Envelope {
       explanation:
         `Statutory redundancy severance after ${plural(years, 'year')} with the employer is ${plural(r.months, 'month')} of pay: ${fmtZl2(r.gross)} gross, about ${fmtZl2(r.net)} take-home after ${taxRate}% tax.` +
         (r.capped ? ` The statutory cap of ${fmtZl0(r.cap)} (15 times the ${year} minimum wage) applied.` : '') +
-        ' It is due only if the employer has at least 20 employees and ends the contract for reasons unrelated to the employee.',
+        ' It is due only if the employer has at least 20 employees and the contract ends, by notice or by mutual agreement, for reasons unrelated to the employee.',
       nextSteps: [{ tool: 'calculate_notice_period', description: 'Check the notice period and the last day of employment.' }],
       sources: sourcesFor('zwAct', 'urlop97', 'zusBase', 'pitAct', minWageSource(year)),
       pathOrUrl: ENTITLEMENT_PATHS.calculate_severance,

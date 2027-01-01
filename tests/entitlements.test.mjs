@@ -58,6 +58,7 @@ test('sick pay: base minus 13.71%, 1/30 per calendar day, 80% or 100%', async ()
   subset(low, { monthlyGrossUsed: 4806, raisedToMinimumWage: true, dailySickPay: 138.24, sickPayGross: 4147.2, payForWorkedPartGross: 0 });
   // Tax on a benefit: 12% of 4,147 minus 300 = 198; no health contribution.
   assert.equal(low.takeHomeForMonth, 3949.2);
+  assert.match((await ok('calculate_sick_pay', { monthlyGross: 6000, sickDays: 28 })).explanation, /whole of February/);
   const partTime = (await ok('calculate_sick_pay', { monthlyGross: 3000, sickDays: 1, fullTime: false })).data;
   assert.equal(partTime.raisedToMinimumWage, false);
 });
@@ -113,6 +114,12 @@ test('notice period: service thresholds, trial contracts, agreement and shorteni
   await fails('calculate_notice_period', { ...gaps, priorPeriods: [{ from: '2026-01-01', to: '2026-02-01', person: 'x' }] }, /Unknown parameter "person"/);
   await fails('calculate_notice_period', { contract: 'trial', deliveredOn: '2027-01-02', contractEndsOn: '2027-02-02' }, /trialLength/);
   await fails('calculate_notice_period', { ...permanent, startedOn: '2026-11-02', deliveredOn: '2027-01-04', employerShortensToMonths: 1 }, /three-month/);
+  // Arguments that do not fit the contract type are rejected, not ignored.
+  const current = { deliveredOn: '2027-01-04', startedOn: '2020-01-01' };
+  await fails('calculate_notice_period', { ...permanent, ...current, contractEndsOn: '2027-01-10' }, /contractEndsOn applies only/);
+  await fails('calculate_notice_period', { ...permanent, ...current, trialLength: 'three_months' }, /trialLength applies only/);
+  await fails('calculate_notice_period', { contract: 'trial', trialLength: 'three_months', contractEndsOn: '2027-02-02', ...current }, /startedOn does not apply/);
+  await fails('calculate_notice_period', { ...permanent, ...current, agreedEndOn: '2027-01-10', employerShortensToMonths: 1 }, /cannot be combined/);
 });
 
 test('severance: statutory months, the cap and senior relief', async () => {
