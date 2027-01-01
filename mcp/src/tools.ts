@@ -300,11 +300,15 @@ function toolResult(payload: Record<string, unknown>): CallToolOutcome {
   return { content: [{ type: 'text', text: JSON.stringify(payload) }], structuredContent: payload };
 }
 
-export function toolInputFailure(name: string, args: unknown, error: string): CallToolOutcome {
+export function toolInputFailurePayload(name: string, args: unknown, error: string): Record<string, unknown> {
   const context = name === 'calculate_net_pay' || name === 'compare_contracts'
     ? calculatorErrorProvenance(name, args)
     : serviceProvenance('/widelki-dla-stanowiska/');
-  return { ...toolResult({ error, ...context, disclaimer: ERROR_DISCLAIMER }), isError: true };
+  return { error, ...context, disclaimer: ERROR_DISCLAIMER };
+}
+
+export function toolInputFailure(name: string, args: unknown, error: string): CallToolOutcome {
+  return { ...toolResult(toolInputFailurePayload(name, args, error)), isError: true };
 }
 
 const VALID_TOOL_NAMES = TOOLS.map((tool) => tool.name);
@@ -317,7 +321,7 @@ function formatUnknownToolMessage(name: string): string {
   return `Unknown tool: ${boundedName}.${suggestionClause} Available tools: ${AVAILABLE_TOOLS_LIST}.`;
 }
 
-export function callMcpTool(name: string, rawArgs: unknown): CallToolOutcome {
+export function executeMcpTool(name: string, rawArgs: unknown): Record<string, unknown> {
   if (!isToolName(name)) {
     throw Object.assign(new Error(formatUnknownToolMessage(name)), { code: -32602 });
   }
@@ -326,5 +330,9 @@ export function callMcpTool(name: string, rawArgs: unknown): CallToolOutcome {
   }
   const args = (rawArgs ?? {}) as Record<string, unknown>;
 
-  return toolResult({ ...handlers[name](args) });
+  return { ...handlers[name](args) };
+}
+
+export function callMcpTool(name: string, rawArgs: unknown): CallToolOutcome {
+  return toolResult(executeMcpTool(name, rawArgs));
 }
