@@ -2,7 +2,7 @@
 
 import { T, T27 } from '../../src/lib/b2b.ts';
 import { l4Month } from '../../src/lib/l4.ts';
-import { macierzynski, FLOOR, WEEKS } from '../../src/lib/macierzynski.ts';
+import { macierzynski, FLOOR, MIN_WAGE, WEEKS } from '../../src/lib/macierzynski.ts';
 import { ETATY, SCHOOLS, urlop } from '../../src/lib/urlop.ts';
 import { ekwiwalent } from '../../src/lib/zlecenie.ts';
 import {
@@ -18,7 +18,7 @@ import { nightRates } from '../../src/lib/night.ts';
 import { factor, LAST, SPRAWDZONE, URL_CPI } from '../../src/lib/inflacja.ts';
 import { SRC, WAGE_NOW, wages } from '../../src/lib/podwyzka.ts';
 import type { S } from '../../src/data/sources.ts';
-import { englishSource, MONTH_NAMES, netRatesYear, parseOptionalBool, parsePlnAmount, r2 } from './calculators.ts';
+import { englishSource, MAX_MONTHLY_GROSS, MONTH_NAMES, netRatesYear, parseOptionalBool, parsePlnAmount, r2 } from './calculators.ts';
 import {
   assertAllowedKeys,
   CALC_DISCLAIMER,
@@ -28,6 +28,7 @@ import {
   fmtZl0,
   fmtZl2,
   fmtZlAuto,
+  getCurrentRatesYear,
   ToolInputError,
   type McpToolEnvelope,
   type NextStep,
@@ -188,7 +189,7 @@ export function calculateMaternityPay(args: Args): Envelope {
       `If the parent applies for both leaves within 21 days of birth, the benefit can instead be ${fmtZl2(r.n815)} per month for all ${WEEKS.maternity + WEEKS.parental} weeks (81.5%). ` +
       `Over 52 weeks that is ${fmtZl2(r.year100)} or ${fmtZl2(r.year815)}. A further ${WEEKS.other} weeks at 70% are reserved for the other parent.` +
       (r.lifted ? ` The full-time base was raised to the ${year} statutory minimum.` : ''),
-    nextSteps: [netPayStep(gross, year, 'Compare the benefit with usual take-home pay.')],
+    nextSteps: [netPayStep(r.lifted ? MIN_WAGE[year] : gross, year, 'Compare the benefit with usual take-home pay.')],
     primarySource: englishSource('zasAct').name,
     sources: [...sourcesFor('zasAct', 'kp', 'sysL4', 'pitL4', minWageSource(year)), FAMILY_BENEFITS_ACT],
     pathOrUrl: ENTITLEMENT_PATHS.calculate_maternity_pay,
@@ -298,6 +299,17 @@ const NOTICE_ERRORS: Record<string, string> = {
   priorTo: 'Enter an end date (YYYY-MM-DD) from the start of the period to deliveredOn in to',
 };
 
+function parseIsoDate(value: unknown, error: string): number {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    throw new ToolInputError(error);
+  }
+  const parsed = Date.parse(`${value}T00:00:00Z`);
+  if (!Number.isFinite(parsed) || new Date(parsed).toISOString().slice(0, 10) !== value) {
+    throw new ToolInputError(error);
+  }
+  return parsed;
+}
+
 function parsePriorPeriods(value: unknown): PriorPeriod[] {
   if (value === undefined) return [];
   if (!Array.isArray(value) || value.length > MAX_PRIOR_PERIODS) {
@@ -309,6 +321,11 @@ function parsePriorPeriods(value: unknown): PriorPeriod[] {
     }
     const period = item as Args;
     assertAllowedKeys(period, ['from', 'to', 'kind'], `priorPeriods[${i}]`);
+    const from = parseIsoDate(period.from, `${NOTICE_ERRORS.priorFrom} of priorPeriods[${i}].`);
+    const to = parseIsoDate(period.to, `${NOTICE_ERRORS.priorTo} of priorPeriods[${i}].`);
+    if (from > to) {
+      throw new ToolInputError(`${NOTICE_ERRORS.priorTo} of priorPeriods[${i}].`);
+    }
     return {
       from: period.from as string,
       to: period.to as string,
@@ -318,6 +335,12 @@ function parsePriorPeriods(value: unknown): PriorPeriod[] {
 }
 
 const NOTICE_DATES = ['deliveredOn', 'startedOn', 'contractEndsOn', 'agreedEndOn'] as const;
+const NOTICE_DATE_ERRORS: Record<(typeof NOTICE_DATES)[number], string> = {
+  deliveredOn: NOTICE_ERRORS.delivered,
+  startedOn: NOTICE_ERRORS.start,
+  contractEndsOn: NOTICE_ERRORS.contractEnd,
+  agreedEndOn: NOTICE_ERRORS.agreedEnd,
+};
 
 export function calculateNoticePeriod(args: Args): Envelope {
   assertAllowedKeys(
@@ -326,9 +349,10 @@ export function calculateNoticePeriod(args: Args): Envelope {
     'calculate_notice_period',
   );
   const contract = parseChoice(args.contract, 'contract', keysOf(CONTRACTS));
+  const parsedDates: Partial<Record<(typeof NOTICE_DATES)[number], number>> = {};
   for (const field of NOTICE_DATES) {
-    if (args[field] !== undefined && typeof args[field] !== 'string') {
-      throw new ToolInputError(`Enter a date in ${field} (YYYY-MM-DD).`);
+    if (args[field] !== undefined) {
+      parsedDates[field] = parseIsoDate(args[field], NOTICE_DATE_ERRORS[field]);
     }
   }
   const shorten = args.employerShortensToMonths;
@@ -346,7 +370,14 @@ export function calculateNoticePeriod(args: Args): Envelope {
     ['priorPeriods', 'servedSixMonths', 'servedThreeYears', 'employerShortensToMonths'],
     'does not apply to a trial contract, where notice depends only on trialLength.',
   );
-  rejectUnless(args.agreedEndOn === undefined, ['employerShortensToMonths'], 'cannot be combined with agreedEndOn.');
+  rejectUnless(
+    args.agreedEndOn === undefined,
+    ['priorPeriods', 'servedSixMonths', 'servedThreeYears', 'trialLength', 'employerShortensToMonths'],
+    'cannot be combined with agreedEndOn.',
+  );
+  if (parsedDates.startedOn !== undefined && parsedDates.deliveredOn !== undefined && parsedDates.startedOn > parsedDates.deliveredOn) {
+    throw new ToolInputError(NOTICE_ERRORS['delivered,start']);
+  }
   const confirmed = (field: 'servedSixMonths' | 'servedThreeYears') =>
     args[field] === undefined ? undefined : parseOptionalBool(args[field], false, field);
 
@@ -538,7 +569,12 @@ export function calculateOvertime(args: Args): Envelope {
     nextSteps: [
       gross === null
         ? { tool: 'calculate_overtime', description: 'Add monthlyGross, hours50 or hours100 to include overtime pay.' }
-        : netPayStep(Math.min(gross + extra, 1_000_000), year, 'Estimate take-home pay with the extra amount included every month.'),
+        : r2(gross + extra) <= MAX_MONTHLY_GROSS
+          ? netPayStep(gross + extra, year, 'Estimate take-home pay with the extra amount included every month.')
+          : {
+              tool: 'calculate_net_pay',
+              description: `Estimate take-home pay for a monthly gross up to the ${fmtZl0(MAX_MONTHLY_GROSS)} ceiling (the combined monthly total exceeds it).`,
+            },
     ],
     primarySource: englishSource('kp').name,
     sources: sourcesFor('kp', 'wages96', 'holidays', ...(nightHours > 0 ? [minWageSource(year)] : [])),
@@ -592,7 +628,7 @@ export function adjustPayForInflation(args: Args): Envelope {
     explanation:
       `Prices in Poland changed by ${fmtNum(pct(prices))}% from January ${sinceYear} to ${fmtPeriod(LAST)}. Pay of ${fmtZlAuto(gross)} gross set in January ${sinceYear} would need to be ${fmtZl0(matchPrices)} gross to buy the same. ` +
       `If it had followed average pay, it would be about ${fmtZl0(matchWages)} gross (estimate). Employers are not legally required to raise pay with inflation.`,
-    nextSteps: [netPayStep(matchPrices, 2027, 'Calculate take-home pay on the adjusted salary.')],
+    nextSteps: [netPayStep(matchPrices, getCurrentRatesYear(), 'Calculate take-home pay on the adjusted salary.')],
     primarySource: CPI_SOURCE.name,
     sources: [CPI_SOURCE, ...WAGE_SOURCES],
     pathOrUrl: ENTITLEMENT_PATHS.adjust_pay_for_inflation,
