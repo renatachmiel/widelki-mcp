@@ -6089,3 +6089,117 @@ test('get_occupation_salary emits exact 4-decimal regionFactor values and preser
     assert.equal(bandEstimate.highGross, expectedHigh, `${regionSlug} highGross`);
   }
 });
+
+test('bounded NON_PLACE_CONTEXT inflections preserve Frankfurt, Luton, and unmapped Polish towns while keeping currency, month, and time controls', async () => {
+  // Foreign cities: Frankfurt (newly added) and baseline Berlin/Munich return unsupported_geography regardless of case.
+  for (const [query, expectedPlace] of [
+    ['programista we Frankfurcie', 'Frankfurt'],
+    ['programista we frankfurcie', 'Frankfurt'],
+    ['software engineer in Frankfurt', 'Frankfurt'],
+    ['software engineer in frankfurt', 'Frankfurt'],
+    ['programista w Berlinie', 'Berlin'],
+    ['software engineer in Munich', 'Munich'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, 'unsupported_geography', query);
+    assert.deepEqual(envelope.data.foreignPlaces, [expectedPlace], query);
+    assert.deepEqual(envelope.data.matches, [], query);
+    assert.deepEqual(envelope.nextSteps, [], query);
+  }
+
+  // Unmapped cities (previously swallowed by lut\w*, wrzes\w*, sierp\w*, zlot\w*, rok\w*) and baseline Zakopane trigger clarify_region in both capitalized and lowercase forms.
+  for (const query of [
+    'software engineer in Luton',
+    'software engineer in luton',
+    'programista we Wrześni',
+    'programista we wrzesni',
+    'programista we wrześni',
+    'programista w Sierpcu',
+    'programista w sierpcu',
+    'programista w Złotowie',
+    'programista w zlotowie',
+    'programista w Złotoryi',
+    'programista w zlotoryi',
+    'programista w Rokietnicy',
+    'programista w rokietnicy',
+    'programista w Zakopanem',
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, 'clarify_region', query);
+    assert.equal(envelope.data.detectedContext.region, null, query);
+    assert.deepEqual(envelope.data.matches, [], query);
+    assert.deepEqual(envelope.nextSteps, [], query);
+  }
+
+  // 12 primary control queries covering frank szwajcarski, wrzesień, sierpień, złoty, luty, and rok,
+  // plus sibling tightened month, currency, and time qualifiers stay on nationwide Poland.
+  for (const query of [
+    'programista we frankach szwajcarskich',
+    'programista we franku szwajcarskim',
+    'programista we wrześniu',
+    'programista na wrzesień',
+    'programista w sierpniu',
+    'programista na sierpień',
+    'programista w złotych',
+    'programista w złotówkach',
+    'programista w lutym',
+    'programista na luty',
+    'programista w roku',
+    'programista na rok',
+    'programista w styczniu',
+    'programista w kwietniu',
+    'programista w czerwcu',
+    'programista w październiku',
+    'programista w listopadzie',
+    'programista w grudniu',
+    'programista w dolarach',
+    'programista w funtach',
+    'programista w funcie brytyjskim',
+    'programista w walucie obcej',
+    'programista w weekendy',
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, undefined, query);
+    assert.equal(envelope.data.detectedContext.region, 'polska', query);
+    assert.equal(envelope.data.matches[0]?.code, '251', query);
+    assert.ok(envelope.nextSteps.length > 0, query);
+  }
+
+  // get_occupation_salary rejects Frankfurt as outside Poland.
+  for (const region of ['Frankfurt', 'frankfurt', 'we Frankfurcie', 'we frankfurcie', 'z Frankfurtu']) {
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', {
+      slug: 'programista',
+      region,
+    });
+    assert.equal(rawResult.isError, true, region);
+    assert.equal(envelope.data, undefined, region);
+    assert.match(envelope.error, /outside the scope/i, region);
+  }
+
+  // get_occupation_salary rejects Luton and unmapped Polish towns with ToolInputError rather than resolving to polska.
+  for (const region of [
+    'Luton',
+    'in Luton',
+    'Września',
+    'we Wrześni',
+    'we wrzesni',
+    'Sierpc',
+    'w Sierpcu',
+    'Złotów',
+    'w Złotowie',
+    'Złotoryja',
+    'w Złotoryi',
+    'Rokietnica',
+    'w Rokietnicy',
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', {
+      slug: 'programista',
+      region,
+    });
+    assert.equal(rawResult.isError, true, region);
+    assert.equal(envelope.data, undefined, region);
+  }
+});
