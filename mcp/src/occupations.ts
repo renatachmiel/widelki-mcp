@@ -51,19 +51,16 @@ interface OfertyGroup {
 
 const gusGroups = gus.groups as GusGroupRaw[];
 const byCode = new Map<string, GusGroupRaw>(gusGroups.map((g) => [g.c, g]));
-const gusUrlByCode = new Map<string, string>(
-  gusGroups.map((g) => [g.c, withUtm(`/widelki-dla-stanowiska/?q=${encodeURIComponent(g.n)}`)]),
-);
+const gusUrlByCode = new Map<string, string>();
 function gusGroupUrl(code: string, name: string): string {
-  return gusUrlByCode.get(code) ?? withUtm(`/widelki-dla-stanowiska/?q=${encodeURIComponent(name)}`);
+  const cached = gusUrlByCode.get(code);
+  if (cached !== undefined) return cached;
+  const entry = byCode.get(code);
+  const url = withUtm(`/widelki-dla-stanowiska/?q=${encodeURIComponent(entry?.n ?? name)}`);
+  if (entry) gusUrlByCode.set(code, url);
+  return url;
 }
 const rolesBySlug = new Map<string, Role>(ROLES.map((r) => [r.slug, r]));
-const rolesByCode = new Map<string, Role[]>();
-for (const r of ROLES) {
-  const list = rolesByCode.get(r.code) ?? [];
-  list.push(r);
-  rolesByCode.set(r.code, list);
-}
 const uniformedBySlug = new Map<string, Uniformed>(UNIFORMED.map((u) => [u.slug, u]));
 const officialsBySlug = new Map<string, Uniformed>(OFFICIALS_LIVE.map((o) => [o.slug, o]));
 const CANONICAL_SLUGS: string[] = [
@@ -99,20 +96,18 @@ export function norm(raw: string): string {
     .trim();
 }
 
-function normalizeSlug(raw: string): string {
-  return norm(raw)
+function slugifyNormalized(normalized: string): string {
+  return normalized
     .replace(/[^a-z0-9-]+/g, '-')
     .replace(/-+/g, '-')
     .replace(/^-+|-+$/g, '');
 }
 
-export { ALIASES };
-
-const ALIAS_LIST: { a: string; code: string }[] = [];
-for (const [code, list] of Object.entries(ALIASES)) {
-  for (const a of list) ALIAS_LIST.push({ a: norm(a), code });
+function normalizeSlug(raw: string): string {
+  return slugifyNormalized(norm(raw));
 }
-ALIAS_LIST.sort((x, y) => y.a.length - x.a.length);
+
+export { ALIASES };
 
 // Only map an unambiguous synonym to a specific role page.
 const ROLE_SYNONYMS: Record<string, string> = {
@@ -233,8 +228,6 @@ const SHARED_WORK_STEMS = {
   invoice: 'faktur',
 } as const;
 
-const RAW_PHRASE_CANDIDATES: PhraseCandidate[] = [];
-
 // Uniformed services.
 const UNIFORMED_PHRASES: Record<string, string[]> = {
   policjant: [
@@ -268,12 +261,6 @@ const UNIFORMED_PHRASES: Record<string, string[]> = {
     'border guard', 'border guard officer',
   ],
 };
-for (const u of UNIFORMED) {
-  for (const p of [u.slug, norm(u.name), ...(UNIFORMED_PHRASES[u.slug] ?? [])]) {
-    RAW_PHRASE_CANDIDATES.push({ phrase: norm(p), kind: 'statutory_uniformed', code: null, roleSlug: u.slug, priority: 3 });
-  }
-}
-
 // Public and judicial offices.
 const OFFICIAL_PHRASES: Record<string, string[]> = {
   prezydent: [
@@ -343,12 +330,6 @@ const OFFICIAL_PHRASES: Record<string, string[]> = {
     'probation officer', 'court probation officer',
   ],
 };
-for (const o of OFFICIALS_LIVE) {
-  for (const p of [o.slug, norm(o.name), ...(OFFICIAL_PHRASES[o.slug] ?? [])]) {
-    RAW_PHRASE_CANDIDATES.push({ phrase: norm(p), kind: 'statutory_official', code: null, roleSlug: o.slug, priority: 3 });
-  }
-}
-
 // Curated Polish genitive and feminine (or counterpart) forms for all occupation pages.
 const ROLE_PHRASES: Record<string, string[]> = {
   nauczyciel: [
@@ -725,30 +706,6 @@ const ROLE_PHRASES: Record<string, string[]> = {
   ],
 };
 
-// Occupation pages.
-for (const r of ROLES) {
-  for (const p of [r.slug, norm(r.name), norm(r.q)]) {
-    const normalized = norm(p);
-    if (normalized) {
-      RAW_PHRASE_CANDIDATES.push({ phrase: normalized, kind: 'gus', code: r.code, roleSlug: r.slug, priority: 2 });
-    }
-  }
-  for (const p of ROLE_PHRASES[r.slug] ?? []) {
-    const normalized = norm(p);
-    if (normalized) {
-      RAW_PHRASE_CANDIDATES.push({ phrase: normalized, kind: 'gus', code: r.code, roleSlug: r.slug, priority: 2, fromRolePhrases: true });
-    }
-  }
-}
-
-// Search aliases from the website.
-for (const entry of ALIAS_LIST) {
-  const synSlug = ROLE_SYNONYMS[entry.a] ?? null;
-  const directRole = rolesByCode.get(entry.code)?.find((r) => norm(r.name) === entry.a || norm(r.q) === entry.a || r.slug === entry.a);
-  const roleSlug = directRole?.slug ?? (synSlug && rolesBySlug.get(synSlug)?.code === entry.code ? synSlug : null);
-  RAW_PHRASE_CANDIDATES.push({ phrase: entry.a, kind: 'gus', code: entry.code, roleSlug, priority: 1 });
-}
-
 // Supplement the website's existing English aliases with unambiguous role-page titles.
 const ENGLISH_ROLES: Record<string, string[]> = {
   nauczyciel: ['school teacher'],
@@ -833,86 +790,174 @@ const ENGLISH_ROLES: Record<string, string[]> = {
   'monter-konstrukcji-stalowych': ['steel erector', 'structural steel erector'],
   'operator-cnc': ['cnc operator', 'cnc machinist'],
 };
-for (const [slug, phrases] of Object.entries(ENGLISH_ROLES)) {
-  const role = rolesBySlug.get(slug);
-  if (!role) continue;
-  for (const phrase of phrases) {
-    RAW_PHRASE_CANDIDATES.push({ phrase, kind: 'gus', code: role.code, roleSlug: slug, priority: 1, addedEnglish: true });
-  }
-}
-
-// Longest matching phrase wins, as in the website search.
-// Deduplicate by (phrase, targetKey) after sorting so higher-priority and non-addedEnglish entries win.
-RAW_PHRASE_CANDIDATES.sort((a, b) => b.phrase.length - a.phrase.length || b.priority - a.priority);
-const PHRASE_CANDIDATES: PhraseCandidate[] = [];
-const seenPhraseTarget = new Set<string>();
-for (const cand of RAW_PHRASE_CANDIDATES) {
-  const targetKey = cand.kind === 'gus' ? `gus:${cand.code}` : `${cand.kind}:${cand.roleSlug}`;
-  const dedupeKey = `${cand.phrase}\0${targetKey}`;
-  if (seenPhraseTarget.has(dedupeKey)) continue;
-  seenPhraseTarget.add(dedupeKey);
-  PHRASE_CANDIDATES.push(cand);
-}
-
-const PHRASE_SET = new Set<string>();
-const PHRASE_CODES = new Map<string, Set<string>>();
-const MULTI_WORD_PHRASES_BY_LAST_WORD = new Map<string, string[]>();
-const PHRASE_CANDIDATES_BY_FIRST_TOKEN = new Map<string, number[]>();
-const PHRASE_CANDIDATE_FALLBACK_INDICES: number[] = [];
 const FIRST_ALNUM_TOKEN = /[a-z0-9]+/;
 const ALNUM_TOKENS_G = /[a-z0-9]+/g;
-let MAX_PHRASE_WORDS = 1;
 
-for (let i = 0; i < PHRASE_CANDIDATES.length; i++) {
-  const { phrase, code } = PHRASE_CANDIDATES[i];
-  if (code) {
-    const codes = PHRASE_CODES.get(phrase);
-    if (codes) codes.add(code);
-    else PHRASE_CODES.set(phrase, new Set([code]));
+interface PhraseIndex {
+  aliasList: { a: string; code: string }[];
+  phraseCandidates: PhraseCandidate[];
+  phraseSet: Set<string>;
+  phraseCodes: Map<string, Set<string>>;
+  multiWordPhrasesByLastWord: Map<string, string[]>;
+  phraseCandidatesByFirstToken: Map<string, number[]>;
+  phraseCandidateFallbackIndices: number[];
+  maxPhraseWords: number;
+}
+
+let cachedPhraseIndex: PhraseIndex | null = null;
+
+function getPhraseIndex(): PhraseIndex {
+  if (cachedPhraseIndex) return cachedPhraseIndex;
+
+  const aliasList: { a: string; code: string }[] = [];
+  for (const [code, list] of Object.entries(ALIASES)) {
+    for (const a of list) aliasList.push({ a: norm(a), code });
   }
-  if (!PHRASE_SET.has(phrase)) {
-    PHRASE_SET.add(phrase);
-    const words = phrase.split(' ').length;
-    if (words > MAX_PHRASE_WORDS) MAX_PHRASE_WORDS = words;
-    const lastSpace = phrase.lastIndexOf(' ');
-    if (lastSpace >= 0) {
-      const lastWord = phrase.slice(lastSpace + 1);
-      const list = MULTI_WORD_PHRASES_BY_LAST_WORD.get(lastWord);
-      if (list) list.push(phrase);
-      else MULTI_WORD_PHRASES_BY_LAST_WORD.set(lastWord, [phrase]);
+  aliasList.sort((x, y) => y.a.length - x.a.length);
+
+  const rawPhraseCandidates: PhraseCandidate[] = [];
+
+  for (const u of UNIFORMED) {
+    for (const p of [u.slug, u.name, ...(UNIFORMED_PHRASES[u.slug] ?? [])]) {
+      rawPhraseCandidates.push({ phrase: norm(p), kind: 'statutory_uniformed', code: null, roleSlug: u.slug, priority: 3 });
     }
   }
-  const firstToken = FIRST_ALNUM_TOKEN.exec(phrase)?.[0];
-  if (!firstToken) {
-    PHRASE_CANDIDATE_FALLBACK_INDICES.push(i);
-    continue;
+
+  for (const o of OFFICIALS_LIVE) {
+    for (const p of [o.slug, o.name, ...(OFFICIAL_PHRASES[o.slug] ?? [])]) {
+      rawPhraseCandidates.push({ phrase: norm(p), kind: 'statutory_official', code: null, roleSlug: o.slug, priority: 3 });
+    }
   }
-  const bucket = PHRASE_CANDIDATES_BY_FIRST_TOKEN.get(firstToken);
-  if (bucket) bucket.push(i);
-  else PHRASE_CANDIDATES_BY_FIRST_TOKEN.set(firstToken, [i]);
+
+  // Build (code, key) -> first matching role slug once over ROLES to avoid repeated norm() scans in ALIAS_LIST.
+  const directRoleByCodeAndKey = new Map<string, string>();
+  const registerDirectRoleKey = (code: string, key: string, slug: string) => {
+    const lookupKey = `${code}\0${key}`;
+    if (!directRoleByCodeAndKey.has(lookupKey)) {
+      directRoleByCodeAndKey.set(lookupKey, slug);
+    }
+  };
+
+  for (const r of ROLES) {
+    const slugNorm = norm(r.slug);
+    const nameNorm = norm(r.name);
+    const qNorm = norm(r.q);
+    registerDirectRoleKey(r.code, r.slug, r.slug);
+    registerDirectRoleKey(r.code, nameNorm, r.slug);
+    registerDirectRoleKey(r.code, qNorm, r.slug);
+    for (const normalized of [slugNorm, nameNorm, qNorm]) {
+      if (normalized) {
+        rawPhraseCandidates.push({ phrase: normalized, kind: 'gus', code: r.code, roleSlug: r.slug, priority: 2 });
+      }
+    }
+    for (const p of ROLE_PHRASES[r.slug] ?? []) {
+      const normalized = norm(p);
+      if (normalized) {
+        rawPhraseCandidates.push({ phrase: normalized, kind: 'gus', code: r.code, roleSlug: r.slug, priority: 2, fromRolePhrases: true });
+      }
+    }
+  }
+
+  for (const entry of aliasList) {
+    const synSlug = ROLE_SYNONYMS[entry.a] ?? null;
+    const directRoleSlug = directRoleByCodeAndKey.get(`${entry.code}\0${entry.a}`);
+    const roleSlug = directRoleSlug ?? (synSlug && rolesBySlug.get(synSlug)?.code === entry.code ? synSlug : null);
+    rawPhraseCandidates.push({ phrase: entry.a, kind: 'gus', code: entry.code, roleSlug, priority: 1 });
+  }
+
+  for (const [slug, phrases] of Object.entries(ENGLISH_ROLES)) {
+    const role = rolesBySlug.get(slug);
+    if (!role) continue;
+    for (const phrase of phrases) {
+      rawPhraseCandidates.push({ phrase, kind: 'gus', code: role.code, roleSlug: slug, priority: 1, addedEnglish: true });
+    }
+  }
+
+  // Longest matching phrase wins, as in the website search.
+  // Deduplicate by (phrase, targetKey) after sorting so higher-priority and non-addedEnglish entries win.
+  rawPhraseCandidates.sort((a, b) => b.phrase.length - a.phrase.length || b.priority - a.priority);
+  const phraseCandidates: PhraseCandidate[] = [];
+  const seenPhraseTarget = new Set<string>();
+  for (const cand of rawPhraseCandidates) {
+    const targetKey = cand.kind === 'gus' ? `gus:${cand.code}` : `${cand.kind}:${cand.roleSlug}`;
+    const dedupeKey = `${cand.phrase}\0${targetKey}`;
+    if (seenPhraseTarget.has(dedupeKey)) continue;
+    seenPhraseTarget.add(dedupeKey);
+    phraseCandidates.push(cand);
+  }
+
+  const phraseSet = new Set<string>();
+  const phraseCodes = new Map<string, Set<string>>();
+  const multiWordPhrasesByLastWord = new Map<string, string[]>();
+  const phraseCandidatesByFirstToken = new Map<string, number[]>();
+  const phraseCandidateFallbackIndices: number[] = [];
+  let maxPhraseWords = 1;
+
+  for (let i = 0; i < phraseCandidates.length; i++) {
+    const { phrase, code } = phraseCandidates[i];
+    if (code) {
+      const codes = phraseCodes.get(phrase);
+      if (codes) codes.add(code);
+      else phraseCodes.set(phrase, new Set([code]));
+    }
+    if (!phraseSet.has(phrase)) {
+      phraseSet.add(phrase);
+      const words = phrase.split(' ').length;
+      if (words > maxPhraseWords) maxPhraseWords = words;
+      const lastSpace = phrase.lastIndexOf(' ');
+      if (lastSpace >= 0) {
+        const lastWord = phrase.slice(lastSpace + 1);
+        const list = multiWordPhrasesByLastWord.get(lastWord);
+        if (list) list.push(phrase);
+        else multiWordPhrasesByLastWord.set(lastWord, [phrase]);
+      }
+    }
+    const firstToken = FIRST_ALNUM_TOKEN.exec(phrase)?.[0];
+    if (!firstToken) {
+      phraseCandidateFallbackIndices.push(i);
+      continue;
+    }
+    const bucket = phraseCandidatesByFirstToken.get(firstToken);
+    if (bucket) bucket.push(i);
+    else phraseCandidatesByFirstToken.set(firstToken, [i]);
+  }
+
+  cachedPhraseIndex = {
+    aliasList,
+    phraseCandidates,
+    phraseSet,
+    phraseCodes,
+    multiWordPhrasesByLastWord,
+    phraseCandidatesByFirstToken,
+    phraseCandidateFallbackIndices,
+    maxPhraseWords,
+  };
+  return cachedPhraseIndex;
 }
 
 function startsWithPhrase(text: string): boolean {
   if (!text) return false;
+  const { maxPhraseWords, phraseSet } = getPhraseIndex();
   let end = -1;
-  for (let count = 0; count < MAX_PHRASE_WORDS; count++) {
+  for (let count = 0; count < maxPhraseWords; count++) {
     end = text.indexOf(' ', end + 1);
-    if (end < 0) return PHRASE_SET.has(text);
-    if (PHRASE_SET.has(text.slice(0, end))) return true;
+    if (end < 0) return phraseSet.has(text);
+    if (phraseSet.has(text.slice(0, end))) return true;
   }
   return false;
 }
 
 function endsWithPhrase(text: string, followingText = ''): boolean {
   if (!text) return false;
+  const { maxPhraseWords, phraseSet, phraseCodes } = getPhraseIndex();
   let start = text.length;
-  for (let count = 0; count < MAX_PHRASE_WORDS; count++) {
+  for (let count = 0; count < maxPhraseWords; count++) {
     if (start <= 0) return false;
     start = text.lastIndexOf(' ', start - 1);
     const suffix = start < 0 ? text : text.slice(start + 1);
     const beforeSuffix = start < 0 ? '' : text.slice(0, start);
     const disqualifiedStatutory = isStatutoryDisqualified(suffix, beforeSuffix, followingText);
-    if (PHRASE_SET.has(suffix) && (!disqualifiedStatutory || PHRASE_CODES.has(suffix))) return true;
+    if (phraseSet.has(suffix) && (!disqualifiedStatutory || phraseCodes.has(suffix))) return true;
     if (start < 0) return false;
   }
   return false;
@@ -921,12 +966,13 @@ function endsWithPhrase(text: string, followingText = ''): boolean {
 function endsWithPhraseCodes(text: string): Set<string> {
   const codes = new Set<string>();
   if (!text) return codes;
+  const { maxPhraseWords, phraseCodes } = getPhraseIndex();
   let start = text.length;
-  for (let count = 0; count < MAX_PHRASE_WORDS; count++) {
+  for (let count = 0; count < maxPhraseWords; count++) {
     if (start <= 0) break;
     start = text.lastIndexOf(' ', start - 1);
     const suffix = start < 0 ? text : text.slice(start + 1);
-    const matched = PHRASE_CODES.get(suffix);
+    const matched = phraseCodes.get(suffix);
     if (matched) {
       for (const code of matched) codes.add(code);
     }
@@ -939,7 +985,7 @@ function matchesMultiWordPhraseEndingWith(text: string, suffix: string): boolean
   if (!suffix) return false;
   const lastSpace = suffix.lastIndexOf(' ');
   const tailKey = lastSpace < 0 ? suffix : suffix.slice(lastSpace + 1);
-  const candidates = MULTI_WORD_PHRASES_BY_LAST_WORD.get(tailKey);
+  const candidates = getPhraseIndex().multiWordPhrasesByLastWord.get(tailKey);
   if (!candidates) return false;
   const normalized = norm(text);
   const tailWithSpace = ' ' + suffix;
@@ -958,13 +1004,18 @@ function matchesMultiWordPhraseEndingWith(text: string, suffix: string): boolean
 }
 
 function matchingPhraseCandidates(text: string): PhraseCandidate[] {
-  const candidateIndices: number[] = [...PHRASE_CANDIDATE_FALLBACK_INDICES];
+  const {
+    phraseCandidates,
+    phraseCandidatesByFirstToken,
+    phraseCandidateFallbackIndices,
+  } = getPhraseIndex();
+  const candidateIndices: number[] = [...phraseCandidateFallbackIndices];
   const seenTokens = new Set<string>();
   for (const match of text.matchAll(ALNUM_TOKENS_G)) {
     const token = match[0];
     if (seenTokens.has(token)) continue;
     seenTokens.add(token);
-    const bucket = PHRASE_CANDIDATES_BY_FIRST_TOKEN.get(token);
+    const bucket = phraseCandidatesByFirstToken.get(token);
     if (bucket) {
       for (let i = 0; i < bucket.length; i++) candidateIndices.push(bucket[i]);
     }
@@ -972,20 +1023,27 @@ function matchingPhraseCandidates(text: string): PhraseCandidate[] {
   if (candidateIndices.length > 1) candidateIndices.sort((a, b) => a - b);
   const matched: PhraseCandidate[] = [];
   for (let i = 0; i < candidateIndices.length; i++) {
-    const cand = PHRASE_CANDIDATES[candidateIndices[i]];
+    const cand = phraseCandidates[candidateIndices[i]];
     if (hasWord(text, cand.phrase)) matched.push(cand);
   }
   return matched;
 }
 
-const KNOWN_ALIAS_SLUGS = new Set<string>();
-for (const candidate of PHRASE_CANDIDATES) {
-  const aliasSlug = normalizeSlug(candidate.phrase);
-  if (aliasSlug) KNOWN_ALIAS_SLUGS.add(aliasSlug);
-}
-for (const synonym of Object.keys(ROLE_SYNONYMS)) {
-  const aliasSlug = normalizeSlug(synonym);
-  if (aliasSlug) KNOWN_ALIAS_SLUGS.add(aliasSlug);
+let cachedKnownAliasSlugs: Set<string> | null = null;
+
+function getKnownAliasSlugs(): Set<string> {
+  if (cachedKnownAliasSlugs) return cachedKnownAliasSlugs;
+  const known = new Set<string>();
+  for (const candidate of getPhraseIndex().phraseCandidates) {
+    const aliasSlug = slugifyNormalized(candidate.phrase);
+    if (aliasSlug) known.add(aliasSlug);
+  }
+  for (const synonym of Object.keys(ROLE_SYNONYMS)) {
+    const aliasSlug = slugifyNormalized(synonym);
+    if (aliasSlug) known.add(aliasSlug);
+  }
+  cachedKnownAliasSlugs = known;
+  return known;
 }
 
 export const LEVELS: Record<LevelKey, { n: string; lo: number; mid: number; hi: number }> = {
@@ -1052,60 +1110,94 @@ function withSpacedVariant([alias, slug]: readonly [string, string]): [string, s
     : [[alias, slug]];
 }
 
-const VOIVODESHIPS = Object.keys(gus.regions).filter((slug) => slug.endsWith('ie'));
-const VOIVODESHIP_ALIASES: [string, string][] = VOIVODESHIPS.flatMap((slug) => {
-  const name = norm(slug);
-  const stem = name.slice(0, -1);
-  return [name, `${stem}m`, `${stem}ego`, `${name}m`].map((alias) => [alias, slug] as [string, string]);
-});
-const MAZOVIA_ALIASES: [string, string][] = ['mazowsze', 'mazowszu', 'mazowsza', 'masovia', 'mazovia', 'masovian']
-  .map((alias) => [alias, 'mazowieckie'] as [string, string]);
 const MACRO_REGION_ALIASES = ['malopolska', 'dolny slask', 'wielkopolska', 'slask'] as const;
-const REGION_QUALIFIER_PHRASES = new Set(
-  [
-    ...VOIVODESHIP_ALIASES,
-    ...ENGLISH_REGIONS,
-    ...MAZOVIA_ALIASES,
-    ['mazowieckie-reg', 'mazowieckie-reg'] as const,
-    ...MACRO_REGION_ALIASES.map((alias) => [alias, alias] as const),
-  ].flatMap(withSpacedVariant).map(([alias]) => alias),
-);
-const REGION_ALIASES = new Map(
-  [
-    ...Object.entries(CITIES).flatMap(([slug, aliases]) => aliases.map((alias) => [alias, slug] as const)),
-    ...ENGLISH_REGIONS,
-    ...VOIVODESHIP_ALIASES,
-    ...MAZOVIA_ALIASES,
-    ['mazowieckie-reg', 'mazowieckie-reg'] as const,
-    ...['polska', 'polsce', 'polski', 'poland'].map((alias) => [alias, 'polska'] as const),
-  ].flatMap(withSpacedVariant),
-);
 const WORD_CHAR = /[a-z0-9_]/;
 const REGION_TOKEN_G = /[a-z0-9]+/g;
-const REGION_BY_FIRST = new Map<string, string[]>();
-for (const alias of REGION_ALIASES.keys()) {
-  const firstToken = FIRST_ALNUM_TOKEN.exec(alias)?.[0];
-  if (!firstToken) continue;
-  const bucket = REGION_BY_FIRST.get(firstToken);
-  if (bucket) bucket.push(alias);
-  else REGION_BY_FIRST.set(firstToken, [alias]);
-}
-for (const bucket of REGION_BY_FIRST.values()) {
-  bucket.sort((a, b) => b.length - a.length);
-}
-const MAX_REGION_WORDS = Math.max(...[...REGION_ALIASES.keys()].map((k) => k.split(' ').length));
 
-const LOCATION_NAMES = new Map(([
-  ['Warszawa', ['warszawa', 'warszawie', 'warszawy', 'warsaw']],
-  ['Kraków', ['krakow', 'krakowie', 'krakowa', 'cracow']],
-  ['Gdańsk', ['gdansk', 'gdansku', 'gdanska']],
-  ['Gdynia', ['gdynia', 'gdyni']],
-  ['Wrocław', ['wroclaw', 'wroclawiu', 'wroclawia']],
-  ['Łódź', ['lodz', 'lodzi']],
-  ['Poznań', ['poznan', 'poznaniu', 'poznania']],
-  ['Szczecin', ['szczecin', 'szczecinie', 'szczecina']],
-  ['Polska', ['polska', 'polsce', 'polski', 'poland']],
-] as const).flatMap(([name, aliases]) => [...aliases].map((alias) => [alias, name] as [string, string])));
+interface RegionIndex {
+  regionQualifierPhrases: Set<string>;
+  regionAliases: Map<string, string>;
+  regionByFirst: Map<string, string[]>;
+  maxRegionWords: number;
+  locationNames: Map<string, string>;
+  cityWords: Set<string>;
+}
+
+let cachedRegionIndex: RegionIndex | null = null;
+
+function getRegionIndex(): RegionIndex {
+  if (cachedRegionIndex) return cachedRegionIndex;
+
+  const voivodeships = Object.keys(gus.regions).filter((slug) => slug.endsWith('ie'));
+  const voivodeshipAliases: [string, string][] = voivodeships.flatMap((slug) => {
+    const name = norm(slug);
+    const stem = name.slice(0, -1);
+    return [name, `${stem}m`, `${stem}ego`, `${name}m`].map((alias) => [alias, slug] as [string, string]);
+  });
+  const mazoviaAliases: [string, string][] = ['mazowsze', 'mazowszu', 'mazowsza', 'masovia', 'mazovia', 'masovian']
+    .map((alias) => [alias, 'mazowieckie'] as [string, string]);
+
+  const regionQualifierPhrases = new Set(
+    [
+      ...voivodeshipAliases,
+      ...ENGLISH_REGIONS,
+      ...mazoviaAliases,
+      ['mazowieckie-reg', 'mazowieckie-reg'] as const,
+      ...MACRO_REGION_ALIASES.map((alias) => [alias, alias] as const),
+    ].flatMap(withSpacedVariant).map(([alias]) => alias),
+  );
+  const regionAliases = new Map(
+    [
+      ...Object.entries(CITIES).flatMap(([slug, aliases]) => aliases.map((alias) => [alias, slug] as const)),
+      ...ENGLISH_REGIONS,
+      ...voivodeshipAliases,
+      ...mazoviaAliases,
+      ['mazowieckie-reg', 'mazowieckie-reg'] as const,
+      ...['polska', 'polsce', 'polski', 'poland'].map((alias) => [alias, 'polska'] as const),
+    ].flatMap(withSpacedVariant),
+  );
+  const regionByFirst = new Map<string, string[]>();
+  let maxRegionWords = 1;
+  for (const alias of regionAliases.keys()) {
+    const words = alias.split(' ').length;
+    if (words > maxRegionWords) maxRegionWords = words;
+    const firstToken = FIRST_ALNUM_TOKEN.exec(alias)?.[0];
+    if (!firstToken) continue;
+    const bucket = regionByFirst.get(firstToken);
+    if (bucket) bucket.push(alias);
+    else regionByFirst.set(firstToken, [alias]);
+  }
+  for (const bucket of regionByFirst.values()) {
+    bucket.sort((a, b) => b.length - a.length);
+  }
+
+  const locationNames = new Map(([
+    ['Warszawa', ['warszawa', 'warszawie', 'warszawy', 'warsaw']],
+    ['Kraków', ['krakow', 'krakowie', 'krakowa', 'cracow']],
+    ['Gdańsk', ['gdansk', 'gdansku', 'gdanska']],
+    ['Gdynia', ['gdynia', 'gdyni']],
+    ['Wrocław', ['wroclaw', 'wroclawiu', 'wroclawia']],
+    ['Łódź', ['lodz', 'lodzi']],
+    ['Poznań', ['poznan', 'poznaniu', 'poznania']],
+    ['Szczecin', ['szczecin', 'szczecinie', 'szczecina']],
+    ['Polska', ['polska', 'polsce', 'polski', 'poland']],
+  ] as const).flatMap(([name, aliases]) => [...aliases].map((alias) => [alias, name] as [string, string])));
+
+  const cityWords = new Set([
+    ...Object.values(CITIES).flat().join(' ').split(' '),
+    'polska', 'polsce', 'polski', 'polskie', 'polskiego', 'poland', 'polish',
+  ]);
+
+  cachedRegionIndex = {
+    regionQualifierPhrases,
+    regionAliases,
+    regionByFirst,
+    maxRegionWords,
+    locationNames,
+    cityWords,
+  };
+  return cachedRegionIndex;
+}
 
 const FOREIGN_PLACES = [
   ['Berlin', /\bberlin(?:ie|a|em|owi)?\b/g],
@@ -1150,9 +1242,12 @@ const FOREIGN_PLACES = [
   ['Outside Poland', /\b(?:zagranic(?:a|e|y)|za granic(?:a|e)|abroad|outside poland)\b/g],
 ] as const;
 
-const FOREIGN_PLACES_ANY = new RegExp(
-  FOREIGN_PLACES.map(([, pattern]) => `(?:${pattern.source})`).join('|'),
-);
+let cachedForeignPlacesAny: RegExp | null = null;
+function getForeignPlacesAny(): RegExp {
+  return (cachedForeignPlacesAny ??= new RegExp(
+    FOREIGN_PLACES.map(([, pattern]) => `(?:${pattern.source})`).join('|'),
+  ));
+}
 
 function isEmployerPlace(prefix: string): boolean {
   const trimmed = prefix.trimEnd();
@@ -1162,7 +1257,7 @@ function isEmployerPlace(prefix: string): boolean {
 }
 
 function findForeignPlaces(query: string): string[] {
-  if (!FOREIGN_PLACES_ANY.test(query)) return [];
+  if (!getForeignPlacesAny().test(query)) return [];
   const hits = FOREIGN_PLACES.flatMap(([label, pattern]) => [...query.matchAll(pattern)].flatMap((match) => {
     const before = query.slice(0, match.index);
     const after = query.slice(match.index + match[0].length);
@@ -1188,6 +1283,7 @@ interface RequestedLocation {
 }
 
 function matchedLocations(query: string) {
+  const { regionByFirst, locationNames, regionAliases } = getRegionIndex();
   const scope = matchMazoviaScope(query);
   const scopeStart = scope?.match.index ?? -1;
   const scopeEnd = scopeStart + (scope?.match[0].length ?? 0);
@@ -1199,7 +1295,7 @@ function matchedLocations(query: string) {
     const index = match.index;
     if (index < cursor) continue;
     if (index > 0 && WORD_CHAR.test(query[index - 1])) continue;
-    const candidates = REGION_BY_FIRST.get(match[0]);
+    const candidates = regionByFirst.get(match[0]);
     if (!candidates) continue;
     for (let i = 0; i < candidates.length; i++) {
       const phrase = candidates[i];
@@ -1210,8 +1306,8 @@ function matchedLocations(query: string) {
       cursor = end;
       if ((end <= scopeStart || index >= scopeEnd) && !isEmployerPlace(query.slice(0, index))) {
         locations.push({
-          name: LOCATION_NAMES.get(phrase) ?? phrase,
-          region: REGION_ALIASES.get(phrase)!,
+          name: locationNames.get(phrase) ?? phrase,
+          region: regionAliases.get(phrase)!,
           phrase,
           index,
         });
@@ -1228,17 +1324,18 @@ function matchedLocations(query: string) {
 
 function startsWithLocation(key: string): boolean {
   if (!key) return false;
-  if (REGION_ALIASES.has(key)) return true;
+  const { regionAliases, maxRegionWords } = getRegionIndex();
+  if (regionAliases.has(key)) return true;
   const scope = matchMazoviaScope(key);
   if (scope) {
     if (scope.region && scope.match.index === 0) return true;
     return matchedLocations(key).some(({ index }) => index === 0);
   }
   let end = -1;
-  for (let count = 0; count < MAX_REGION_WORDS; count++) {
+  for (let count = 0; count < maxRegionWords; count++) {
     end = key.indexOf(' ', end + 1);
     const head = end < 0 ? key : key.slice(0, end);
-    if (REGION_ALIASES.has(head)) return true;
+    if (regionAliases.has(head)) return true;
     if (/[+#.&/-]/.test(head)) {
       return matchedLocations(key).some(({ index }) => index === 0);
     }
@@ -1249,6 +1346,7 @@ function startsWithLocation(key: string): boolean {
 
 function endsWithLocation(prefix: string): boolean {
   if (!prefix) return false;
+  const { regionAliases, maxRegionWords } = getRegionIndex();
   const scope = matchMazoviaScope(prefix);
   if (scope) {
     if (scope.region && scope.match.index + scope.match[0].length === prefix.length) return true;
@@ -1256,11 +1354,11 @@ function endsWithLocation(prefix: string): boolean {
   }
   let start = prefix.length;
   let matchedStart: number | null = null;
-  for (let count = 0; count < MAX_REGION_WORDS; count++) {
+  for (let count = 0; count < maxRegionWords; count++) {
     if (start <= 0) break;
     start = prefix.lastIndexOf(' ', start - 1);
     const tail = start < 0 ? prefix : prefix.slice(start + 1);
-    if (REGION_ALIASES.has(tail)) {
+    if (regionAliases.has(tail)) {
       matchedStart = start;
     } else if (/[+#.&/-]/.test(tail)) {
       return matchedLocations(prefix).some(({ phrase }) => prefix.endsWith(phrase));
@@ -1316,11 +1414,14 @@ const NATIONAL_AVERAGE_SOURCE: SourceItem = {
   url: withUtm('/srednia-krajowa/'),
   checked: '2026-12-08',
 };
-const NATIONAL_MEDIAN_SOURCE: SourceItem = {
-  name: 'widelkiplacowe.pl: national median wage from the GUS earnings distribution',
-  url: withUtm('/srednia-krajowa/#mediana'),
-  checked: '2026-12-08',
-};
+let cachedNationalMedianSource: SourceItem | null = null;
+function getNationalMedianSource(): SourceItem {
+  return (cachedNationalMedianSource ??= {
+    name: 'widelkiplacowe.pl: national median wage from the GUS earnings distribution',
+    url: withUtm('/srednia-krajowa/#mediana'),
+    checked: '2026-12-08',
+  });
+}
 
 function dataRegionName(region: string): string {
   const regions = gus.regions as Record<string, { n: string }>;
@@ -1589,14 +1690,15 @@ const MAX_RAW_INPUT_LENGTH = 512;
 
 function isCueInsideRegisteredPhrase(prefix: string, cueWord: string, labelNorm: string, fullNorm: string): boolean {
   if (!cueWord || !labelNorm) return false;
+  const { maxPhraseWords, phraseSet } = getPhraseIndex();
   const cueFragment = `${cueWord} ${labelNorm}`;
   const span = prefix ? `${prefix} ${cueFragment}` : cueFragment;
   let start = span.length;
-  for (let count = 0; count < MAX_PHRASE_WORDS; count++) {
+  for (let count = 0; count < maxPhraseWords; count++) {
     if (start <= 0) break;
     start = span.lastIndexOf(' ', start - 1);
     const suffix = start < 0 ? span : span.slice(start + 1);
-    if (suffix.length >= cueFragment.length && PHRASE_SET.has(suffix)) return true;
+    if (suffix.length >= cueFragment.length && phraseSet.has(suffix)) return true;
     if (start < 0) break;
   }
   if (prefix) {
@@ -1689,7 +1791,7 @@ function unresolvedWorkPlaces(query: string) {
       if (!explicitLocation && !isKnownUnmappedPlace(key)) continue;
       const outside = norm(`${query.slice(0, paren.index)} ${query.slice(paren.index + paren[0].length)}`);
       const roleCodes = matchedOccupationCodes(outside);
-      const keyCodes = PHRASE_CODES.get(key);
+      const keyCodes = getPhraseIndex().phraseCodes.get(key);
       const sharesRoleCode = Boolean(keyCodes && hasAnyCode(roleCodes, keyCodes));
       if (!isNonPlaceContext(key, label)
         && !isTechContextForRole(key, roleCodes)
@@ -1715,7 +1817,7 @@ function unresolvedWorkPlaces(query: string) {
       const roleBefore = endsWithPhrase(prefix, key);
       if (roleBefore) {
         const roleCodes = endsWithPhraseCodes(prefix);
-        const keyCodes = PHRASE_CODES.get(key);
+        const keyCodes = getPhraseIndex().phraseCodes.get(key);
         const sharesRoleCode = Boolean(keyCodes && hasAnyCode(roleCodes, keyCodes));
         if (!isNonPlaceContext(key, tail) && !isTechContextForRole(key, roleCodes)
           && !isPayOrQueryWord(key) && !isBareNonPlaceToken(tail, key, roleCodes)
@@ -1792,26 +1894,38 @@ const ENGLISH_ALIAS_WORDS = new Set([
   'finance', 'lean', 'programmer', 'end', 'tech', 'lead',
 ]);
 
-const POLISH_PHRASES_BY_FIRST_TOKEN = new Map<string, string[]>();
-const POLISH_PHRASE_FALLBACK: string[] = [];
-const seenPolishPhrases = new Set<string>();
-for (const cand of PHRASE_CANDIDATES) {
-  if (
-    cand.addedEnglish ||
-    seenPolishPhrases.has(cand.phrase) ||
-    cand.phrase.split(/[\s/&-]+/).filter(Boolean).every((w) => ENGLISH_ALIAS_WORDS.has(w))
-  ) {
-    continue;
+interface PolishPhraseIndex {
+  byFirstToken: Map<string, string[]>;
+  fallback: string[];
+}
+
+let cachedPolishPhraseIndex: PolishPhraseIndex | null = null;
+
+function getPolishPhraseIndex(): PolishPhraseIndex {
+  if (cachedPolishPhraseIndex) return cachedPolishPhraseIndex;
+  const byFirstToken = new Map<string, string[]>();
+  const fallback: string[] = [];
+  const seenPolishPhrases = new Set<string>();
+  for (const cand of getPhraseIndex().phraseCandidates) {
+    if (
+      cand.addedEnglish ||
+      seenPolishPhrases.has(cand.phrase) ||
+      cand.phrase.split(/[\s/&-]+/).filter(Boolean).every((w) => ENGLISH_ALIAS_WORDS.has(w))
+    ) {
+      continue;
+    }
+    seenPolishPhrases.add(cand.phrase);
+    const firstToken = FIRST_ALNUM_TOKEN.exec(cand.phrase)?.[0];
+    if (!firstToken) {
+      fallback.push(cand.phrase);
+      continue;
+    }
+    const bucket = byFirstToken.get(firstToken);
+    if (bucket) bucket.push(cand.phrase);
+    else byFirstToken.set(firstToken, [cand.phrase]);
   }
-  seenPolishPhrases.add(cand.phrase);
-  const firstToken = FIRST_ALNUM_TOKEN.exec(cand.phrase)?.[0];
-  if (!firstToken) {
-    POLISH_PHRASE_FALLBACK.push(cand.phrase);
-    continue;
-  }
-  const bucket = POLISH_PHRASES_BY_FIRST_TOKEN.get(firstToken);
-  if (bucket) bucket.push(cand.phrase);
-  else POLISH_PHRASES_BY_FIRST_TOKEN.set(firstToken, [cand.phrase]);
+  cachedPolishPhraseIndex = { byFirstToken, fallback };
+  return cachedPolishPhraseIndex;
 }
 
 function isPolishQuestion(query: string, qNorm?: string): boolean {
@@ -1823,15 +1937,16 @@ function isPolishQuestion(query: string, qNorm?: string): boolean {
   if (/\b(?:in|for|or|and|salary|salaries|pay|earnings|wages?|compensation|work location|city|country)\b/.test(normalized)) {
     return false;
   }
-  for (let i = 0; i < POLISH_PHRASE_FALLBACK.length; i++) {
-    if (hasWord(normalized, POLISH_PHRASE_FALLBACK[i])) return true;
+  const { byFirstToken, fallback } = getPolishPhraseIndex();
+  for (let i = 0; i < fallback.length; i++) {
+    if (hasWord(normalized, fallback[i])) return true;
   }
   const seenTokens = new Set<string>();
   for (const match of normalized.matchAll(ALNUM_TOKENS_G)) {
     const token = match[0];
     if (seenTokens.has(token)) continue;
     seenTokens.add(token);
-    const bucket = POLISH_PHRASES_BY_FIRST_TOKEN.get(token);
+    const bucket = byFirstToken.get(token);
     if (!bucket) continue;
     for (let i = 0; i < bucket.length; i++) {
       if (hasWord(normalized, bucket[i])) return true;
@@ -1851,11 +1966,6 @@ function workLocationQuestion(polish: boolean, unknown: string[], known: Request
     : 'Which city and country do you mean by the work location ' + labels + '?');
 }
 
-const CITY_WORDS = new Set([
-  ...Object.values(CITIES).flat().join(' ').split(' '),
-  'polska', 'polsce', 'polski', 'polskie', 'polskiego', 'poland', 'polish',
-]);
-
 interface FuzzyCandidate {
   kind: 'gus' | 'statutory_uniformed' | 'statutory_official';
   key: string;
@@ -1865,47 +1975,55 @@ interface FuzzyCandidate {
   bonus: number;
 }
 
-const FUZZY_CANDIDATES: FuzzyCandidate[] = [];
-for (const cand of PHRASE_CANDIDATES) {
-  if (
-    (cand.kind === 'statutory_uniformed' || cand.kind === 'statutory_official') &&
-    cand.roleSlug &&
-    !cand.phrase.includes(' ') &&
-    cand.phrase !== 'mayor'
-  ) {
-    FUZZY_CANDIDATES.push({
-      kind: cand.kind,
-      key: `${cand.kind}:${cand.roleSlug}`,
-      code: null,
-      roleSlug: cand.roleSlug,
-      tokens: [cand.phrase],
-      bonus: 0.75,
-    });
+let cachedFuzzyCandidates: FuzzyCandidate[] | null = null;
+
+function getFuzzyCandidates(): FuzzyCandidate[] {
+  if (cachedFuzzyCandidates) return cachedFuzzyCandidates;
+  const { phraseCandidates, aliasList } = getPhraseIndex();
+  const fuzzyCandidates: FuzzyCandidate[] = [];
+  for (const cand of phraseCandidates) {
+    if (
+      (cand.kind === 'statutory_uniformed' || cand.kind === 'statutory_official') &&
+      cand.roleSlug &&
+      !cand.phrase.includes(' ') &&
+      cand.phrase !== 'mayor'
+    ) {
+      fuzzyCandidates.push({
+        kind: cand.kind,
+        key: `${cand.kind}:${cand.roleSlug}`,
+        code: null,
+        roleSlug: cand.roleSlug,
+        tokens: [cand.phrase],
+        bonus: 0.75,
+      });
+    }
   }
-}
-for (const x of ALIAS_LIST) {
-  if (byCode.has(x.code)) {
-    FUZZY_CANDIDATES.push({
-      kind: 'gus',
-      key: `gus:${x.code}`,
-      code: x.code,
-      roleSlug: null,
-      tokens: x.a.split(' '),
-      bonus: 0.5,
-    });
+  for (const x of aliasList) {
+    if (byCode.has(x.code)) {
+      fuzzyCandidates.push({
+        kind: 'gus',
+        key: `gus:${x.code}`,
+        code: x.code,
+        roleSlug: null,
+        tokens: x.a.split(' '),
+        bonus: 0.5,
+      });
+    }
   }
-}
-for (const g of gusGroups) {
-  if (g.c.length === 3 && byCode.has(g.c)) {
-    FUZZY_CANDIDATES.push({
-      kind: 'gus',
-      key: `gus:${g.c}`,
-      code: g.c,
-      roleSlug: null,
-      tokens: norm(g.n).split(' '),
-      bonus: 0,
-    });
+  for (const g of gusGroups) {
+    if (g.c.length === 3 && byCode.has(g.c)) {
+      fuzzyCandidates.push({
+        kind: 'gus',
+        key: `gus:${g.c}`,
+        code: g.c,
+        roleSlug: null,
+        tokens: norm(g.n).split(' '),
+        bonus: 0,
+      });
+    }
   }
+  cachedFuzzyCandidates = fuzzyCandidates;
+  return fuzzyCandidates;
 }
 
 function hasWord(text: string, phrase: string): boolean {
@@ -2003,7 +2121,7 @@ function boundedEditDistance(a: string, b: string, maxDist: number): number {
 }
 
 function suggestSlug(normalizedSlug: string, rawCode = ''): string | null {
-  if (!normalizedSlug || KNOWN_ALIAS_SLUGS.has(normalizedSlug)) return null;
+  if (!normalizedSlug || getKnownAliasSlugs().has(normalizedSlug)) return null;
   let bestSlug: string | null = null;
   let bestDist = Infinity;
   let bestLenDiff = Infinity;
@@ -2181,15 +2299,17 @@ function nearStatutory(word: string, token: string): number {
 function suggestCodes(raw: string, maxCount = 5, fullNormalized?: string): FuzzySuggestion[] {
   const normalized = norm(raw);
   const disqualifierText = fullNormalized ?? normalized;
+  const { cityWords } = getRegionIndex();
   const words = normalized
     .replace(LEVEL_STRIP_RX, ' ')
     .split(' ')
-    .filter((w) => w.length > 2 && !isPayOrQueryWord(w) && !CITY_WORDS.has(w));
+    .filter((w) => w.length > 2 && !isPayOrQueryWord(w) && !cityWords.has(w));
   if (!words.length) return [];
+  const fuzzyCandidates = getFuzzyCandidates();
   const best = new Map<string, { candidate: FuzzyCandidate; score: number }>();
   const wordCount = words.length;
-  for (let c = 0; c < FUZZY_CANDIDATES.length; c++) {
-    const candidate = FUZZY_CANDIDATES[c];
+  for (let c = 0; c < fuzzyCandidates.length; c++) {
+    const candidate = fuzzyCandidates[c];
     const isStatutory = candidate.kind !== 'gus';
     const tokens = candidate.tokens;
     const tokenCount = tokens.length;
@@ -2270,9 +2390,10 @@ function resolveRegionSlug(input: unknown): string {
   if (unresolvedWorkPlaces(trimmed).length) {
     throw new ToolInputError('Could not resolve every work location. Use find_occupation to clarify the place before requesting pay.');
   }
+  const { regionQualifierPhrases } = getRegionIndex();
   const nonPoland = locations.filter(({ region }) => region !== 'polska');
-  const cityMatches = nonPoland.filter(({ phrase }) => !REGION_QUALIFIER_PHRASES.has(phrase));
-  const qualifierMatches = nonPoland.filter(({ phrase }) => REGION_QUALIFIER_PHRASES.has(phrase));
+  const cityMatches = nonPoland.filter(({ phrase }) => !regionQualifierPhrases.has(phrase));
+  const qualifierMatches = nonPoland.filter(({ phrase }) => regionQualifierPhrases.has(phrase));
   const uniqueRegions = new Set(nonPoland.map(({ region }) => region));
   const uniqueCities = new Set(cityMatches.map(({ name }) => name));
   if (comparisonLocations(n, locations).length > 1 || uniqueRegions.size > 1 || uniqueCities.size > 1) {
@@ -2445,8 +2566,9 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
   const availableLevels: LevelKey[] = ['typical', 'junior', 'mid', 'senior', 'lead'];
   const searchBase = { query, detectedContext, availableRegions, availableLevels };
   // Detect Polish city-mayor phrases (e.g. "prezydent Warszawy") before stripping the city token.
+  const { regionQualifierPhrases } = getRegionIndex();
   const isCityMayorQuery = locations.some(({ region, phrase, index }) => {
-    if (region === 'polska' || REGION_QUALIFIER_PHRASES.has(phrase)) return false;
+    if (region === 'polska' || regionQualifierPhrases.has(phrase)) return false;
     const beforeLoc = qNorm.slice(0, index).trimEnd();
     if (!PREZYDENT_CITY_BEFORE_RX.test(beforeLoc)) return false;
     const beforePrezydent = beforeLoc.replace(PREZYDENT_CITY_BEFORE_RX, '').trimEnd();
@@ -2519,13 +2641,14 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
       path: '/mcp/',
     };
   } else if (median && aggregateOnly) {
+    const nationalMedianSource = getNationalMedianSource();
     special = {
       intent: 'median_pay',
       explanation: national
         ? 'See the median section on the linked page for the national gross median from GUS and its reporting period.'
         : 'This tool has no median for the requested area. The linked GUS median section is a nationwide reference only.',
-      source: NATIONAL_MEDIAN_SOURCE,
-      path: NATIONAL_MEDIAN_SOURCE.url,
+      source: nationalMedianSource,
+      path: nationalMedianSource.url,
     };
   } else if (aggregateOnly || (place && !/[a-z0-9]/.test(aggregateQuery))) {
     special = {
