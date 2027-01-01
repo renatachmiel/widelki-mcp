@@ -6,8 +6,8 @@
 
   /* Słownik: fraza (bez polskich znaków) → kod grupy zawodów GUS (KZiS). Dłuższa fraza wygrywa. */
   const ALIASES = {
-    112: ['ceo', 'prezes', 'prezes zarzadu', 'dyrektor generalny', 'managing director', 'general manager', 'country manager', 'czlonek zarzadu', 'dyrektor zarzadzajacy', 'coo', 'chief operating officer'],
-    121: ['hr manager', 'kierownik hr', 'dyrektor hr', 'head of hr', 'head of people', 'people manager', 'dyrektor personalny', 'kierownik dzialu kadr', 'cfo', 'dyrektor finansowy', 'finance manager', 'kierownik dzialu finansowego', 'controlling manager', 'kierownik controllingu', 'kierownik administracji', 'dyrektor administracyjny', 'chief financial officer', 'chro', 'operations manager', 'kierownik operacyjny', 'dyrektor operacyjny', 'head of operations', 'kierownik biura', 'legal manager'],
+    112: ['ceo', 'prezes', 'prezes zarzadu', 'dyrektor generalny', 'managing director', 'general manager', 'country manager', 'czlonek zarzadu', 'dyrektor zarzadzajacy', 'coo', 'chief operating officer', 'cfo', 'chief financial officer', 'dyrektor finansowy'],
+    121: ['hr manager', 'kierownik hr', 'dyrektor hr', 'head of hr', 'head of people', 'people manager', 'dyrektor personalny', 'kierownik dzialu kadr', 'glowny ksiegowy', 'glowna ksiegowa', 'chief accountant', 'finance manager', 'kierownik dzialu finansowego', 'controlling manager', 'kierownik controllingu', 'kierownik administracji', 'dyrektor administracyjny', 'chro', 'operations manager', 'kierownik operacyjny', 'dyrektor operacyjny', 'head of operations', 'kierownik biura', 'legal manager'],
     122: ['sales manager', 'kierownik sprzedazy', 'dyrektor sprzedazy', 'head of sales', 'sales director', 'regional sales manager', 'kierownik regionalny', 'area sales manager', 'marketing manager', 'kierownik marketingu', 'dyrektor marketingu', 'head of marketing', 'cmo', 'business development manager', 'product manager', 'kierownik produktu', 'r&d manager', 'kierownik dzialu badan i rozwoju', 'export manager', 'kierownik eksportu', 'commercial director', 'dyrektor handlowy', 'kierownik handlowy', 'e-commerce manager', 'growth manager', 'brand manager', 'category manager', 'trade marketing manager', 'customer success manager', 'pr manager'],
     132: ['kierownik produkcji', 'dyrektor produkcji', 'plant manager', 'production manager', 'dyrektor zakladu', 'kierownik zakladu', 'kierownik budowy', 'kierownik robot', 'kierownik magazynu', 'warehouse manager', 'logistics manager', 'kierownik logistyki', 'dyrektor logistyki', 'supply chain manager', 'procurement manager', 'kierownik zakupow', 'dyrektor zakupow', 'purchasing manager', 'maintenance manager', 'kierownik utrzymania ruchu', 'quality manager', 'kierownik jakosci', 'site manager', 'construction manager', 'kierownik transportu'],
     133: ['it manager', 'kierownik it', 'dyrektor it', 'head of it', 'cto', 'cio', 'engineering manager', 'head of engineering', 'vp engineering', 'kierownik dzialu it', 'delivery manager', 'it director', 'head of data', 'head of product', 'kierownik zespolu programistow', 'development manager', 'kierownik dzialu informatyki'],
@@ -31,7 +31,7 @@
     233: ['nauczyciel liceum', 'nauczyciel szkoly sredniej'],
     234: ['nauczyciel', 'nauczycielka', 'nauczyciel przedszkola', 'wychowawca', 'teacher'],
     235: ['lektor', 'lektor jezyka', 'pedagog', 'trener biznesu', 'metodyk', 'korepetytor'],
-    241: ['analityk finansowy', 'financial analyst', 'controller', 'kontroler finansowy', 'specjalista ds controllingu', 'glowny ksiegowy', 'glowna ksiegowa', 'chief accountant', 'audytor', 'auditor', 'doradca podatkowy', 'tax advisor', 'tax specialist', 'specjalista ds podatkow', 'treasury', 'fp&a', 'analityk kredytowy', 'doradca inwestycyjny', 'risk analyst', 'analityk ryzyka', 'aktuariusz', 'bieg ly rewident', 'bieg rewident', 'bieg ly', 'ekonomista', 'finance business partner', 'specjalista ds finansow', 'reporting specialist'],
+    241: ['analityk finansowy', 'financial analyst', 'controller', 'kontroler finansowy', 'specjalista ds controllingu', 'audytor', 'auditor', 'doradca podatkowy', 'tax advisor', 'tax specialist', 'specjalista ds podatkow', 'treasury', 'fp&a', 'analityk kredytowy', 'doradca inwestycyjny', 'risk analyst', 'analityk ryzyka', 'aktuariusz', 'bieg ly rewident', 'bieg rewident', 'bieg ly', 'ekonomista', 'finance business partner', 'specjalista ds finansow', 'reporting specialist'],
     242: ['hr', 'specjalista ds hr', 'hr specialist', 'hr business partner', 'hrbp', 'rekruter', 'rekruterka', 'recruiter', 'talent acquisition', 'specjalista ds rekrutacji', 'specjalista ds kadr', 'specjalista ds personalnych', 'hr generalist', 'employer branding', 'specjalista ds szkolen', 'l&d', 'analityk biznesowy', 'business analyst', 'project manager', 'kierownik projektu', 'pmo', 'konsultant', 'consultant', 'specjalista ds administracji', 'compliance', 'compliance officer', 'scrum master', 'product owner', 'agile coach', 'analityk procesow', 'specjalista ds zarzadzania', 'kierownik projektow', 'program manager', 'specjalista ds jakosci', 'iod', 'inspektor ochrony danych', 'specjalista ds wynagrodzen', 'compensation & benefits', 'c&b'],
     243: ['marketing', 'specjalista ds marketingu', 'marketing specialist', 'seo', 'sem', 'seo specialist', 'specjalista seo', 'performance marketing', 'content marketing', 'content manager', 'pr', 'public relations', 'specjalista ds pr', 'social media', 'social media manager', 'key account manager', 'kam', 'account manager', 'specjalista ds sprzedazy', 'sales specialist', 'business development', 'bdr', 'sdr', 'business development representative', 'sales development representative', 'specjalista ds e-commerce', 'e-commerce specialist', 'marketing automation', 'trade marketing', 'specjalista ds komunikacji', 'communication specialist', 'event manager', 'customer success', 'specjalista ds marketingu internetowego', 'ppc', 'google ads'],
     244: ['agent nieruchomosci', 'posrednik nieruchomosci', 'zarzadca nieruchomosci', 'property manager', 'rzeczoznawca majatkowy'],
@@ -85,7 +85,7 @@
     541: ['ochroniarz', 'pracownik ochrony', 'straznik', 'agent ochrony', 'security guard', 'pracownik security', 'portier'],
     611: ['ogrodnik', 'rolnik'],
     621: ['drwal', 'pilarz drzew', 'robotnik lesny', 'wozak zrywkarz'],
-    711: ['murarz', 'ciesla', 'zbrojarz', 'betoniarz', 'robotnik budowlany', 'stolarz budowlany', 'brukarz'],
+    711: ['budowlaniec', 'murarz', 'ciesla', 'zbrojarz', 'betoniarz', 'robotnik budowlany', 'stolarz budowlany', 'brukarz'],
     712: ['hydraulik', 'monter instalacji', 'glazurnik', 'dekarz', 'instalator', 'monter instalacji sanitarnych', 'tynkarz', 'monter klimatyzacji'],
     713: ['malarz', 'lakiernik', 'lakiernik samochodowy', 'kominiarz', 'mistrz kominiarski'],
     721: ['spawacz', 'blacharz', 'blacharz samochodowy', 'monter konstrukcji stalowych', 'monter konstrukcji', 'welder', 'slusarz-spawacz'],
@@ -122,7 +122,7 @@
   }));
   ALIAS_LIST.sort((x, y) => y.a.length - x.a.length);
   const LEVEL_RX = [
-    ['lead', /\b(lead|leader|principal|staff|ekspert|expert|glowny|naczelny)\b/],
+    ['lead', /\b(lead|leader|principal|staff|ekspert|expert|glowny(?! ksiegow)|naczelny)\b/],
     ['senior', /\b(senior|sr|starszy|starsza|doswiadczony|doswiadczona)\b/],
     ['junior', /\b(junior|jr|mlodszy|mlodsza|stazysta|stazystka|staz|intern|internship|trainee|praktykant|asystent|absolwent)\b/],
     ['mid', /\b(mid|regular|samodzielny|samodzielna)\b/]

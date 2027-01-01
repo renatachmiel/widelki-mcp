@@ -6,6 +6,8 @@ This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Mandate contracts in `compare_contracts` use the 12% advance all year, as the payer does under Article 41(1) of the PIT Act. Above PLN 120,000 a year the monthly net was too low. The 32% rate is now described as part of the annual return.
+- Chief accountants map to GUS group 121 instead of 241.
 - Nationwide follow-up calls from `get_occupation_salary` use the estimated midpoint for the requested experience level. Without a level they still use the nationwide median.
 - `find_occupation` recognises a GUS group code next to a nationwide qualifier, such as “251 w Polsce”.
 - The rate limit counts IPv6 clients per /64 network.

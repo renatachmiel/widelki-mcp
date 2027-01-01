@@ -66,7 +66,7 @@ For example, `find_occupation` with `{"query":"software engineer","limit":0}` re
   "ratesYear": null,
   "source": {
     "primary": "widelkiplacowe.pl Terms of Service",
-    "sources": [{"name": "widelkiplacowe.pl Terms of Service", "url": "https://widelkiplacowe.pl/regulamin/?utm_source=mcp", "checked": "2026-11-03"}]
+    "sources": [{"name": "widelkiplacowe.pl Terms of Service", "url": "https://widelkiplacowe.pl/regulamin/?utm_source=mcp", "checked": "2027-01-01"}]
   },
   "disclaimer": "No result or calculation was returned. Contact: kontakt@widelkiplacowe.pl."
 }

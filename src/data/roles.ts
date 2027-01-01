@@ -218,6 +218,7 @@ export const ROLES: Role[] = [
     "code": "331",
     "q": "księgowa",
     "extra": [
+      "121",
       "241",
       "431"
     ],
@@ -226,7 +227,7 @@ export const ROLES: Role[] = [
       "Biuro rachunkowe czy dział finansowy firmy. W dużych firmach dochodzą raportowanie grupowe i angielski.",
       "Certyfikaty: licencja na usługowe prowadzenie ksiąg, ścieżka ACCA albo biegłego rewidenta."
     ],
-    "note": "Grupa GUS 331 to średni personel finansowy. Główni księgowi i kontrolerzy są w grupie 241, pokazanej w tabeli."
+    "note": "Grupa GUS 331 to średni personel finansowy. Główni księgowi są w grupie 121, a kontrolerzy w grupie 241."
   },
   {
     "slug": "programista",
@@ -285,7 +286,7 @@ export const ROLES: Role[] = [
       "Wykształcenie i specjalizacja. Magister ze specjalizacją ma w szpitalu wyraźnie wyższe minimum niż osoba po licencjacie.",
       "Własna działalność. Wielu fizjoterapeutów przyjmuje prywatnie albo pracuje na kontrakcie i rozlicza się od wizyty. Tych kwot nie ma w danych GUS."
     ],
-    "note": "Grupa GUS 229 to inni specjaliści ochrony zdrowia: fizjoterapeuci, logopedzi, optometryści. Technicy fizjoterapii i masażyści są w grupie 325, pokazanej w tabeli.",
+    "note": "Grupa GUS 229 to inni specjaliści ochrony zdrowia: fizjoterapeuci, logopedzi, optometryści. Technicy fizjoterapii i masażyści są w grupie 325.",
     "minimum": {
       "heading": "Minimum w szpitalu i przychodni od 1 lipca 2026",
       "lead": "Tyle co najmniej musi wynosić pensja zasadnicza na umowie o pracę w szpitalu, przychodni czy pogotowiu. Bez dyżurów i dodatków. Kwoty obowiązują do 30 czerwca 2027.",
@@ -373,7 +374,7 @@ export const ROLES: Role[] = [
       "Specjalizacja, np. chirurgia, kardiologia, diagnostyka obrazowa.",
       "Własny gabinet. Część lekarzy weterynarii prowadzi praktykę albo pracuje na umowie B2B. Te kwoty nie są w danych GUS."
     ],
-    "note": "Grupa GUS 225 to lekarze weterynarii na umowie o pracę. Technicy weterynarii są w grupie 324, pokazanej w tabeli."
+    "note": "Grupa GUS 225 to lekarze weterynarii na umowie o pracę. Technicy weterynarii są w grupie 324."
   },
   {
     "slug": "prawnik",
@@ -388,7 +389,7 @@ export const ROLES: Role[] = [
       "Miejsce pracy: duża kancelaria, dział prawny firmy, urząd, sąd. Największe kancelarie w Warszawie płacą najwięcej.",
       "Forma współpracy. Adwokaci i radcowie często pracują na B2B albo w swojej kancelarii, a te kwoty nie trafiają do GUS."
     ],
-    "note": "Grupa GUS 261 to specjaliści z dziedziny prawa na umowie o pracę, także sędziowie i prokuratorzy. Asystenci prawni i referendarze są w grupie 341, pokazanej w tabeli."
+    "note": "Grupa GUS 261 to specjaliści z dziedziny prawa na umowie o pracę, także sędziowie i prokuratorzy. Asystenci prawni i referendarze są w grupie 341."
   },
   {
     "slug": "opiekun-medyczny",
@@ -481,7 +482,7 @@ export const ROLES: Role[] = [
       "Stanowisko: farmaceuta, kierownik apteki. Kierownik odpowiada za całą aptekę i ma wyższą pensję.",
       "Specjalizacja i dyżury. W szpitalu magister farmacji ze specjalizacją ma wyższe minimum z ustawy."
     ],
-    "note": "Grupa GUS 228 to farmaceuci na umowie o pracę. Technicy farmaceutyczni są w grupie 321, pokazanej w tabeli.",
+    "note": "Grupa GUS 228 to farmaceuci na umowie o pracę. Technicy farmaceutyczni są w grupie 321.",
     "minimum": {
       "heading": "Minimum w szpitalu i przychodni od 1 lipca 2026",
       "lead": "Tyle co najmniej musi wynosić pensja zasadnicza na umowie o pracę w szpitalu, przychodni czy pogotowiu. Bez dyżurów i dodatków. Kwoty obowiązują do 30 czerwca 2027.",
@@ -579,7 +580,7 @@ export const ROLES: Role[] = [
       "Stanowisko: asystent, inżynier budowy, kierownik robót, kierownik budowy, kierownik kontraktu. Każdy krok to większa odpowiedzialność i wyższa pensja.",
       "Wielkość firmy i inwestycji. Duzi generalni wykonawcy przy drogach, kolei i dużych budynkach płacą zwykle więcej niż małe firmy."
     ],
-    "note": "Grupa GUS 214 to wszyscy inżynierowie poza elektrykami: budownictwa, mechanicy, chemicy, inżynierowie produkcji. Kierownicy w budownictwie i przemyśle są w grupie 132, pokazanej w tabeli."
+    "note": "Grupa GUS 214 to wszyscy inżynierowie poza elektrykami: budownictwa, mechanicy, chemicy, inżynierowie produkcji. Kierownicy w budownictwie i przemyśle są w grupie 132."
   },
   {
     "slug": "mechanik-samochodowy",
@@ -666,7 +667,7 @@ export const ROLES: Role[] = [
       "Stanowisko: górnik, górnik strzałowy, kombajnista, sztygar. Każde wymaga innych uprawnień i ma inną stawkę.",
       "Kopalnia i spółka. Kopalnie węgla, miedzi i soli mają własne układy zbiorowe, a w wielu z nich dochodzą nagrody roczne, np. z okazji Dnia Górnika."
     ],
-    "note": "Grupa GUS 811 to operatorzy maszyn górniczych i pokrewni. Pracownicy wykonujący proste prace w górnictwie są w grupie 931, pokazanej w tabeli."
+    "note": "Grupa GUS 811 to operatorzy maszyn górniczych i pokrewni. Pracownicy wykonujący proste prace w górnictwie są w grupie 931."
   },
   {
     "slug": "diagnosta-laboratoryjny",
@@ -681,7 +682,7 @@ export const ROLES: Role[] = [
       "Miejsce pracy: laboratorium szpitalne, sieć prywatnych laboratoriów, stacja krwiodawstwa, firma farmaceutyczna.",
       "Dyżury w laboratorium szpitalnym, które działa całą dobę, i dodatki za noce oraz święta."
     ],
-    "note": "Grupa GUS 227 to diagności laboratoryjni na umowie o pracę. Technicy analityki medycznej są w grupie 321, pokazanej w tabeli. Dane GUS są z października 2024 roku, a ustawowe minimum w szpitalach od tego czasu wzrosło dwa razy: w szpitalu i przychodni diagnosta z magistrem ma od 1 lipca 2026 roku co najmniej 9081,63 zł brutto pensji zasadniczej.",
+    "note": "Grupa GUS 227 to diagności laboratoryjni na umowie o pracę. Technicy analityki medycznej są w grupie 321. Dane GUS są z października 2024 roku, a ustawowe minimum w szpitalach od tego czasu wzrosło dwa razy: w szpitalu i przychodni diagnosta z magistrem ma od 1 lipca 2026 roku co najmniej 9081,63 zł brutto pensji zasadniczej.",
     "minimum": {
       "heading": "Minimum w szpitalu i przychodni od 1 lipca 2026",
       "lead": "Tyle co najmniej musi wynosić pensja zasadnicza na umowie o pracę w szpitalu, przychodni czy pogotowiu. Bez dyżurów i dodatków. Kwoty obowiązują do 30 czerwca 2027.",
@@ -736,7 +737,7 @@ export const ROLES: Role[] = [
       "Dyżury. Pracownie w szpitalach działają całą dobę, a za noce i święta należą się dodatki.",
       "Szpital publiczny czy prywatna pracownia. W podmiotach leczniczych obowiązuje ustawowe minimum pensji zasadniczej dla zawodów medycznych."
     ],
-    "note": "Grupa GUS 321 to technicy medyczni i farmaceutyczni razem: technicy elektroradiolodzy, technicy analityki medycznej, technicy farmaceutyczni i dentystyczni, także spoza szpitali. Elektroradiolodzy po studiach są w grupie 229, pokazanej w tabeli.",
+    "note": "Grupa GUS 321 to technicy medyczni i farmaceutyczni razem: technicy elektroradiolodzy, technicy analityki medycznej, technicy farmaceutyczni i dentystyczni, także spoza szpitali. Elektroradiolodzy po studiach są w grupie 229.",
     "minimum": {
       "heading": "Minimum w szpitalu i przychodni od 1 lipca 2026",
       "lead": "Tyle co najmniej musi wynosić pensja zasadnicza na umowie o pracę w szpitalu, przychodni czy pogotowiu. Bez dyżurów i dodatków. Kwoty obowiązują do 30 czerwca 2027.",
@@ -818,7 +819,7 @@ export const ROLES: Role[] = [
       "System pracy: zmiany, noce i weekendy w domach opieki albo wizyty u kilku osób dziennie przy opiece w domu.",
       "Opieka u rodziny, także w Niemczech. Taką pracę rozlicza się inaczej i nie ma jej w danych GUS."
     ],
-    "note": "Zawód opiekun osoby starszej ma w klasyfikacji kod 341202. GUS podaje pensje tylko dla całej grupy 341, w której oprócz pracowników pomocy społecznej są też sekretarze sądowi i notarialni oraz pracownicy parafii. Dlatego w tabeli „Podobne zawody” pokazujemy też grupę 532, w której są opiekunowie medyczni i opiekunki domowe."
+    "note": "Zawód opiekun osoby starszej ma w klasyfikacji kod 341202. GUS podaje pensje tylko dla całej grupy 341, w której oprócz pracowników pomocy społecznej są też sekretarze sądowi i notarialni oraz pracownicy parafii. Opiekunowie medyczni i opiekunki domowe są w grupie 532."
   },
   {
     "slug": "terapeuta",
@@ -866,7 +867,7 @@ export const ROLES: Role[] = [
       "Praca przy maszynach na zmiany albo w biurze przy programowaniu sterowników PLC. Za zmiany i dyżury należą się dodatki.",
       "Uprawnienia elektryczne SEP i znajomość konkretnych systemów sterowania."
     ],
-    "note": "Technik automatyk jest w grupie GUS 311 razem z innymi technikami, np. mechanikami i budowlanymi. W tabeli pokazujemy też grupy 742 (monterzy elektronicy) i 741 (elektrycy i elektromonterzy), w których pracują automatycy utrzymania ruchu. Inżynierowie elektrycy automatycy po studiach są w grupie 215, też pokazanej w tabeli."
+    "note": "Technik automatyk jest w grupie GUS 311 razem z innymi technikami, np. mechanikami i budowlanymi. W tabeli pokazujemy też grupy 742 (monterzy elektronicy) i 741 (elektrycy i elektromonterzy), w których pracują automatycy utrzymania ruchu. Inżynierowie elektrycy automatycy po studiach są w grupie 215."
   },
   {
     "slug": "mechatronik",
@@ -882,7 +883,7 @@ export const ROLES: Role[] = [
       "Szkoła: monter mechatronik po szkole branżowej albo technik mechatronik po technikum. Technik zwykle zarabia więcej.",
       "Zmiany i dyżury przy liniach produkcyjnych, za które należą się dodatki."
     ],
-    "note": "Monter mechatronik jest w grupie GUS 742 (monterzy elektronicy i monterzy urządzeń telekomunikacyjnych), a technik mechatronik w grupie 311 (technicy), pokazanej w tabeli. Grupa 723 to mechanicy maszyn i urządzeń."
+    "note": "Monter mechatronik jest w grupie GUS 742 (monterzy elektronicy i monterzy urządzeń telekomunikacyjnych), a technik mechatronik w grupie 311 (technicy). Grupa 723 to mechanicy maszyn i urządzeń."
   },
   {
     "slug": "monter-instalacji",
@@ -925,7 +926,7 @@ export const ROLES: Role[] = [
       "Stanowisko: marynarz, starszy marynarz, bosman, oficer. Oficerowie są w innej grupie GUS.",
       "System pracy: kontrakty po kilka miesięcy na morzu i potem przerwa na lądzie."
     ],
-    "note": "Grupa GUS 835 to marynarze i pokrewni na umowie o pracę w Polsce, także na statkach śródlądowych. Oficerowie i kapitanowie są w grupie 315, pokazanej w tabeli."
+    "note": "Grupa GUS 835 to marynarze i pokrewni na umowie o pracę w Polsce, także na statkach śródlądowych. Oficerowie i kapitanowie są w grupie 315."
   },
   {
     "slug": "asystentka-stomatologiczna",
@@ -1145,7 +1146,7 @@ export const ROLES: Role[] = [
       "513"
     ],
     "factors": [
-      "Stanowisko w kuchni. Szef kuchni zwykle zarabia więcej niż kucharz na zmianie. Szefowie kuchni i pomoc kuchenna są w innych grupach GUS, które pokazujemy w tabeli.",
+      "Stanowisko w kuchni. Szef kuchni zwykle zarabia więcej niż kucharz na zmianie. Szefowie kuchni i pomoc kuchenna są w innych grupach GUS.",
       "Rodzaj miejsca. Inaczej płaci restauracja, hotel, stołówka w szkole czy szpitalu, a inaczej bar szybkiej obsługi.",
       "Umowa. W gastronomii wiele osób pracuje na umowie zlecenie albo w sezonie. Takich kwot nie ma w danych GUS."
     ],
@@ -1176,7 +1177,7 @@ export const ROLES: Role[] = [
       "711"
     ],
     "factors": [
-      "Rodzaj pracy. Stolarz meblowy w fabryce mebli pracuje inaczej niż stolarz budowlany, który montuje okna, drzwi i schody. Stolarze budowlani są w innej grupie GUS, którą pokazujemy w tabeli.",
+      "Rodzaj pracy. Stolarz meblowy w fabryce mebli pracuje inaczej niż stolarz budowlany, który montuje okna, drzwi i schody. Stolarze budowlani są w innej grupie GUS.",
       "Własny zakład. Wielu stolarzy robi meble na zamówienie we własnej firmie. Takich kwot nie ma w danych GUS.",
       "Doświadczenie i maszyny. Stolarz, który obsługuje maszyny sterowane komputerowo (CNC) albo robi meble na wymiar, zwykle zarabia więcej."
     ],
@@ -1192,7 +1193,7 @@ export const ROLES: Role[] = [
       "962"
     ],
     "factors": [
-      "Ładowacz czy kierowca śmieciarki. Ładowacz pracuje przy pojemnikach, a kierowca prowadzi ciężarówkę. Kierowcy są w innej grupie GUS, którą pokazujemy w tabeli.",
+      "Ładowacz czy kierowca śmieciarki. Ładowacz pracuje przy pojemnikach, a kierowca prowadzi ciężarówkę. Kierowcy są w innej grupie GUS.",
       "Firma. Odpady wywożą spółki miejskie i prywatne firmy. Każda ma własne zasady płac, dodatki i premie.",
       "Godziny pracy. Praca zaczyna się często bardzo wcześnie rano. Za każdą godzinę w porze nocnej należy się dodatek (art. 151⁸ Kodeksu pracy)."
     ],
