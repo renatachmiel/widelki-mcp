@@ -19,6 +19,7 @@ registerHooks({
 const { default: worker } = await import('../mcp/src/index.ts');
 const { TOOLS } = await import('../mcp/src/tools.ts');
 const { ENTITLEMENT_PATHS } = await import('../mcp/src/entitlements.ts');
+const { getCurrentRatesYear } = await import('../mcp/src/envelope.ts');
 
 async function call(name, args) {
   const res = await worker.fetch(new Request('https://mcp.widelkiplacowe.pl/mcp', {
@@ -64,13 +65,23 @@ test('sick pay: base minus 13.71%, 1/30 per calendar day, 80% or 100%', async ()
 });
 
 test('maternity pay: 100%, 70% and 81.5% with the 1,000 PLN floor', async () => {
-  const { data } = await ok('calculate_maternity_pay', { monthlyGross: 6000 });
+  const regular = await ok('calculate_maternity_pay', { monthlyGross: 6000 });
+  const { data } = regular;
   // 5,177.40 − (5,177 × 12% − 300 = 321) = 4,856.40; 3,624.18 − 135 = 3,489.18; 4,219.58 − 206 = 4,013.58.
   subset(data.variant100Then70, { maternityMonthlyTakeHome: 4856.4, parentalMonthlyTakeHome: 3489.18 });
   assert.equal(data.variant81_5.monthlyTakeHome, 4013.58);
-  const small = (await ok('calculate_maternity_pay', { monthlyGross: 1000, fullTime: false })).data;
+  assert.deepEqual(regular.nextSteps[0].arguments, { amount: 6000, year: 2027 });
+  const lifted2027 = await ok('calculate_maternity_pay', { monthlyGross: 3000 });
+  assert.equal(lifted2027.data.raisedToMinimumBase, true);
+  assert.deepEqual(lifted2027.nextSteps[0].arguments, { amount: 4950, year: 2027 });
+  const lifted2026 = await ok('calculate_maternity_pay', { monthlyGross: 3000, year: 2026 });
+  assert.equal(lifted2026.data.raisedToMinimumBase, true);
+  assert.deepEqual(lifted2026.nextSteps[0].arguments, { amount: 4806, year: 2026 });
+  const smallPayload = await ok('calculate_maternity_pay', { monthlyGross: 1000, fullTime: false });
+  const small = smallPayload.data;
   assert.equal(small.toppedUpToFloor, true);
   assert.equal(small.variant100Then70.parentalMonthlyTakeHome, 1000);
+  assert.deepEqual(smallPayload.nextSteps[0].arguments, { amount: 1000, year: 2027 });
   for (const [monthlyGross, parentalMonthlyTakeHome, toppedUpToFloor] of [
     [1655.53, 1000, true],
     [1655.54, 1000, false],
@@ -132,6 +143,25 @@ test('notice period: service thresholds, trial contracts, agreement and shorteni
   subset(await notice(trial), { noticePeriod: '2 weeks', contractEndsOn: '2027-01-23' });
   await fails('calculate_notice_period', { ...trial, employerShortensToMonths: 1 }, /does not apply to a trial/);
   await fails('calculate_notice_period', { ...permanent, ...current, agreedEndOn: '2027-01-10', employerShortensToMonths: 1 }, /cannot be combined/);
+  // Date syntax, calendar rollovers, ordering, and mode-specific fields are validated before calling calculateNotice().
+  const agreed = { ...permanent, deliveredOn: '2027-01-04', agreedEndOn: '2027-01-10' };
+  subset(await notice({ ...agreed, startedOn: '2026-01-01', publicSector: true }), { noticePeriod: 'none (mutual agreement)', contractEndsOn: '2027-01-10' });
+  subset(await notice({ contract: 'trial', deliveredOn: '2027-01-04', contractEndsOn: '2027-02-28', agreedEndOn: '2027-01-10' }), { noticePeriod: 'none (mutual agreement)', contractEndsOn: '2027-01-10' });
+  await fails('calculate_notice_period', { ...trial, startedOn: 'not-a-date' }, /startedOn \(YYYY-MM-DD\)/);
+  await fails('calculate_notice_period', { ...trial, startedOn: '2027-02-30' }, /startedOn \(YYYY-MM-DD\)/);
+  await fails('calculate_notice_period', { ...trial, startedOn: '2027-01-10' }, /startedOn must not be later than deliveredOn/);
+  await fails('calculate_notice_period', { ...agreed, startedOn: 'not-a-date' }, /startedOn \(YYYY-MM-DD\)/);
+  await fails('calculate_notice_period', { ...agreed, startedOn: '2027-02-30' }, /startedOn \(YYYY-MM-DD\)/);
+  await fails('calculate_notice_period', { ...agreed, startedOn: '2027-01-10' }, /startedOn must not be later than deliveredOn/);
+  await fails('calculate_notice_period', { ...agreed, priorPeriods: [{ from: '2025-01-01', to: '2025-06-01' }] }, /priorPeriods cannot be combined/);
+  await fails('calculate_notice_period', { ...agreed, servedSixMonths: true }, /servedSixMonths cannot be combined/);
+  await fails('calculate_notice_period', { ...agreed, servedThreeYears: false }, /servedThreeYears cannot be combined/);
+  await fails('calculate_notice_period', { contract: 'trial', trialLength: 'three_months', deliveredOn: '2027-01-04', contractEndsOn: '2027-02-28', agreedEndOn: '2027-01-10' }, /trialLength cannot be combined/);
+  await fails('calculate_notice_period', { ...gaps, priorPeriods: [{ to: '2026-01-01' }] }, /from of priorPeriods\[0\]/);
+  await fails('calculate_notice_period', { ...gaps, priorPeriods: [{ from: '2026-01-01' }] }, /to of priorPeriods\[0\]/);
+  await fails('calculate_notice_period', { ...gaps, priorPeriods: [{ from: '2026-02-30', to: '2026-03-01' }] }, /from of priorPeriods\[0\]/);
+  await fails('calculate_notice_period', { ...gaps, priorPeriods: [{ from: '2026-01-01', to: '2026-02-30' }] }, /to of priorPeriods\[0\]/);
+  await fails('calculate_notice_period', { ...gaps, priorPeriods: [{ from: '2026-05-01', to: '2026-01-01' }] }, /to of priorPeriods\[0\]/);
 });
 
 test('severance: statutory months, the cap and senior relief', async () => {
@@ -151,10 +181,16 @@ test('severance: statutory months, the cap and senior relief', async () => {
 
 test('overtime: hours of the month, 50% and 100% supplements, night supplement', async () => {
   // November 2027: 22 weekdays minus 1 and 11 November = 160 hours; 6,000 / 160 = 37.50. Night: 4,950 / 160 × 20%.
-  const { data } = await ok('calculate_overtime', { monthlyGross: 6000, month: 11, hours50: 10, hours100: 4, nightHours: 8 });
+  const inRange = await ok('calculate_overtime', { monthlyGross: 6000, month: 11, hours50: 10, hours100: 4, nightHours: 8 });
+  const { data } = inRange;
   subset(data, { month: '2027-11', workingHours: 160, totalExtraGross: 912.02 });
   subset(data.overtime, { hourlyRate: 37.5, rateWith50: 56.25, rateWith100: 75, totalGross: 862.5 });
   subset(data.nightWork, { supplementPerHour: 6.19, totalGross: 49.52 });
+  assert.deepEqual(inRange.nextSteps[0].arguments, { amount: 6912.02, year: 2027 });
+  const aboveCeiling = await ok('calculate_overtime', { monthlyGross: 1_000_000, month: 2, hours100: 10 });
+  assert.equal(aboveCeiling.nextSteps[0].tool, 'calculate_net_pay');
+  assert.equal(aboveCeiling.nextSteps[0].arguments, undefined);
+  assert.match(aboveCeiling.nextSteps[0].description, /1,000,000 PLN/);
   await ok('calculate_overtime', { month: 1, nightHours: 8 }, '/dodatek-nocny/');
   await fails('calculate_overtime', { month: 1 }, /above 0/);
   await fails('calculate_overtime', { month: 1, hours50: 2 }, /monthlyGross/);
@@ -166,10 +202,11 @@ test('inflation: chained GUS indices', async () => {
   // Independent chain: month-on-month indices only. Rounding of published indices allows a small difference.
   const start = (2020 - cpi.first) * 12;
   const chained = cpi.mom.slice(start + 1).reduce((f, m) => f * m / 100, 1);
-  const { data } = await ok('adjust_pay_for_inflation', { monthlyGross: 6000, sinceYear: 2020 });
+  const { data, nextSteps } = await ok('adjust_pay_for_inflation', { monthlyGross: 6000, sinceYear: 2020 });
   assert.ok(Math.abs(data.grossToMatchPrices / (6000 * chained) - 1) < 0.01, `${data.grossToMatchPrices} vs ${6000 * chained}`);
   assert.equal(data.raiseToMatchPrices, data.grossToMatchPrices - 6000);
   assert.equal(data.until, cpi.last);
+  assert.deepEqual(nextSteps[0].arguments, { amount: data.grossToMatchPrices, year: getCurrentRatesYear() });
   await fails('adjust_pay_for_inflation', { monthlyGross: 6000, sinceYear: 2009 }, /2010/);
   await fails('adjust_pay_for_inflation', { monthlyGross: 500, sinceYear: 2020 }, /1,000 PLN/);
 });
@@ -190,11 +227,131 @@ test('suggested follow-up calls with arguments run', async () => {
   for (const [name, args] of [
     ['calculate_sick_pay', { monthlyGross: 6000, sickDays: 3 }],
     ['calculate_maternity_pay', { monthlyGross: 6000 }],
+    ['calculate_maternity_pay', { monthlyGross: 3000 }],
+    ['calculate_overtime', { monthlyGross: 6000, month: 11, hours50: 10 }],
     ['calculate_overtime', { monthlyGross: 1_000_000, month: 2, hours100: 10 }],
     ['adjust_pay_for_inflation', { monthlyGross: 100000, sinceYear: 2010 }],
   ]) {
     for (const step of (await call(name, args)).structuredContent.nextSteps.filter((s) => s.arguments)) {
       assert.notEqual((await call(step.tool, step.arguments)).isError, true, `${name} -> ${step.tool}`);
+    }
+  }
+});
+
+test('entitlement tools stay compatible with clients that materialize declared schema defaults', async () => {
+  const listRes = await worker.fetch(new Request('https://mcp.widelkiplacowe.pl/mcp', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }),
+  }), {});
+  assert.equal(listRes.status, 200);
+  const { result: { tools } } = await listRes.json();
+
+  const byName = new Map(tools.map((tool) => [tool.name, tool]));
+  const extractDefaults = (properties = {}) => Object.fromEntries(
+    Object.entries(properties)
+      .filter(([, prop]) => Object.hasOwn(prop, 'default'))
+      .map(([key, prop]) => [key, prop.default]),
+  );
+
+  // Mode-conditional annual-leave parameters must document defaults in prose without declaring `default`.
+  const leaveProps = byName.get('calculate_annual_leave').inputSchema.properties;
+  assert.equal(Object.hasOwn(leaveProps.education, 'default'), false);
+  assert.equal(Object.hasOwn(leaveProps.monthsThisYear, 'default'), false);
+  assert.match(leaveProps.education.description, /Defaults to "none"/);
+  assert.match(leaveProps.monthsThisYear.description, /Defaults to 12\./);
+
+  // Explicitly passing education or monthsThisYear without yearsWorked is still rejected.
+  for (const invalidArgs of [
+    { education: 'none', monthlyGross: 6000, unusedDays: 10 },
+    { monthsThisYear: 12, monthlyGross: 6000, unusedDays: 10 },
+  ]) {
+    const res = await call('calculate_annual_leave', invalidArgs);
+    assert.equal(res.isError, true);
+    assert.equal(res.structuredContent.error, 'Enter yearsWorked together with education and monthsThisYear.');
+  }
+
+  const priorItemDefaults = extractDefaults(
+    byName.get('calculate_notice_period').inputSchema.properties.priorPeriods.items.properties,
+  );
+
+  const modesByTool = {
+    calculate_sick_pay: [
+      { label: 'ordinary full-time', args: { monthlyGross: 6000, sickDays: 10 } },
+      { label: 'benefit 100% part-time', args: { monthlyGross: 3000, sickDays: 30, rate: 100, payer: 'benefit', fullTime: false, year: 2026 } },
+    ],
+    calculate_maternity_pay: [
+      { label: 'full-time', args: { monthlyGross: 6000 } },
+      { label: 'part-time', args: { monthlyGross: 1000, fullTime: false } },
+    ],
+    calculate_annual_leave: [
+      {
+        label: 'entitlement-only',
+        args: { yearsWorked: 6 },
+        check: (payload) => {
+          assert.equal(payload.data.entitlement.yearsCreditedForEducation, 0);
+          assert.equal(payload.data.entitlement.monthsThisYear, 12);
+          assert.equal(payload.data.entitlement.daysThisYear, 20);
+        },
+      },
+      {
+        label: 'payout-only',
+        args: { monthlyGross: 6000, unusedDays: 10 },
+        path: '/ekwiwalent-za-urlop/',
+        check: (payload) => {
+          subset(payload.data.unusedLeavePayout, { coefficient: 20.92, dailyGross: 286.81, totalGross: 2868.1 });
+        },
+      },
+      {
+        label: 'combined entitlement and payout',
+        args: { yearsWorked: 6, monthlyGross: 6000, unusedDays: 10 },
+        check: (payload) => {
+          assert.equal(payload.data.entitlement.daysThisYear, 20);
+          assert.equal(payload.data.unusedLeavePayout.totalGross, 2868.1);
+        },
+      },
+    ],
+    calculate_notice_period: [
+      { label: 'permanent', args: { contract: 'permanent', startedOn: '2026-03-01', deliveredOn: '2027-01-04' } },
+      { label: 'fixed-term', args: { contract: 'fixed_term', startedOn: '2024-01-01', deliveredOn: '2027-01-04', contractEndsOn: '2027-02-15' } },
+      { label: 'trial', args: { contract: 'trial', trialLength: 'up_to_2_weeks', deliveredOn: '2026-12-23', contractEndsOn: '2027-01-05' } },
+      { label: 'mutual agreement', args: { contract: 'permanent', deliveredOn: '2027-01-04', agreedEndOn: '2027-01-10' } },
+      { label: 'employer shortening', args: { contract: 'permanent', startedOn: '2020-01-01', deliveredOn: '2027-01-04', employerShortensToMonths: 1 } },
+      {
+        label: 'with prior periods',
+        args: {
+          contract: 'permanent',
+          startedOn: '2025-01-01',
+          deliveredOn: '2027-01-04',
+          priorPeriods: [{ ...priorItemDefaults, from: '2024-01-01', to: '2024-12-31' }],
+        },
+      },
+    ],
+    calculate_severance: [
+      { label: 'redundancy', args: { type: 'redundancy', monthlyGross: 8000, yearsWithEmployer: 5 } },
+      { label: 'retirement', args: { type: 'retirement', monthlyGross: 8000 }, path: '/odprawa-emerytalna/' },
+      { label: 'retirement with senior relief', args: { type: 'retirement', monthlyGross: 20000, retirementMonths: 6, seniorRelief: true }, path: '/odprawa-emerytalna/' },
+    ],
+    calculate_overtime: [
+      { label: 'overtime-only', args: { monthlyGross: 6000, month: 11, hours50: 10 } },
+      { label: 'night-only', args: { month: 1, nightHours: 8 }, path: '/dodatek-nocny/' },
+      { label: 'combined overtime and night', args: { monthlyGross: 6000, month: 11, hours50: 10, hours100: 4, nightHours: 8 } },
+    ],
+    adjust_pay_for_inflation: [
+      { label: 'standard', args: { monthlyGross: 6000, sinceYear: 2020 } },
+    ],
+  };
+
+  assert.deepEqual(Object.keys(modesByTool).sort(), Object.keys(ENTITLEMENT_PATHS).sort());
+
+  for (const [name, modes] of Object.entries(modesByTool)) {
+    const schemaDefaults = extractDefaults(byName.get(name).inputSchema.properties);
+    for (const { label, args, path = ENTITLEMENT_PATHS[name], check } of modes) {
+      const result = await call(name, { ...schemaDefaults, ...args });
+      assert.equal(result.isError, undefined, `${name} (${label}) failed with schema defaults: ${JSON.stringify(result.structuredContent)}`);
+      const payload = result.structuredContent;
+      assert.equal(payload.url, `https://widelkiplacowe.pl${path}?utm_source=mcp`, `${name} (${label}) url`);
+      if (check) check(payload);
     }
   }
 });

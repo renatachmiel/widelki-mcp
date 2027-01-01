@@ -17,6 +17,7 @@ From the root of a clean checkout, using the Node.js version declared in `packag
 npm ci
 npm test
 npm run build
+npm run catalog
 npm run smoke
 ```
 

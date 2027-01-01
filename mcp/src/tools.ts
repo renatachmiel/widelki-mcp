@@ -353,8 +353,8 @@ export const TOOLS: McpToolDefinition[] = [
     'Calculates days of annual leave (pass yearsWorked), the payout for unused leave (pass monthlyGross and unusedDays), or both.\nPL: ile dni urlopu, 20 czy 26 dni, ekwiwalent za urlop',
     {
       yearsWorked: { type: 'number', description: 'Total years of work with all employers, including documented mandate or B2B work (counted since 2026). Leave out education and any work done during the credited studies.', minimum: 0, maximum: 60 },
-      education: { type: 'string', enum: Object.keys(EDUCATION), description: 'Highest completed education, which adds 0 to 8 years of service. Defaults to "none" (or primary).', default: 'none' },
-      monthsThisYear: { type: 'integer', description: 'Months with this employer in the calendar year; a started month counts as a full one.', minimum: 1, maximum: 12, default: 12 },
+      education: { type: 'string', enum: Object.keys(EDUCATION), description: 'Highest completed education, which adds 0 to 8 years of service. Defaults to "none" (or primary).' },
+      monthsThisYear: { type: 'integer', description: 'Months with this employer in the calendar year; a started month counts as a full one. Defaults to 12.', minimum: 1, maximum: 12 },
       workingTime: { type: 'string', enum: WORKING_TIME, description: 'Fraction of full time.', default: '1/1' },
       monthlyGross: monthlyGross('Actual monthly gross pay in PLN, for the payout.'),
       unusedDays: { type: 'integer', description: 'Unused leave days (8 hours each), for the payout.', minimum: 1, maximum: 100 },
