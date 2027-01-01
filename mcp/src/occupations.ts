@@ -1280,18 +1280,115 @@ function employerTail(raw: string, end: number): string {
   return norm(collapsed.slice(cut < 0 ? 0 : cut + 1));
 }
 
-function comparisonLocations(query: string, matches: ReturnType<typeof matchedLocations>) {
+function rawSpansForMatches(
+  rawQuery: string,
+  normQuery: string,
+  matches: ReturnType<typeof matchedLocations>,
+): { start: number; end: number }[] | null {
+  if (!rawQuery) return null;
+  const chars: { ch: string; start: number; end: number }[] = [];
+  for (let i = 0; i < rawQuery.length; i++) {
+    const stripped = rawQuery[i]
+      .toLowerCase()
+      .replace(/ł/g, 'l')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '');
+    if (!stripped) {
+      if (chars.length) chars[chars.length - 1].end = i + 1;
+      continue;
+    }
+    for (let k = 0; k < stripped.length; k++) {
+      chars.push({ ch: stripped[k], start: i, end: i + 1 });
+    }
+  }
+  for (let i = 0; i < chars.length; i++) {
+    if (/[\u2010-\u2015\u2212]/.test(chars[i].ch)) {
+      const prevAlnum = i > 0 && /[a-z0-9]/.test(chars[i - 1].ch);
+      const nextAlnum = i + 1 < chars.length && /[a-z0-9]/.test(chars[i + 1].ch);
+      chars[i].ch = prevAlnum && nextAlnum ? '-' : ' ';
+    } else if (/[^a-z0-9+#.&/ -]/.test(chars[i].ch)) {
+      chars[i].ch = ' ';
+    }
+  }
+  let out = '';
+  const normStarts: number[] = [];
+  const normEnds: number[] = [];
+  let pendingSpace = false;
+  let pendingSpaceStart = 0;
+  let pendingSpaceEnd = 0;
+  for (let i = 0; i < chars.length; i++) {
+    const { ch, start, end } = chars[i];
+    if (ch === '.' && (i + 1 === chars.length || /\s/.test(chars[i + 1].ch))) continue;
+    if (/\s/.test(ch)) {
+      if (out.length > 0) {
+        if (!pendingSpace) pendingSpaceStart = start;
+        pendingSpace = true;
+        pendingSpaceEnd = end;
+      }
+      continue;
+    }
+    if (pendingSpace) {
+      out += ' ';
+      normStarts.push(pendingSpaceStart);
+      normEnds.push(pendingSpaceEnd);
+      pendingSpace = false;
+    }
+    out += ch;
+    normStarts.push(start);
+    normEnds.push(end);
+  }
+  if (out !== normQuery) return null;
+  return matches.map(({ index, phrase }) => ({
+    start: normStarts[index],
+    end: normEnds[index + phrase.length - 1],
+  }));
+}
+
+function comparisonLocations(query: string, matches: ReturnType<typeof matchedLocations>, rawQuery?: string) {
   if (matches.length < 2) return [];
   const separator = /^\s*(?:(?:i|oraz|czy|lub|vs|versus|a|albo|kontra|w porownaniu z|and|or)(?:\s+(?:we?|in|na|z|ze))?\s*|\/\s*)$/;
   const leadingGap = /^\s+(?:(?:we?|in|na|z|ze)\s+)?$/;
+  const rawCommaGap = /^\s*,\s*(?:(?:we?|in|na|z|ze|from)\s+)?$/i;
+  const rawDashGap = /^\s+[-\u2013\u2014]\s+(?:(?:we?|in|na|z|ze|from)\s+)?$/i;
+  const repeatedPrepGap = /^\s+(we?|in|na|z|ze|from)\s+$/i;
+  const leadingPrep = /(?:^|\s)(we?|in|na|z|ze|from)\s+$/i;
+  const prepFamily = (prep: string) => {
+    const p = prep.toLowerCase();
+    if (p === 'we') return 'w';
+    if (p === 'ze') return 'z';
+    return p;
+  };
   const lastGapIndex = matches.length - 2;
-  const connected = matches.slice(1).every(({ index }, i) => {
+  const explicitConnected = matches.slice(1).every(({ index }, i) => {
     const previous = matches[i];
     const gap = query.slice(previous.index + previous.phrase.length, index);
     return separator.test(gap) || (i < lastGapIndex && leadingGap.test(gap));
   });
   const explicit = /\b(?:porownaj|porownanie|compare|roznica)\b/.test(query);
-  if (!connected && !explicit) return [];
+  let punctuationConnected = false;
+  if (!explicitConnected && !explicit && rawQuery) {
+    const spans = rawSpansForMatches(rawQuery, query, matches);
+    if (spans) {
+      punctuationConnected = matches.slice(1).every(({ index }, i) => {
+        const previous = matches[i];
+        const gap = query.slice(previous.index + previous.phrase.length, index);
+        if (separator.test(gap)) return true;
+        const rawGap = rawQuery.slice(spans[i].end, spans[i + 1].start);
+        if (rawCommaGap.test(rawGap) || rawDashGap.test(rawGap)) return true;
+        const gapPrep = repeatedPrepGap.exec(rawGap)?.[1];
+        const prevPrep = gapPrep ? leadingPrep.exec(query.slice(0, previous.index))?.[1] : undefined;
+        if (gapPrep && prevPrep && prepFamily(gapPrep) === prepFamily(prevPrep)) return true;
+        return i < lastGapIndex && leadingGap.test(gap);
+      });
+    }
+  }
+  if (!explicitConnected && !explicit && !punctuationConnected) return [];
+  if (punctuationConnected) {
+    const nonPolandRegions = new Set(matches.filter(({ region }) => region !== 'polska').map(({ region }) => region));
+    const hasQualifierOrPoland = matches.some(({ phrase, region }) =>
+      region === 'polska' || REGION_QUALIFIER_PHRASES.has(phrase));
+    if (nonPolandRegions.size <= 1 && hasQualifierOrPoland) return [];
+  }
   return [...new Map(matches.map(({ name, region }) => [name, { name, region }])).values()];
 }
 
@@ -1364,10 +1461,13 @@ function regionalPayPath(place: string): string {
 const PLACE_CUE = /(?<![\p{L}\p{N}])(?:(?:miejsce pracy|miasto|work location|city)\s*:\s*|(?:w|we|in|na|z|ze|from)\s+)/giu;
 const ORIGIN_PLACE_CUE = /^(?:z|ze|from)\s+/iu;
 const PLACE_COMPARISON = /(?<![\p{L}\p{N}])(?:czy|albo|lub|vs\.?|versus|kontra|or|and|i|oraz)\s+|\/\s*/giu;
-const PLACE_CLAUSE_END = /[?,;:!()]|\s+(?:czy|albo|lub|vs\.?|versus|kontra|or|and|i|oraz|we?|in|na|dla|for|z|ze|from|przy|wedlug|według|at|per|za|woj\.?|województw\p{L}*|voivodeship|brutto|netto|obecnie|aktualnie|dzisiaj|currently|today)(?=\s|$)/iu;
-const PLACE_PREFIX = /^(?:(?:w|we|in|na|z|ze|from)\s+)?(?:(?:mieście|miescie|miasto|miasta|miejscowości|miejscowosci|wsi|gminie|gminy|powiecie|powiatu|woj\.?|województwie|wojewodztwie|województwa|wojewodztwa|okolicach|okolic|city of|the city of|the region of)\s+)/iu;
+const PLACE_COMPARISON_PUNCT = /(?<![\p{L}\p{N}])(?:czy|albo|lub|vs\.?|versus|kontra|or|and|i|oraz)\s+|\/\s*|,\s*|\s+[-\u2013\u2014]\s+/giu;
+const PUNCT_COMPARISON_CUE = /^(?:,\s*|\s+[-\u2013\u2014]\s+)$/u;
+const EMPLOYER_CLAUSE_START = /^(?:(?:w|we|in|na|z|ze|from)\s+)?(?:firm(?:a|y|ie|e)|pracodawc(?:a|y|e)|klient(?:a|em|owi)?|siedzib(?:a|y|ie)|company|employer|client|headquarters)\b/iu;
+const PLACE_CLAUSE_END = /[?,;:!()]|\s+[-\u2013\u2014](?=\s|$)|\s+(?:czy|albo|lub|vs\.?|versus|kontra|or|and|i|oraz|we?|in|na|dla|for|z|ze|from|przy|wedlug|według|at|per|za|woj\.?|województw\p{L}*|voivodeship|brutto|netto|obecnie|aktualnie|dzisiaj|currently|today)(?=\s|$)/iu;
+const PLACE_PREFIX = /^(?:(?:w|we|in|na|z|ze|from)\s+)?(?:(?:mieście|miescie|miasto|miasta|miejscowości|miejscowosci|wsi|gminie|gminy|powiecie|powiatu|woj\.?|województw(?:o|ie|a)|wojewodztw(?:o|ie|a)|okolicach|okolic|city of|the city of|the region of)\s+)/iu;
 const EXPLICIT_LOCATION_CUE = /^(?:miejsce pracy|miasto|work location|city)\s*:/iu;
-const EXPLICIT_LOCATION_PREFIX = /^(?:(?:w|we|in|na|z|ze|from)\s+)?(?:(?:mieście|miescie|miasto|miasta|miejscowości|miejscowosci|wsi|gminie|gminy|powiecie|powiatu|woj\.?|województwie|wojewodztwie|województwa|wojewodztwa|city of|the city of|the region of)\s+)/iu;
+const EXPLICIT_LOCATION_PREFIX = /^(?:(?:w|we|in|na|z|ze|from)\s+)?(?:(?:mieście|miescie|miasto|miasta|miejscowości|miejscowosci|wsi|gminie|gminy|powiecie|powiatu|woj\.?|województw(?:o|ie|a)|wojewodztw(?:o|ie|a)|city of|the city of|the region of)\s+)/iu;
 // Positive place-name signals for leading, parenthesized, and z/ze/from cues so ordinary qualifiers
 // ("Dobra księgowa", "lekarz (rezydent)", "kierowca z kat. C") are not treated as places.
 const UNMAPPED_POLISH_PLACES = new RegExp('^(?:' + [
@@ -1609,14 +1709,14 @@ function isCueInsideRegisteredPhrase(prefix: string, cueWord: string, labelNorm:
   return false;
 }
 
-function unresolvedWorkPlaces(query: string) {
+function unresolvedWorkPlaces(query: string, includePunctuationComparison = false) {
   if (!query) return [];
   if (query.length > MAX_QUERY_LENGTH) {
     throw new ToolInputError(`Input must be at most ${MAX_QUERY_LENGTH} characters.`);
   }
   const fullNorm = norm(query);
   const hints: { label: string; end: number }[] = [];
-  const comparisons = [...query.matchAll(PLACE_COMPARISON)];
+  const comparisons = [...query.matchAll(includePunctuationComparison ? PLACE_COMPARISON_PUNCT : PLACE_COMPARISON)];
   function inspect(
     cue: RegExpMatchArray,
     fromComparison = false,
@@ -1624,6 +1724,12 @@ function unresolvedWorkPlaces(query: string) {
   ) {
     const start = cue.index + cue[0].length;
     const rawTail = query.slice(start);
+    const isPunctCue = fromComparison && PUNCT_COMPARISON_CUE.test(cue[0]);
+    if (isPunctCue && (
+      EMPLOYER_CLAUSE_START.test(rawTail)
+      || /^(?:miejsce pracy|miasto|work location|city|kraj|country)\s*:/iu.test(rawTail)
+      || /^(?:czy|albo|lub|vs\.?|versus|kontra|or|and|i|oraz)\s+/iu.test(rawTail)
+    )) return;
     const hasGeoQualifier = /^[\p{L}\p{M} -]+,\s*[A-Z]{2}(?=\s|[.,;?!]|$)/u.test(rawTail);
     const explicitLocation = EXPLICIT_LOCATION_CUE.test(cue[0]) || EXPLICIT_LOCATION_PREFIX.test(rawTail) || hasGeoQualifier;
     const label = precomputed ? precomputed.label : workPlacePhrase(rawTail);
@@ -1631,6 +1737,7 @@ function unresolvedWorkPlaces(query: string) {
     const key = labelNorm.replace(/^(?:calym|calej|calego|caly|the) /, '');
     const prefix = precomputed ? precomputed.prefix : norm(query.slice(0, cue.index));
     if (!key || !/^\p{L}/u.test(label)
+      || (isPunctCue && (key === 'pl' || /^praca (?:zdaln\w*|hybryd\w*|stacjonarn\w*)$/.test(key)))
       || (!fromComparison && ORIGIN_PLACE_CUE.test(cue[0]) && !explicitLocation
         && !isKnownUnmappedPlace(key))
       || (!explicitLocation && (isNonPlaceContext(key, label) || isPayOrQueryWord(key)
@@ -2275,7 +2382,7 @@ function resolveRegionSlug(input: unknown): string {
   const qualifierMatches = nonPoland.filter(({ phrase }) => REGION_QUALIFIER_PHRASES.has(phrase));
   const uniqueRegions = new Set(nonPoland.map(({ region }) => region));
   const uniqueCities = new Set(cityMatches.map(({ name }) => name));
-  if (comparisonLocations(n, locations).length > 1 || uniqueRegions.size > 1 || uniqueCities.size > 1) {
+  if (comparisonLocations(n, locations, trimmed).length > 1 || uniqueRegions.size > 1 || uniqueCities.size > 1) {
     throw new ToolInputError('Use one region per call. Call get_occupation_salary separately for each supported data region.');
   }
   if (detected.phrase && detected.index >= 0 && cityMatches.length <= 1 && qualifierMatches.length <= 1) {
@@ -2423,11 +2530,17 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
   if (declaredCountry && !['polska', 'poland', 'nie wiem', 'brak', 'unknown'].includes(norm(declaredCountry)) && !foreignPlaces.length) {
     foreignPlaces.push(declaredCountry);
   }
-  const compared = comparisonLocations(qNorm, locations);
-  const unknownPlaces = foreignPlaces.length || detectedRegion === null ? [] : unresolvedWorkPlaces(query);
-  const hasComparisonCue = compared.length > 1 || [...query.matchAll(PLACE_COMPARISON)].some((cue) => {
+  const compared = comparisonLocations(qNorm, locations, query);
+  const unknownPlaces = foreignPlaces.length || detectedRegion === null ? [] : unresolvedWorkPlaces(query, true);
+  const hasComparisonCue = compared.length > 1 || [...query.matchAll(PLACE_COMPARISON_PUNCT)].some((cue) => {
     const before = norm(query.slice(0, cue.index));
-    const after = norm(workPlacePhrase(query.slice(cue.index + cue[0].length)));
+    const rawAfter = query.slice(cue.index + cue[0].length);
+    const after = norm(workPlacePhrase(rawAfter));
+    if (PUNCT_COMPARISON_CUE.test(cue[0]) && (
+      /^(?:(?:w|we|in)\s+)?(?:woj\.?|województw\p{L}*|wojewodztw\p{L}*|voivodeship)\b/iu.test(rawAfter)
+      || REGION_QUALIFIER_PHRASES.has(after)
+      || REGION_ALIASES.get(after) === 'polska'
+    )) return false;
     const names = [...locations.map(({ phrase }) => phrase), ...unknownPlaces.map(norm)];
     return names.some((name) => before.endsWith(name)) && names.some((name) => after === name);
   });
