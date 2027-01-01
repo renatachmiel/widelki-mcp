@@ -57,6 +57,17 @@ export const zusContrib = (base: number, rate: number) =>
 export const employeeSocial = (gross: number, erBase = gross, t: Rates = T) =>
   r2(zusContrib(erBase, t.eeEmer) + zusContrib(erBase, t.eeRent) + zusContrib(gross, t.eeChor));
 
+/* Podstawa zaliczki w pełnych złotych (art. 63 § 1 Ordynacji podatkowej), liczona w groszach. */
+export const taxBase = (rev: number, social: number, kup: number) => Math.max(0, Math.round((Math.round(rev * 100) - Math.round(social * 100) - Math.round(kup * 100)) / 100));
+
+/* Składka zdrowotna pracownika na etacie: 9%, ale nie więcej niż zaliczka na podatek policzona po staremu, według przepisów
+   z 31 grudnia 2021 (17% i 43,76 zł kwoty zmniejszającej, bez ulgi dla młodych): art. 83 ust. 1, 2a i 2b ustawy o świadczeniach
+   zdrowotnych. Obniża składkę tylko przy małej części etatu, poniżej ok. 1250 zł brutto. Na zleceniu z kosztami 20%
+   stara zaliczka (13,6% bez kwoty zmniejszającej) jest zawsze wyższa niż 9%, więc tam nie ma czego obniżać.
+   income = podstawa zdrowotnej, base = podstawa zaliczki w pełnych złotych od całego przychodu z tej firmy (bez ulgi dla młodych). */
+export const employeeHealth = (income: number, base: number, t: Rates = T) =>
+  Math.min(zusContrib(Math.max(0, income), t.health), Math.max(0, r2(base * 0.17 - 43.76)));
+
 /* Miesięczny koszt firmy bez PPK: pensja + składki firmy, każda zaokrąglona osobno, jak w dokumentach ZUS.
    erBase = podstawa emerytalnej i rentowej po rocznym limicie 30-krotności. Fundusz Pracy dopiero od najniższej krajowej. */
 export const employerCost = (gross: number, t: Rates = T, erBase = gross) =>
@@ -86,12 +97,12 @@ export function uop(gross: number, o: UopOpts = {}) {
     const erBase = Math.max(0, Math.min(gross, t.capER - cumER));
     cumER += gross;
     const social = employeeSocial(gross, erBase, t);
-    const health = zusContrib(Math.max(0, gross - social), t.health);
     const ppkEr = o.ppk ? zusContrib(gross, t.ppkEr) : 0;
     const ppkEe = o.ppk ? zusContrib(Math.max(0, gross), t.ppkEe) : 0;
     // Ulga dla młodych: zwolniona część przychodu (pensja + wpłata firmy do PPK) do limitu w roku.
     // Od części zwolnionej nie odlicza się składek (proporcja), a koszty tylko do wysokości części opodatkowanej (art. 22 ust. 3b).
     const rev = gross + ppkEr;
+    const health = employeeHealth(gross - social, taxBase(rev, social, o.kupFar ? t.kupFar : t.kup), t);
     const exempt = o.under26 ? Math.max(0, Math.min(rev, t.youthLimit - cumRev)) : 0;
     cumRev += rev;
     const taxed = rev - exempt;
@@ -129,10 +140,10 @@ function uopFirstMonthNet(gross: number, o: UopOpts = {}) {
   const t = o.t ?? T;
   const erBase = Math.max(0, Math.min(gross, t.capER));
   const social = employeeSocial(gross, erBase, t);
-  const health = zusContrib(Math.max(0, gross - social), t.health);
   const ppkEr = o.ppk ? zusContrib(gross, t.ppkEr) : 0;
   const ppkEe = o.ppk ? zusContrib(Math.max(0, gross), t.ppkEe) : 0;
   const rev = gross + ppkEr;
+  const health = employeeHealth(gross - social, taxBase(rev, social, o.kupFar ? t.kupFar : t.kup), t);
   const exempt = o.under26 ? Math.max(0, Math.min(rev, t.youthLimit)) : 0;
   const taxed = rev - exempt;
   const socialDed = exempt > 0 ? social * taxed / rev : social;
