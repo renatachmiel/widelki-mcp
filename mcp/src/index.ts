@@ -7,7 +7,7 @@ import { ERROR_DISCLAIMER, MAX_KEY_LENGTH, SITE_ORIGIN, ToolInputError, serviceP
 export const SERVER_INFO = {
   name: 'widelkiplacowe-mcp',
   title: 'Widełki Płacowe – Polish salary data and net pay calculator',
-  version: '2.0.0',
+  version: '2.0.1',
   icons: [{ src: `${SITE_ORIGIN}/img/widelki-ikona-512.png`, mimeType: 'image/png', sizes: ['512x512'] }],
 } as const;
 

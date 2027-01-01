@@ -25,7 +25,7 @@ Adres: `https://mcp.widelkiplacowe.pl/mcp`. Połączenie przez Streamable HTTP, 
 | Claude Code | Jeśli logujesz się kontem claude.ai, połącz serwer w [katalogu Claude](https://claude.ai/directory/widelki-placowe), a pojawi się też w Claude Code. W innym przypadku wpisz w terminalu `claude mcp add --transport http widelki-mcp https://mcp.widelkiplacowe.pl/mcp`. Połączenie sprawdzisz poleceniem `/mcp`. |
 | ChatGPT (w przeglądarce) | Zainstaluj [wtyczkę Widełki Płacowe](https://chatgpt.com/plugins/plugin_asdk_app_6b1412d2a4388191b75acb2408c97eac) i wybierz ją przez `@` w rozmowie. Jeśli wolisz dodać serwer ręcznie i masz dostęp do własnych serwerów MCP, wybierz **Plugins → + → Add custom MCP server**, wklej adres i zaznacz **No authentication**. |
 
-Na próbę zapytaj: „Użyj Widełek Płacowych. Ile zostanie na rękę z 8 000 zł brutto na etacie w 2026 roku? Pokaż styczeń i średnią miesięczną z całego roku”. Rozwiń wywołanie narzędzia, żeby zobaczyć kwoty i ich źródło.
+Na próbę zapytaj: „Użyj Widełek Płacowych. Ile zostanie na rękę z 8 000 zł brutto na etacie w 2027 roku? Pokaż styczeń i średnią miesięczną z całego roku”. Rozwiń wywołanie narzędzia, żeby zobaczyć kwoty i ich źródło.
 
 ## Jedenaście narzędzi
 
@@ -35,12 +35,12 @@ Od wersji 0.2.0 nazwy narzędzi, parametry, opisy i komunikaty serwera są po an
 | --- | --- | --- |
 | `find_occupation` | Znajduje zawód i zwraca jego identyfikator (`slug`) lub kod grupy GUS. | Do której grupy GUS należy programista? |
 | `get_occupation_salary` | Pokazuje decyle GUS, szacunki płac i – dla wybranych stanowisk – stawki z przepisów. | Jaka była mediana w znalezionym zawodzie? Jakie widełki szacujecie dla seniora w Warszawie? |
-| `calculate_net_pay` | Liczy wypłaty na etacie miesiąc po miesiącu i koszt firmy w 2026 lub 2027 roku. Działa też w drugą stronę, od styczniowej wypłaty na rękę. | Ile brutto na umowie da mi 7 000 zł na rękę w styczniu 2027 roku bez PPK? |
-| `compare_contracts` | Porównuje etat, B2B i umowę zlecenie według stawek na 2026 lub 2027 rok. Liczy też, ile trzeba zafakturować na B2B, żeby zostało tyle samo co na etacie. | Porównaj 10 000 zł brutto na etacie z fakturą na 13 000 zł netto bez VAT miesięcznie. |
+| `calculate_net_pay` | Liczy wypłaty na etacie miesiąc po miesiącu i koszt firmy w 2027 roku. Działa też w drugą stronę, od styczniowej wypłaty na rękę. | Ile brutto na umowie da mi 7 000 zł na rękę w styczniu 2027 roku bez PPK? |
+| `compare_contracts` | Porównuje etat, B2B i umowę zlecenie według stawek na 2027 rok. Liczy też, ile trzeba zafakturować na B2B, żeby zostało tyle samo co na etacie (`year` przyjmuje też 2026). | Porównaj 10 000 zł brutto na etacie z fakturą na 13 000 zł netto bez VAT miesięcznie. |
 | `calculate_sick_pay` | Liczy wynagrodzenie chorobowe i wypłatę na rękę w miesiącu z L4. | Ile mniej dostanę na rękę po 10 dniach L4 przy 6 000 zł brutto? |
 | `calculate_maternity_pay` | Liczy miesięczny zasiłek macierzyński i rodzicielski w obu wariantach. | Ile wyniesie macierzyński przy 6 000 zł brutto? |
 | `calculate_annual_leave` | Podaje wymiar urlopu i ekwiwalent za niewykorzystane dni. | Ile dostanę za 10 dni niewykorzystanego urlopu przy 6 000 zł brutto? |
-| `calculate_notice_period` | Podaje okres wypowiedzenia i ostatni dzień umowy. | Pracuję od 1 stycznia 2024 r., wypowiedzenie dałem 11 grudnia 2026 r. Kiedy kończy się umowa? |
+| `calculate_notice_period` | Podaje okres wypowiedzenia i ostatni dzień umowy. | Pracuję od 1 stycznia 2024 r., wypowiedzenie dałem 11 stycznia 2027 r. Kiedy kończy się umowa? |
 | `calculate_severance` | Liczy odprawę przy zwolnieniu albo emerytalną, brutto i na rękę. | Jaka odprawa należy się po 5 latach przy 8 000 zł brutto, gdy firma likwiduje stanowisko? |
 | `calculate_overtime` | Liczy nadgodziny i dodatek nocny w wybranym miesiącu. | Ile dostanę za 10 nadgodzin w listopadzie 2027 r. przy 6 000 zł brutto? |
 | `adjust_pay_for_inflation` | Pokazuje, ile dawna pensja powinna wynosić dziś według cen i płac z GUS. | Od 2020 roku zarabiam 6 000 zł brutto. Ile to powinno być teraz? |
@@ -58,7 +58,7 @@ Przykładowe argumenty `tools/call`:
 - `calculate_sick_pay`: `{"monthlyGross":6000,"sickDays":10}`
 - `calculate_maternity_pay`: `{"monthlyGross":6000}`
 - `calculate_annual_leave`: `{"yearsWorked":6,"education":"general_secondary","monthlyGross":6000,"unusedDays":10}`
-- `calculate_notice_period`: `{"contract":"permanent","startedOn":"2024-01-01","deliveredOn":"2026-12-11"}`
+- `calculate_notice_period`: `{"contract":"permanent","startedOn":"2024-01-01","deliveredOn":"2027-01-11"}`
 - `calculate_severance`: `{"type":"redundancy","monthlyGross":8000,"yearsWithEmployer":5}`
 - `calculate_overtime`: `{"monthlyGross":6000,"month":11,"hours50":10}`
 - `adjust_pay_for_inflation`: `{"monthlyGross":6000,"sinceYear":2020}`

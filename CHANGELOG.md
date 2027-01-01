@@ -4,6 +4,12 @@ This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+## 2.0.1 - 2027-01-01
+
+### Changed
+
+- Tool titles, descriptions and server instructions name 2027 rates only. The `year` parameter still accepts `2026`.
+
 ## 2.0.0 - 2027-01-01
 
 Seven new calculators take the server from four tools to eleven. The existing tools keep their names and parameters.
