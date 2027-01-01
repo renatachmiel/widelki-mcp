@@ -118,7 +118,9 @@ test('notice period: service thresholds, trial contracts, agreement and shorteni
   const current = { deliveredOn: '2027-01-04', startedOn: '2020-01-01' };
   await fails('calculate_notice_period', { ...permanent, ...current, contractEndsOn: '2027-01-10' }, /contractEndsOn applies only/);
   await fails('calculate_notice_period', { ...permanent, ...current, trialLength: 'three_months' }, /trialLength applies only/);
-  await fails('calculate_notice_period', { contract: 'trial', trialLength: 'three_months', contractEndsOn: '2027-02-02', ...current }, /startedOn does not apply/);
+  const trial = { contract: 'trial', trialLength: 'three_months', startedOn: '2026-12-01', deliveredOn: '2027-01-04', contractEndsOn: '2027-02-28', publicSector: false };
+  subset(await notice(trial), { noticePeriod: '2 weeks', contractEndsOn: '2027-01-23' });
+  await fails('calculate_notice_period', { ...trial, employerShortensToMonths: 1 }, /does not apply to a trial/);
   await fails('calculate_notice_period', { ...permanent, ...current, agreedEndOn: '2027-01-10', employerShortensToMonths: 1 }, /cannot be combined/);
 });
 

@@ -344,7 +344,7 @@ export function calculateNoticePeriod(args: Args): Envelope {
   rejectUnless(contract === 'trial', ['trialLength'], 'applies only to a trial contract.');
   rejectUnless(
     contract !== 'trial',
-    ['startedOn', 'priorPeriods', 'publicSector', 'servedSixMonths', 'servedThreeYears', 'employerShortensToMonths'],
+    ['priorPeriods', 'servedSixMonths', 'servedThreeYears', 'employerShortensToMonths'],
     'does not apply to a trial contract, where notice depends only on trialLength.',
   );
   rejectUnless(args.agreedEndOn === undefined, ['employerShortensToMonths'], 'cannot be combined with agreedEndOn.');
