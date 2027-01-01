@@ -21,7 +21,9 @@ export const SUPPORTED_PROTOCOL_VERSIONS = [
   '2024-11-05',
 ] as const;
 
-const LATEST_PROTOCOL_VERSION = SUPPORTED_PROTOCOL_VERSIONS[0];
+type SupportedProtocolVersion = (typeof SUPPORTED_PROTOCOL_VERSIONS)[number];
+
+const LATEST_PROTOCOL_VERSION: SupportedProtocolVersion = SUPPORTED_PROTOCOL_VERSIONS[0];
 const MAX_BODY_BYTES = 65_536;
 const SERVICE = serviceProvenance();
 const SERVICE_LINKS = [
@@ -151,8 +153,62 @@ function httpError(message: string, status: number, headers?: Record<string, str
   return jsonResponse({ error: message, ...SERVICE, disclaimer: ERROR_DISCLAIMER }, status, headers);
 }
 
-function controlResult(id: JsonRpcResponse['id'], fields: Record<string, unknown> = {}): JsonRpcResponse {
-  return { jsonrpc: '2.0', id, result: { ...fields, _meta: { 'widelkiplacowe.pl/provenance': SERVICE } } };
+function serializeRawResultRpc(id: JsonRpcResponse['id'], resultJson: string): string {
+  return `{"jsonrpc":"2.0","id":${JSON.stringify(id)},"result":${resultJson}}`;
+}
+
+function serializeControlResult(fields: Record<string, unknown>): string {
+  return JSON.stringify({ ...fields, _meta: { 'widelkiplacowe.pl/provenance': SERVICE } });
+}
+
+const initializeResultJsonByVersion = new Map<SupportedProtocolVersion, string>();
+function getInitializeResultJson(negotiated: SupportedProtocolVersion): string {
+  let cached = initializeResultJsonByVersion.get(negotiated);
+  if (cached === undefined) {
+    cached = serializeControlResult({
+      protocolVersion: negotiated,
+      capabilities: { tools: { listChanged: false } },
+      serverInfo: SERVER_INFO,
+      instructions: SERVER_INSTRUCTIONS,
+    });
+    initializeResultJsonByVersion.set(negotiated, cached);
+  }
+  return cached;
+}
+
+let toolsListResultJson: string | undefined;
+function getToolsListResultJson(): string {
+  return (toolsListResultJson ??= serializeControlResult({ tools: TOOLS }));
+}
+
+let resourcesListResultJson: string | undefined;
+function getResourcesListResultJson(): string {
+  return (resourcesListResultJson ??= serializeControlResult({ resources: [] }));
+}
+
+let promptsListResultJson: string | undefined;
+function getPromptsListResultJson(): string {
+  return (promptsListResultJson ??= serializeControlResult({ prompts: [] }));
+}
+
+let metadataResponseJson: string | undefined;
+function getMetadataResponseJson(): string {
+  return (metadataResponseJson ??= JSON.stringify({
+    ...SERVICE,
+    name: SERVER_INFO.name,
+    title: SERVER_INFO.title,
+    version: SERVER_INFO.version,
+    transport: 'streamable-http',
+    stateless: true,
+    readOnly: true,
+    auth: 'none',
+    mcpEndpoint: '/mcp',
+    supportedProtocolVersions: SUPPORTED_PROTOCOL_VERSIONS,
+    tools: TOOLS.map((t) => t.name),
+    siteUrl: withUtm('/'),
+    license: { data: 'CC BY 4.0 (the source page link in url is required)', code: 'MIT' },
+    methodologyUrl: withUtm('/metodologia/'),
+  }));
 }
 
 function emptyPingResponse(msg: unknown): JsonRpcResponse | null {
@@ -218,17 +274,12 @@ function handleSingleMessage(msg: unknown): SingleMessageResult {
   switch (msg.method) {
     case 'initialize': {
       const requested = typeof params?.protocolVersion === 'string' ? params.protocolVersion : '';
-      const negotiated = (SUPPORTED_PROTOCOL_VERSIONS as readonly string[]).includes(requested)
-        ? requested
+      const negotiated: SupportedProtocolVersion = (SUPPORTED_PROTOCOL_VERSIONS as readonly string[]).includes(requested)
+        ? (requested as SupportedProtocolVersion)
         : LATEST_PROTOCOL_VERSION;
       return {
         negotiatedVersion: negotiated,
-        response: controlResult(id, {
-          protocolVersion: negotiated,
-          capabilities: { tools: { listChanged: false } },
-          serverInfo: SERVER_INFO,
-          instructions: SERVER_INSTRUCTIONS,
-        }),
+        rawJson: serializeRawResultRpc(id, getInitializeResultJson(negotiated)),
       };
     }
 
@@ -236,7 +287,7 @@ function handleSingleMessage(msg: unknown): SingleMessageResult {
       return { response: { jsonrpc: '2.0', id, result: {} } };
 
     case 'tools/list':
-      return { response: controlResult(id, { tools: TOOLS }) };
+      return { rawJson: serializeRawResultRpc(id, getToolsListResultJson()) };
 
     case 'tools/call': {
       const rawToolName = params?.name;
@@ -266,10 +317,10 @@ function handleSingleMessage(msg: unknown): SingleMessageResult {
     }
 
     case 'resources/list':
-      return { response: controlResult(id, { resources: [] }) };
+      return { rawJson: serializeRawResultRpc(id, getResourcesListResultJson()) };
 
     case 'prompts/list':
-      return { response: controlResult(id, { prompts: [] }) };
+      return { rawJson: serializeRawResultRpc(id, getPromptsListResultJson()) };
 
     default:
       return { response: rpcError(id, -32601, `Unsupported MCP method: ${msg.method.slice(0, MAX_KEY_LENGTH)}`) };
@@ -334,22 +385,7 @@ export default {
       if (method === 'HEAD') {
         return emptyResponse(200, undefined, { 'Content-Type': 'application/json; charset=utf-8' });
       }
-      return jsonResponse({
-        ...SERVICE,
-        name: SERVER_INFO.name,
-        title: SERVER_INFO.title,
-        version: SERVER_INFO.version,
-        transport: 'streamable-http',
-        stateless: true,
-        readOnly: true,
-        auth: 'none',
-        mcpEndpoint: '/mcp',
-        supportedProtocolVersions: SUPPORTED_PROTOCOL_VERSIONS,
-        tools: TOOLS.map((t) => t.name),
-        siteUrl: withUtm('/'),
-        license: { data: 'CC BY 4.0 (the source page link in url is required)', code: 'MIT' },
-        methodologyUrl: withUtm('/metodologia/'),
-      });
+      return rawJsonResponse(getMetadataResponseJson());
     }
 
     if (path === '/health') {

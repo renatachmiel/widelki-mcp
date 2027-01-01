@@ -62,12 +62,15 @@ export function renderCatalog() {
   });
   known.RELEASE_NOTES = fill(readFileSync(new URL('release-notes.txt', catalog), 'utf8').trim());
   const dir = fileURLToPath(catalog);
-  const files = readdirSync(dir, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile());
-  return Object.fromEntries(files.map((entry) => {
-    const path = join(entry.parentPath, entry.name);
-    const body = readFileSync(path);
-    return [relative(dir, path).replaceAll('\\', '/'), entry.name.endsWith('.png') ? body : Buffer.from(fill(body.toString('utf8')))];
-  }));
+  const files = readdirSync(dir, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => {
+      const path = join(entry.parentPath, entry.name);
+      const body = readFileSync(path);
+      return [relative(dir, path).replaceAll('\\', '/'), entry.name.endsWith('.png') ? body : Buffer.from(fill(body.toString('utf8')))];
+    })
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  return Object.fromEntries(files);
 }
 
 function zip(files) {
