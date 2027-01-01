@@ -20,6 +20,7 @@ import {
   withContact,
   withUtm,
   type McpToolEnvelope,
+  type RatesYear,
   type SourceItem,
 } from './envelope.ts';
 import {
@@ -97,6 +98,15 @@ export function norm(raw: string): string {
     .replace(/\.(?=\s|$)/g, '')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+const GUS_REGIONS = gus.regions as Record<string, { n: string; i: number }>;
+const NORMALIZED_REGION_SLUGS = new Map<string, string>();
+for (const [slug, r] of Object.entries(GUS_REGIONS)) {
+  const normSlug = norm(slug);
+  if (!NORMALIZED_REGION_SLUGS.has(normSlug)) NORMALIZED_REGION_SLUGS.set(normSlug, slug);
+  const normName = norm(r.n);
+  if (!NORMALIZED_REGION_SLUGS.has(normName)) NORMALIZED_REGION_SLUGS.set(normName, slug);
 }
 
 function normalizeSlug(raw: string): string {
@@ -999,13 +1009,20 @@ export const LEVELS: Record<LevelKey, { n: string; lo: number; mid: number; hi: 
 const ELDERLY_PERSON_NOUN =
   '(?:osob(?:a|y|ie|e|o)|pan(?:a|u|em|ie|ia|i)?|kobiet(?:a|y|e|o)|kobiecie|czlowiek(?:a|owi|iem|u)?|malzenstw(?:o|a|u|em|ie))';
 const SENIOR_STARSZ_RX = `(?<!\\b${ELDERLY_PERSON_NOUN} )starsz(?:y|a|ej|ego)(?! ${ELDERLY_PERSON_NOUN}\\b)`;
+const STAFF_LEAD_ROLE =
+  '(?:engineer(?:a|em|ow)?|developer(?:a|em|ow)?|programist(?:a|y|e|ow)|inzynier(?:a|em|owie|ow)?|architect(?:a|em|ow)?|architekt(?:a|em|ow)?|designer(?:a|em|ow)?|projektant(?:a|ki|em|ow)?|scientist|researcher|tester(?:a|em|ow)?|sre|devops|mlops|qa|product manager|program manager)';
+const LEAD_STAFF_RX = `staff(?=\\+?(?: [a-z0-9+#.&/-]+){0,2} ${STAFF_LEAD_ROLE}\\b)`;
 
 const LEVEL_RX: [LevelKey, RegExp][] = [
-  ['lead', /\b(lead|leader|principal|staff|ekspert|ekspertka|ekspertki|expert|glowny|glowna|glownej|glownego|naczelny|naczelna|naczelnej|naczelnego)\b/],
+  ['lead', new RegExp(`\\b(lead|leader|principal|${LEAD_STAFF_RX}|ekspert|ekspertka|ekspertki|expert|glowny|glowna|glownej|glownego|naczelny|naczelna|naczelnej|naczelnego)\\b`)],
   ['senior', new RegExp(`\\b(senior|sr|${SENIOR_STARSZ_RX}|doswiadczony|doswiadczona|doswiadczonej|doswiadczonego)\\b`)],
-  ['junior', new RegExp(`\\b(junior|jr|mlodszy|mlodsza|mlodszej|mlodszego|poczatkujacy|poczatkujaca|entry[ -]level|${SHARED_WORK_STEMS.internship}ysta|${SHARED_WORK_STEMS.internship}ystka|${SHARED_WORK_STEMS.internship}|intern|internship|trainee|praktykant|praktykantka|praktykantki|asystent|absolwent|absolwentka|absolwentki)\\b`)],
+  ['junior', new RegExp(`\\b(junior|jr|mlodszy|mlodsza|mlodszej|mlodszego|poczatkujacy|poczatkujaca|entry[ -]level|${SHARED_WORK_STEMS.internship}ysta|${SHARED_WORK_STEMS.internship}ystka|${SHARED_WORK_STEMS.internship}|intern|internship|trainee|praktykant|praktykantka|praktykantki|absolwent|absolwentka|absolwentki)\\b`)],
   ['mid', /\b(mid|regular|samodzielny|samodzielna|samodzielnej|samodzielnego)\b/],
 ];
+// Title words that carry no level but still must not be read as an unknown work place ("lekarz asystent", "nurse staff").
+const NON_PLACE_TITLE_WORD_RX = /\b(?:staff|asystent)\b/;
+const isLevelOrTitleWord = (key: string): boolean =>
+  LEVEL_RX.some(([, pattern]) => pattern.test(key)) || NON_PLACE_TITLE_WORD_RX.test(key);
 const LEVEL_STRIP_RX = new RegExp(LEVEL_RX.map(([, rx]) => rx.source).join('|'), 'g');
 const CODE_LABEL_STRIP_RX = /\b(?:kod(?:u)?|grup(?:a|y|ie)|gus|kzis|code|group|zawod(?:u|owa|owej))\b/g;
 const AMOUNT_CUE_RX = /\b(?:brutto|netto|gross|net|na rek[ei]|na rece|na rok|miesieczn\w*|monthly|per month|m-c|msc|roczn\w*|yearly|annually|annual|per year)\b/;
@@ -1014,36 +1031,42 @@ const PAY_WORDING_RX = /\b(?:pensj\w*|wynagrodzen\w*|zarobk\w*|plac[aeoy]|zarabi
 const CITIES: Record<string, string[]> = {
   warszawa: ['warszawa', 'warszawie', 'warszawy', 'warsaw', 'praga-polnoc', 'pradze-polnoc', 'pragi-polnoc', 'praga-poludnie', 'pradze-poludnie', 'pragi-poludnie', 'piaseczno', 'piasecznie', 'piaseczna', 'pruszkow', 'pruszkowie', 'pruszkowa', 'legionowo', 'legionowie', 'legionowa', 'otwock', 'otwocku', 'otwocka', 'grodzisk mazowiecki', 'grodzisku mazowieckim', 'grodziska mazowieckiego'],
   'mazowieckie-reg': ['radom', 'radomiu', 'radomia', 'plock', 'plocku', 'plocka', 'siedlce', 'siedlcach', 'siedlec', 'ostroleka', 'ostrolece', 'ostroleki', 'ciechanow', 'ciechanowie', 'ciechanowa'],
-  'małopolskie': ['krakow', 'krakowie', 'krakowa', 'cracow', 'tarnow', 'tarnowie', 'tarnowa', 'nowy sacz', 'nowym saczu', 'nowego sacza', 'malopolska', 'malopolsce', 'malopolski', 'malopolskie'],
-  'dolnośląskie': ['wroclaw', 'wroclawiu', 'wroclawia', 'legnica', 'legnicy', 'walbrzych', 'walbrzychu', 'walbrzycha', 'jelenia gora', 'jeleniej gorze', 'jeleniej gory', 'sroda slaska', 'srodzie slaskiej', 'srody slaskiej', 'dolnoslaskie', 'dolny slask', 'dolnym slasku', 'dolnego slaska'],
-  wielkopolskie: ['poznan', 'poznaniu', 'poznania', 'kalisz', 'kaliszu', 'kalisza', 'konin', 'koninie', 'konina', 'pila', 'pile', 'leszno', 'lesznie', 'leszna', 'tarnowo podgorne', 'tarnowie podgornym', 'tarnowa podgornego', 'wielkopolska', 'wielkopolsce', 'wielkopolski', 'wielkopolskie'],
-  pomorskie: ['gdansk', 'gdansku', 'gdanska', 'gdynia', 'gdyni', 'sopot', 'sopocie', 'sopotu', 'trojmiasto', 'trojmiescie', 'trojmiasta', 'slupsk', 'slupsku', 'slupska', 'pomorze', 'pomorzu', 'pomorza', 'pomorskie'],
+  'małopolskie': ['krakow', 'krakowie', 'krakowa', 'cracow', 'tarnow', 'tarnowie', 'tarnowa', 'nowy sacz', 'nowym saczu', 'nowego sacza', 'malopolskie'],
+  'dolnośląskie': ['wroclaw', 'wroclawiu', 'wroclawia', 'legnica', 'legnicy', 'walbrzych', 'walbrzychu', 'walbrzycha', 'jelenia gora', 'jeleniej gorze', 'jeleniej gory', 'sroda slaska', 'srodzie slaskiej', 'srody slaskiej', 'dolnoslaskie'],
+  wielkopolskie: ['poznan', 'poznaniu', 'poznania', 'kalisz', 'kaliszu', 'kalisza', 'konin', 'koninie', 'konina', 'pila', 'pile', 'leszno', 'lesznie', 'leszna', 'tarnowo podgorne', 'tarnowie podgornym', 'tarnowa podgornego', 'wielkopolskie'],
+  pomorskie: ['gdansk', 'gdansku', 'gdanska', 'gdynia', 'gdyni', 'sopot', 'sopocie', 'sopotu', 'tricity', 'tri-city', 'slupsk', 'slupsku', 'slupska', 'pomorskie'],
   'łódzkie': ['lodz', 'lodzi', 'piotrkow', 'piotrkowie', 'piotrkowa', 'pabianice', 'pabianicach', 'pabianic', 'lodzkie'],
-  'śląskie': ['katowice', 'katowicach', 'katowic', 'gliwice', 'gliwicach', 'gliwic', 'zabrze', 'zabrzu', 'zabrza', 'bytom', 'bytomiu', 'bytomia', 'sosnowiec', 'sosnowcu', 'sosnowca', 'tychy', 'tychach', 'tychow', 'bielsko-biala', 'bielsku-bialej', 'bielska-bialej', 'bielsko', 'bielsku', 'bielska', 'rybnik', 'rybniku', 'rybnika', 'czestochowa', 'czestochowie', 'czestochowy', 'slask', 'slasku', 'slaska', 'slaskie'],
-  lubelskie: ['lublin', 'lublinie', 'lublina', 'zamosc', 'zamosciu', 'zamoscia', 'chelm', 'chelmie', 'chelma', 'opole lubelskie', 'opolu lubelskim', 'opola lubelskiego', 'lubelszczyzna', 'lubelszczyznie', 'lubelszczyzny', 'lubelskie'],
-  podlaskie: ['bialystok', 'bialymstoku', 'bialegostoku', 'suwalki', 'suwalkach', 'suwalk', 'lomza', 'lomzy', 'bielsk podlaski', 'bielsku podlaskim', 'bielska podlaskiego', 'podlasie', 'podlasiu', 'podlasia', 'podlaskie'],
-  podkarpackie: ['rzeszow', 'rzeszowie', 'rzeszowa', 'przemysl', 'przemyslu', 'przemysla', 'krosno', 'krosnie', 'mielec', 'mielcu', 'mielca', 'podkarpacie', 'podkarpaciu', 'podkarpacia', 'podkarpackie'],
-  zachodniopomorskie: ['szczecin', 'szczecinie', 'szczecina', 'koszalin', 'koszalinie', 'koszalina', 'pomorze zachodnie', 'pomorzu zachodnim', 'pomorza zachodniego', 'kalisz pomorski', 'kaliszu pomorskim', 'kalisza pomorskiego', 'zachodniopomorskie'],
+  'śląskie': ['katowice', 'katowicach', 'katowic', 'gliwice', 'gliwicach', 'gliwic', 'zabrze', 'zabrzu', 'zabrza', 'bytom', 'bytomiu', 'bytomia', 'sosnowiec', 'sosnowcu', 'sosnowca', 'tychy', 'tychach', 'tychow', 'bielsko-biala', 'bielsku-bialej', 'bielska-bialej', 'bielsko', 'bielsku', 'bielska', 'rybnik', 'rybniku', 'rybnika', 'czestochowa', 'czestochowie', 'czestochowy', 'slaskie'],
+  lubelskie: ['lublin', 'lublinie', 'lublina', 'zamosc', 'zamosciu', 'zamoscia', 'chelm', 'chelmie', 'chelma', 'opole lubelskie', 'opolu lubelskim', 'opola lubelskiego', 'lubelskie'],
+  podlaskie: ['bialystok', 'bialymstoku', 'bialegostoku', 'suwalki', 'suwalkach', 'suwalk', 'lomza', 'lomzy', 'bielsk podlaski', 'bielsku podlaskim', 'bielska podlaskiego', 'podlaskie'],
+  podkarpackie: ['rzeszow', 'rzeszowie', 'rzeszowa', 'przemysl', 'przemyslu', 'przemysla', 'krosno', 'krosnie', 'mielec', 'mielcu', 'mielca', 'podkarpackie'],
+  zachodniopomorskie: ['szczecin', 'szczecinie', 'szczecina', 'koszalin', 'koszalinie', 'koszalina', 'kalisz pomorski', 'kaliszu pomorskim', 'kalisza pomorskiego', 'zachodniopomorskie'],
   'kujawsko-pomorskie': ['bydgoszcz', 'bydgoszczy', 'torun', 'toruniu', 'torunia', 'wloclawek', 'wloclawku', 'wloclawka', 'grudziadz', 'grudziadzu', 'grudziadza', 'piotrkow kujawski', 'piotrkowie kujawskim', 'piotrkowa kujawskiego', 'kujawsko-pomorskie'],
   'świętokrzyskie': ['kielce', 'kielcach', 'kielc', 'swietokrzyskie'],
-  'warmińsko-mazurskie': ['olsztyn', 'olsztynie', 'olsztyna', 'elblag', 'elblagu', 'elblaga', 'warmia i mazury', 'warmii i mazurach', 'warmii i mazur', 'warminsko-mazurskie'],
-  opolskie: ['opole', 'opolu', 'opola', 'slask opolski', 'slasku opolskim', 'slaska opolskiego', 'opolskie'],
+  'warmińsko-mazurskie': ['olsztyn', 'olsztynie', 'olsztyna', 'elblag', 'elblagu', 'elblaga', 'warminsko-mazurskie'],
+  opolskie: ['opole', 'opolu', 'opola', 'opolskie'],
   lubuskie: ['zielona gora', 'zielonej gorze', 'zielonej gory', 'gorzow', 'gorzowie', 'gorzowa', 'gorzow wielkopolski', 'gorzowie wielkopolskim', 'gorzowa wielkopolskiego', 'krosno odrzanskie', 'krosnie odrzanskim', 'krosna odrzanskiego', 'bytom odrzanski', 'bytomiu odrzanskim', 'bytomia odrzanskiego', 'lubuskie'],
 };
 
 const ENGLISH_REGIONS = [
   ['kuyavian-pomeranian', 'kujawsko-pomorskie'],
   ['warmian-masurian', 'warmińsko-mazurskie'],
+  ['west pomeranian', 'zachodniopomorskie'],
   ['west pomerania', 'zachodniopomorskie'],
   ['lower silesian', 'dolnośląskie'],
   ['lower silesia', 'dolnośląskie'],
+  ['upper silesian', 'śląskie'],
+  ['upper silesia', 'śląskie'],
   ['greater poland', 'wielkopolskie'],
   ['lesser poland', 'małopolskie'],
+  ['subcarpathian', 'podkarpackie'],
   ['subcarpathia', 'podkarpackie'],
   ['holy cross', 'świętokrzyskie'],
+  ['pomeranian', 'pomorskie'],
   ['pomerania', 'pomorskie'],
   ['silesian', 'śląskie'],
   ['silesia', 'śląskie'],
+  ['lubusz', 'lubuskie'],
 ] as const; // More specific phrases precede their overlapping aliases.
 
 function withSpacedVariant([alias, slug]: readonly [string, string]): [string, string][] {
@@ -1058,16 +1081,53 @@ const VOIVODESHIP_ALIASES: [string, string][] = VOIVODESHIPS.flatMap((slug) => {
   const stem = name.slice(0, -1);
   return [name, `${stem}m`, `${stem}ego`, `${name}m`].map((alias) => [alias, slug] as [string, string]);
 });
-const MAZOVIA_ALIASES: [string, string][] = ['mazowsze', 'mazowszu', 'mazowsza', 'masovia', 'mazovia', 'masovian']
+const MAZOVIA_ALIASES: [string, string][] = ['mazowsze', 'mazowszu', 'mazowsza', 'masovia', 'mazovia', 'masovian', 'mazovian']
   .map((alias) => [alias, 'mazowieckie'] as [string, string]);
-const MACRO_REGION_ALIASES = ['malopolska', 'dolny slask', 'wielkopolska', 'slask'] as const;
+const MACRO_REGION_ALIASES: [string, string][] = [
+  ['malopolska', 'małopolskie'],
+  ['malopolsce', 'małopolskie'],
+  ['malopolski', 'małopolskie'],
+  ['dolny slask', 'dolnośląskie'],
+  ['dolnym slasku', 'dolnośląskie'],
+  ['dolnego slaska', 'dolnośląskie'],
+  ['wielkopolska', 'wielkopolskie'],
+  ['wielkopolsce', 'wielkopolskie'],
+  ['wielkopolski', 'wielkopolskie'],
+  ['trojmiasto', 'pomorskie'],
+  ['trojmiescie', 'pomorskie'],
+  ['trojmiasta', 'pomorskie'],
+  ['pomorze', 'pomorskie'],
+  ['pomorzu', 'pomorskie'],
+  ['pomorza', 'pomorskie'],
+  ['slask', 'śląskie'],
+  ['slasku', 'śląskie'],
+  ['slaska', 'śląskie'],
+  ['lubelszczyzna', 'lubelskie'],
+  ['lubelszczyznie', 'lubelskie'],
+  ['lubelszczyzny', 'lubelskie'],
+  ['podlasie', 'podlaskie'],
+  ['podlasiu', 'podlaskie'],
+  ['podlasia', 'podlaskie'],
+  ['podkarpacie', 'podkarpackie'],
+  ['podkarpaciu', 'podkarpackie'],
+  ['podkarpacia', 'podkarpackie'],
+  ['pomorze zachodnie', 'zachodniopomorskie'],
+  ['pomorzu zachodnim', 'zachodniopomorskie'],
+  ['pomorza zachodniego', 'zachodniopomorskie'],
+  ['warmia i mazury', 'warmińsko-mazurskie'],
+  ['warmii i mazurach', 'warmińsko-mazurskie'],
+  ['warmii i mazur', 'warmińsko-mazurskie'],
+  ['slask opolski', 'opolskie'],
+  ['slasku opolskim', 'opolskie'],
+  ['slaska opolskiego', 'opolskie'],
+];
 const REGION_QUALIFIER_PHRASES = new Set(
   [
     ...VOIVODESHIP_ALIASES,
     ...ENGLISH_REGIONS,
     ...MAZOVIA_ALIASES,
     ['mazowieckie-reg', 'mazowieckie-reg'] as const,
-    ...MACRO_REGION_ALIASES.map((alias) => [alias, alias] as const),
+    ...MACRO_REGION_ALIASES,
   ].flatMap(withSpacedVariant).map(([alias]) => alias),
 );
 const REGION_ALIASES = new Map(
@@ -1076,6 +1136,7 @@ const REGION_ALIASES = new Map(
     ...ENGLISH_REGIONS,
     ...VOIVODESHIP_ALIASES,
     ...MAZOVIA_ALIASES,
+    ...MACRO_REGION_ALIASES,
     ['mazowieckie-reg', 'mazowieckie-reg'] as const,
     ...['polska', 'polsce', 'polski', 'poland'].map((alias) => [alias, 'polska'] as const),
   ].flatMap(withSpacedVariant),
@@ -1132,6 +1193,7 @@ const FOREIGN_PLACES = [
   ['Denmark', /\b(?:dani(?:a|i|e)|denmark)\b/g],
   ['Munich', /\b(?:monachium|munich|munchen)\b/g],
   ['Hamburg', /\bhamburg(?:u|iem)?\b/g],
+  ['Frankfurt', /\bfrankfur(?:t(?:u|em|owi)?|cie)\b/g],
   ['Paris', /\b(?:paryz(?:u|em)?|paris)\b/g],
   ['Amsterdam', /\bamsterdam(?:ie|u|em|owi)?\b/g],
   ['Tokyo', /\b(?:tokyo|tokio)\b/g],
@@ -1280,18 +1342,119 @@ function employerTail(raw: string, end: number): string {
   return norm(collapsed.slice(cut < 0 ? 0 : cut + 1));
 }
 
-function comparisonLocations(query: string, matches: ReturnType<typeof matchedLocations>) {
+function rawSpansForMatches(
+  rawQuery: string,
+  normQuery: string,
+  matches: ReturnType<typeof matchedLocations>,
+): { start: number; end: number }[] | null {
+  if (!rawQuery) return null;
+  const chars: { ch: string; start: number; end: number }[] = [];
+  for (let i = 0; i < rawQuery.length; i++) {
+    const stripped = rawQuery[i]
+      .toLowerCase()
+      .replace(/ł/g, 'l')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '');
+    if (!stripped) {
+      if (chars.length) chars[chars.length - 1].end = i + 1;
+      continue;
+    }
+    for (let k = 0; k < stripped.length; k++) {
+      chars.push({ ch: stripped[k], start: i, end: i + 1 });
+    }
+  }
+  for (let i = 0; i < chars.length; i++) {
+    if (/[\u2010-\u2015\u2212]/.test(chars[i].ch)) {
+      const prevAlnum = i > 0 && /[a-z0-9]/.test(chars[i - 1].ch);
+      const nextAlnum = i + 1 < chars.length && /[a-z0-9]/.test(chars[i + 1].ch);
+      chars[i].ch = prevAlnum && nextAlnum ? '-' : ' ';
+    } else if (/[^a-z0-9+#.&/ -]/.test(chars[i].ch)) {
+      chars[i].ch = ' ';
+    }
+  }
+  let out = '';
+  const normStarts: number[] = [];
+  const normEnds: number[] = [];
+  let pendingSpace = false;
+  let pendingSpaceStart = 0;
+  let pendingSpaceEnd = 0;
+  for (let i = 0; i < chars.length; i++) {
+    const { ch, start, end } = chars[i];
+    if (ch === '.' && (i + 1 === chars.length || /\s/.test(chars[i + 1].ch))) continue;
+    if (/\s/.test(ch)) {
+      if (out.length > 0) {
+        if (!pendingSpace) pendingSpaceStart = start;
+        pendingSpace = true;
+        pendingSpaceEnd = end;
+      }
+      continue;
+    }
+    if (pendingSpace) {
+      out += ' ';
+      normStarts.push(pendingSpaceStart);
+      normEnds.push(pendingSpaceEnd);
+      pendingSpace = false;
+    }
+    out += ch;
+    normStarts.push(start);
+    normEnds.push(end);
+  }
+  if (out !== normQuery) return null;
+  return matches.map(({ index, phrase }) => ({
+    start: normStarts[index],
+    end: normEnds[index + phrase.length - 1],
+  }));
+}
+
+function comparisonLocations(query: string, matches: ReturnType<typeof matchedLocations>, rawQuery?: string) {
   if (matches.length < 2) return [];
   const separator = /^\s*(?:(?:i|oraz|czy|lub|vs|versus|a|albo|kontra|w porownaniu z|and|or)(?:\s+(?:we?|in|na|z|ze))?\s*|\/\s*)$/;
   const leadingGap = /^\s+(?:(?:we?|in|na|z|ze)\s+)?$/;
+  const rawCommaGap = /^\s*,\s*(?:(?:we?|in|na|z|ze|from)\s+)?$/i;
+  const rawDashGap = /^\s+[-\u2013\u2014]\s+(?:(?:we?|in|na|z|ze|from)\s+)?$/i;
+  const repeatedPrepGap = /^\s+(we?|in|na|z|ze|from)\s+$/i;
+  const leadingPrep = /(?:^|\s)(we?|in|na|z|ze|from)\s+$/i;
+  const prepFamily = (prep: string) => {
+    const p = prep.toLowerCase();
+    if (p === 'we') return 'w';
+    if (p === 'ze') return 'z';
+    return p;
+  };
   const lastGapIndex = matches.length - 2;
-  const connected = matches.slice(1).every(({ index }, i) => {
+  const explicitConnected = matches.slice(1).every(({ index }, i) => {
     const previous = matches[i];
     const gap = query.slice(previous.index + previous.phrase.length, index);
     return separator.test(gap) || (i < lastGapIndex && leadingGap.test(gap));
   });
   const explicit = /\b(?:porownaj|porownanie|compare|roznica)\b/.test(query);
-  if (!connected && !explicit) return [];
+  let punctuationConnected = false;
+  if (!explicitConnected && !explicit && rawQuery) {
+    const spans = rawSpansForMatches(rawQuery, query, matches);
+    if (spans) {
+      punctuationConnected = matches.slice(1).every(({ index }, i) => {
+        const previous = matches[i];
+        const gap = query.slice(previous.index + previous.phrase.length, index);
+        if (separator.test(gap)) return true;
+        const rawGap = rawQuery.slice(spans[i].end, spans[i + 1].start);
+        if (rawCommaGap.test(rawGap) || rawDashGap.test(rawGap)) return true;
+        const gapPrep = repeatedPrepGap.exec(rawGap)?.[1];
+        const prevPrep = gapPrep ? leadingPrep.exec(query.slice(0, previous.index))?.[1] : undefined;
+        if (gapPrep && prevPrep && prepFamily(gapPrep) === prepFamily(prevPrep)) return true;
+        return i < lastGapIndex && leadingGap.test(gap);
+      });
+    }
+  }
+  if (!explicitConnected && !explicit && !punctuationConnected) return [];
+  if (punctuationConnected) {
+    const nonPolandRegions = new Set(matches.filter(({ region }) => region !== 'polska').map(({ region }) => region));
+    // "Warszawa, mazowieckie" is a city with its own voivodeship, even though the city has a separate data region.
+    if (nonPolandRegions.size === 2 && (nonPolandRegions.has('warszawa') || nonPolandRegions.has('mazowieckie-reg'))) {
+      nonPolandRegions.delete('mazowieckie');
+    }
+    const hasQualifierOrPoland = matches.some(({ phrase, region }) =>
+      region === 'polska' || REGION_QUALIFIER_PHRASES.has(phrase));
+    if (nonPolandRegions.size <= 1 && hasQualifierOrPoland) return [];
+  }
   return [...new Map(matches.map(({ name, region }) => [name, { name, region }])).values()];
 }
 
@@ -1337,6 +1500,12 @@ function matchMazoviaScope(query: string) {
   return null;
 }
 
+interface UnresolvedWorkPlaceSpan {
+  label: string;
+  start: number;
+  end: number;
+}
+
 function stripLocationSpans(text: string, spans: readonly { index: number; phrase: string }[]): string {
   return [...spans]
     .sort((a, b) => b.index - a.index)
@@ -1345,6 +1514,39 @@ function stripLocationSpans(text: string, spans: readonly { index: number; phras
         remaining.slice(0, index) + ' ' + remaining.slice(index + phrase.length),
       text,
     );
+}
+
+function findWordBoundedSpan(text: string, phrase: string, fromIndex = 0): { index: number; phrase: string } | null {
+  if (!phrase) return null;
+  let pos = Math.max(0, fromIndex);
+  while ((pos = text.indexOf(phrase, pos)) !== -1) {
+    const beforeOk = pos === 0 || !WORD_CHAR.test(text[pos - 1]);
+    const end = pos + phrase.length;
+    const afterOk = end === text.length || !WORD_CHAR.test(text[end]);
+    if (beforeOk && afterOk) return { index: pos, phrase };
+    pos += 1;
+  }
+  return null;
+}
+
+function resolveUnknownPlaceSpan(
+  query: string,
+  qNorm: string,
+  span: UnresolvedWorkPlaceSpan | undefined,
+): { index: number; phrase: string } | null {
+  if (!span) return null;
+  const phrase = norm(span.label);
+  if (!phrase) return null;
+  const approxStart = span.start >= 0 ? norm(query.slice(0, span.start)).length : 0;
+  return findWordBoundedSpan(qNorm, phrase, approxStart)
+    ?? (approxStart > 0 ? findWordBoundedSpan(qNorm, phrase, 0) : null);
+}
+
+function spansOverlap(
+  a: { index: number; phrase: string },
+  b: { index: number; phrase: string },
+): boolean {
+  return a.index < b.index + b.phrase.length && b.index < a.index + a.phrase.length;
 }
 
 function findRegion(query: string, locations = matchedLocations(query)): { slug: string | null; phrase: string; index: number } {
@@ -1364,10 +1566,13 @@ function regionalPayPath(place: string): string {
 const PLACE_CUE = /(?<![\p{L}\p{N}])(?:(?:miejsce pracy|miasto|work location|city)\s*:\s*|(?:w|we|in|na|z|ze|from)\s+)/giu;
 const ORIGIN_PLACE_CUE = /^(?:z|ze|from)\s+/iu;
 const PLACE_COMPARISON = /(?<![\p{L}\p{N}])(?:czy|albo|lub|vs\.?|versus|kontra|or|and|i|oraz)\s+|\/\s*/giu;
-const PLACE_CLAUSE_END = /[?,;:!()]|\s+(?:czy|albo|lub|vs\.?|versus|kontra|or|and|i|oraz|we?|in|na|dla|for|z|ze|from|przy|wedlug|według|at|per|za|woj\.?|województw\p{L}*|voivodeship|brutto|netto|obecnie|aktualnie|dzisiaj|currently|today)(?=\s|$)/iu;
-const PLACE_PREFIX = /^(?:(?:w|we|in|na|z|ze|from)\s+)?(?:(?:mieście|miescie|miasto|miasta|miejscowości|miejscowosci|wsi|gminie|gminy|powiecie|powiatu|woj\.?|województwie|wojewodztwie|województwa|wojewodztwa|okolicach|okolic|city of|the city of|the region of)\s+)/iu;
+const PLACE_COMPARISON_PUNCT = /(?<![\p{L}\p{N}])(?:czy|albo|lub|vs\.?|versus|kontra|or|and|i|oraz)\s+|\/\s*|,\s*|\s+[-\u2013\u2014]\s+/giu;
+const PUNCT_COMPARISON_CUE = /^(?:,\s*|\s+[-\u2013\u2014]\s+)$/u;
+const EMPLOYER_CLAUSE_START = /^(?:(?:w|we|in|na|z|ze|from)\s+)?(?:firm(?:a|y|ie|e)|pracodawc(?:a|y|e)|klient(?:a|em|owi)?|siedzib(?:a|y|ie)|company|employer|client|headquarters)\b/iu;
+const PLACE_CLAUSE_END = /[?,;:!()]|\s+[-\u2013\u2014](?=\s|$)|\s+(?:czy|albo|lub|vs\.?|versus|kontra|or|and|i|oraz|we?|in|na|dla|for|z|ze|from|przy|wedlug|według|at|per|za|woj\.?|województw\p{L}*|voivodeship|brutto|netto|obecnie|aktualnie|dzisiaj|currently|today)(?=\s|$)/iu;
+const PLACE_PREFIX = /^(?:(?:w|we|in|na|z|ze|from)\s+)?(?:(?:mieście|miescie|miasto|miasta|miejscowości|miejscowosci|wsi|gminie|gminy|powiecie|powiatu|woj\.?|województw(?:o|ie|a)|wojewodztw(?:o|ie|a)|okolicach|okolic|city of|the city of|the region of)\s+)/iu;
 const EXPLICIT_LOCATION_CUE = /^(?:miejsce pracy|miasto|work location|city)\s*:/iu;
-const EXPLICIT_LOCATION_PREFIX = /^(?:(?:w|we|in|na|z|ze|from)\s+)?(?:(?:mieście|miescie|miasto|miasta|miejscowości|miejscowosci|wsi|gminie|gminy|powiecie|powiatu|woj\.?|województwie|wojewodztwie|województwa|wojewodztwa|city of|the city of|the region of)\s+)/iu;
+const EXPLICIT_LOCATION_PREFIX = /^(?:(?:w|we|in|na|z|ze|from)\s+)?(?:(?:mieście|miescie|miasto|miasta|miejscowości|miejscowosci|wsi|gminie|gminy|powiecie|powiatu|woj\.?|województw(?:o|ie|a)|wojewodztw(?:o|ie|a)|city of|the city of|the region of)\s+)/iu;
 // Positive place-name signals for leading, parenthesized, and z/ze/from cues so ordinary qualifiers
 // ("Dobra księgowa", "lekarz (rezydent)", "kierowca z kat. C") are not treated as places.
 const UNMAPPED_POLISH_PLACES = new RegExp('^(?:' + [
@@ -1390,6 +1595,7 @@ const UNMAPPED_POLISH_PLACES = new RegExp('^(?:' + [
   'radomsk(?:o|a|u)|opoczn(?:o|a|ie)|minsk(?:a|u)? mazowieck(?:i|iego|im)|wolomin(?:a|ie|em)?|zyrardow(?:a|ie|em)?',
   'sochaczew(?:a|ie|em)?|now(?:y|ego|ym) dwor(?:u|ze)? mazowieck(?:i|iego|im)|ostrow(?:a|ie)? wielkopolsk(?:i|iego|im)',
   'srem(?:u|ie|em)?|jarocin(?:a|ie|em)?|swarzedz(?:a|u|em)?|ostrod(?:a|y|zie)|ilaw(?:a|y|ie)|brodnic(?:a|y|e)|chelmn(?:o|a|ie)',
+  'limanow(?:a|ej|y)|dabrow(?:a|y|ie)|wloszczow(?:a|ej|y)|ostrow(?:a|ie|u)?|kolbuszow(?:a|ej|y)',
 ].join('|') + ')$');
 function isKnownUnmappedPlace(key: string): boolean {
   return UNMAPPED_POLISH_PLACES.test(key);
@@ -1403,24 +1609,24 @@ const NON_PLACE_CONTEXT = new RegExp('^(?:' + [
   'branz\\w*|sektor\\w*|zawod\\w*|rol[iea]|stanowisk\\w*|firm(?:a|y|ie|e|ach|ami|om)?|spol(?:ce|ki|ka|kach|ke)|korporacj(?:i|a|e|ach|ami)?|korpo',
   'bank(?:u|ach|iem|i|ow|owosci)?|sklep(?:ie|u|ach|y|em|ow)?|magazyn(?:ie|u|ach|y|em|ow)?|biur(?:ze|a|o|ach|em)?|szpital(?:u|ach|a|e|em|i|ny\\w*)?|szkol(?:e|y|a|ach|ni\\w*|eni\\w*)?|urzed(?:zie|u|ach|y|em|ow)?|fabry(?:ce|ki|ka|k|kach|ke)|gastronomi[ia]',
   'przedszkol(?:u|e|a|ach|i)?|hotel(?:u|e|i|ach|em|arstw\\w*)?|startup(?:ie|u|y|ach|em|ow)?|software[ -]hous(?:e|ie|u|em|ach|y|ow)?|agencj(?:i|a|e|ach|ami)?|galeri(?:i|a|e|ach|ami)? handlow\\w*|aso|restauracj(?:i|a|e|ach|ami)?|zlobk(?:u|ach|i|iem|ow)?|apte(?:ce|ki|ka|k|kach|ke)|kancelari(?:i|a|e|ach|ami)?|gabine(?:cie|tu|ty|tach|tem|tow|t)|warszta(?:cie|tu|ty|tach|tem|tow|t)',
-  'uczelni(?:ach|ami|om|i|a|e)?|uniwersyte(?:cie|tu|ty|tach|tem|tow|t)|liceum|technikum|laboratori(?:um|ach|ow|ami)?|hurtowni(?:i|a|e|ach|ami)?|piekarni(?:i|a|e|ach|ami)?|cukierni(?:i|a|e|ach|ami)?|kawiarni(?:i|a|e|ach|ami)?|kuchni(?:i|a|e|ach|ami)?|salon(?:ie|u|y|ach|em|ow)?|serwis(?:ie|u|y|ach|em|ow)?|zaklad(?:zie|u|y|ach|em|ow)?|budow(?:ie|y|a|e|ach|l\\w*)?|poradni(?:i|a|e|ach|ami)?|sanatori(?:um|ach|ow|ami)?|hospicj(?:um|ach|ow|ami)?',
-  'oddzial(?:e|u|ach|y|em|ow)?|opie(?:ce|ki|ka|ke)|klini(?:ce|ki|ka|kach|ke)|przychodni(?:ach|ami|i|a|e)?|placow(?:ce|ki|ka|kach|ke)|domu|delegac\\w*|sor|icu|unit|ward',
+  'uczelni(?:ach|ami|om|i|a|e)?|uniwersyte(?:cie|tu|ty|tach|tem|tow|t)|liceum|technikum|podstawow(?:ce|ki|ka|k|kach|ke)|laboratori(?:um|ach|ow|ami)?|hurtowni(?:i|a|e|ach|ami)?|piekarni(?:i|a|e|ach|ami)?|cukierni(?:i|a|e|ach|ami)?|kawiarni(?:i|a|e|ach|ami)?|kuchni(?:i|a|e|ach|ami)?|salon(?:ie|u|y|ach|em|ow)?|serwis(?:ie|u|y|ach|em|ow)?|zaklad(?:zie|u|y|ach|em|ow)?|budow(?:ie|y|a|e|ach|l\\w*)?|poradni(?:i|a|e|ach|ami)?|sanatori(?:um|ach|ow|ami)?|hospicj(?:um|ach|ow|ami)?',
+  '(?:od)?dzial(?:e|u|ach|y|em|ow)?|dyzur(?:ze|u|y|ach|em|ow)?|opie(?:ce|ki|ka|ke)|klini(?:ce|ki|ka|kach|ke)|przychodni(?:ach|ami|i|a|e)?|placow(?:ce|ki|ka|kach|ke)|domu|delegac\\w*|sor|icu|unit|ward',
   'palliative care|intensive care|critical care|primary care|emergency medicine|family medicine|paediatrics|pediatrics|oncology|anaesthesia|anesthesia|surgery',
   `medycyn\\w*|budownictw\\w*|logistyc\\w*|transpor(?:cie|tu|tem|t)|produkc\\w*|jezyk\\w*|pracy|ochronie zdrowia|it|qa|hr|${SHARED_WORK_STEMS.military}(?:o|a|u|iem|ach|ami|om)?|${SHARED_WORK_STEMS.education}(?:i|a|e|ach|ami|om|yjn\\w*)?|fintech(?:u|em|y|ach|ami|om|ow\\w*)?|e[- ]?commerc(?:e|ie|u)?`,
   'finans\\w*|marketing\\w*|sprzedaz\\w*|administrac\\w*|ubezpieczen\\w*|ksiegowosci|podatk\\w*',
-  'zdaln\\w*|hybryd\\w*|stacjonarn(?:ie|y|a|e|ym|ej|ych|ego|emu|ymi)?|tryb\\w*|form\\w*|system\\w*|wymiar\\w*|godzin\\w*|miesiac\\w*|rok\\w*|czas\\w*',
-  'okres(?:ie|u|em)? (?:probn\\w*|wypowiedzenia)|start|studi(?:a|ow|ach)|trakcie (?:studiow|nauki|pracy|stazu|praktyk|szkolenia|kursu)',
+  'zdaln\\w*|hybryd\\w*|stacjonarn(?:ie|y|a|e|ym|ej|ych|ego|emu|ymi)?|tryb\\w*|form\\w*|system\\w*|wymiar\\w*|godzin\\w*|miesiac\\w*|rok(?:u|owi|iem)?|czas\\w*',
+  'okres(?:ie|u|em)? (?:probn\\w*|wypowiedzenia)|start|studi(?:a|ow|ach)|trakcie (?:studiow|nauki|pracy|stazu|praktyk|szkolenia|kursu|specjalizacji)',
   '(?:(?:nocn\\w*|dzienn\\w*|porann\\w*|popoludniow\\w*|pierwsz\\w*|drug\\w*|trzeci\\w*) )?zmian(?:e|y|a|ie|ach|ami|om)?',
-  'stycz\\w*|lut\\w*|marcu|kwiet\\w*|maju|czerwc\\w*|lipcu|sierp\\w*|wrzes\\w*|pazdzier\\w*|listopad\\w*|grud\\w*',
-  'nocy|dzien|weekend\\w*|okolic[ey]|zlot\\w*|zl|pln|euro|eur|usd|gbp|chf|czk|jpy|sek|nok|dkk|cad|aud|huf',
-  'dolar\\w*|funt\\w*|frank\\w*|waluc\\w*|brutto|netto|reke|rece|godzine|skali',
+  'stycz(?:en|ni(?:a|u|em|owi|e|ow|om|ami|ach))|lut(?:y|ego|emu|ym)|marcu|kwie(?:cien|tni(?:a|u|em|owi|e|ow|om|ami|ach))|maju|czerw(?:iec|c(?:a|u|em|owi|e|ow|om|ami|ach))|lipcu|sierp(?:ien|ni(?:a|u|em|owi|e|ow|om|ami|ach))|wrzes(?:ien|ni(?:a|u|em|owi))|pazdziernik(?:a|u|owi|iem|i|ow|om|ami|ach)?|listopad(?:a|owi|em|zie|y|ow|om|ami|ach)?|grud(?:zien|ni(?:a|u|em|owi|e|ow|om|ami|ach))',
+  'nocy|dzien|weekend(?:u|owi|em|zie|y|ow(?:y|a|e|ym|ej|ych|ego|emu|ymi|o)?|om|ami|ach)?|okolic[ey]|zlot(?:y|ego|emu|ym|e|ych|ymi|owk(?:a|i|e|ach|ami|om)|owce|owek)|zl|pln|euro|eur|usd|gbp|chf|czk|jpy|sek|nok|dkk|cad|aud|huf',
+  'dolar(?:a|owi|em|ze|y|ow|om|ami|ach)?|fun(?:t(?:a|owi|em|y|ow|om|ami|ach)?|cie)|frank(?:a|u|owi|iem|i|ow|om|ami|ach)?|walu(?:cie|t(?:a|y|e|om|ami|ach)?)|brutto|netto|reke|rece|godzine|skali',
   'january|february|march|april|may|june|july|august|september|october|november|december',
 ].join('|') + ')\\b');
 
 // English workplace and context nouns must match the whole normalized phrase so multi-word
 // proper place names such as "College Station" or "University Park" are not swallowed.
 const NON_PLACE_EXACT = new RegExp('^(?:' + [
-  'tech|industry|sector|finance|banking|fintech|e[- ]?commerce|ai|marketing|sales|healthcare|health care|hospitals?|company|firm|office|warehouse|school|clinic|english|german',
+  'tech|industry|sector|finance|banking|fintech|e[- ]?commerce|ai|marketing|sales|healthcare|health care|hospitals?|(?:(?:tech|software|it) )?(?:company|firm)|office|warehouse|school|clinic|english|german',
   'kindergartens?|restaurants?|nursery|preschool|bakery|cafe|kitchen|pharmacy|workshop|factory|university|college|laboratory|lab|agency|studio',
   'remote|person|practice|cash|contractor',
 ].join('|') + ')$');
@@ -1458,6 +1664,10 @@ function hasAnyCode(codes: Set<string>, allowed: Set<string>): boolean {
     if (allowed.has(code)) return true;
   }
   return false;
+}
+
+function isTechTerm(key: string): boolean {
+  return IT_TECH_TERMS.test(key) || BIZ_TECH_TERMS.test(key) || CAD_TECH_TERMS.test(key);
 }
 
 function isTechContextForRole(key: string, roleCodes: Set<string>): boolean {
@@ -1508,16 +1718,19 @@ const BARE_SPECIALISATION = new RegExp('^(?:' + [
   'anestezjologiczn\\w*|ortopedyczn\\w*|neurologiczn\\w*|terenow\\w*|zawodow\\w*|miedzynarodow\\w*|krajow\\w*',
   'hotelow\\w*|restauracyjn\\w*|mobiln\\w*|webow\\w*|chmurow\\w*|systemow\\w*|sieciow\\w*|bazodanow\\w*',
   'sanitarn\\w*|elektryczn\\w*|mechaniczn\\w*|chemiczn\\w*|gospodarcz\\w*|procesow\\w*|biznesow\\w*',
-  'manualn\\w*|behawioraln\\w*|wspomagajac\\w*|dyplomowan\\w*|mianowan\\w*|kontraktow\\w*|etatow\\w*|zmianow\\w*|stacjonarnie',
+  'manualn\\w*|behawioraln\\w*|wspomagajac\\w*|dyplomowan\\w*|mianowan\\w*|kontraktow\\w*|etatow\\w*|zmianow\\w*|stacjonarnie|krajobrazu',
+  'slubn\\w*|meski\\w*|damski\\w*|meska|damska|placow[yae]|placowego|placowej|sniadaniow\\w*',
   'rejonow\\w*|okregow\\w*|apelacyjn\\w*|najwyzsz\\w*|administracyjn\\w*|konstytucyjn\\w*|wojskow\\w*',
   // Common English specialisation adjectives.
   'industrial|commercial|residential|clinical|pediatric|paediatric|surgical|dental|medical|cardiac|psychiatric',
-  'orthopedic|orthopaedic|neurological|forensic|corporate|criminal|family|tax|financial|elementary|primary|secondary',
+  'orthopedic|orthopaedic|neurological|forensic|corporate|criminal|family|tax|financial|payroll|elementary|primary|secondary',
   'special|private|public|freelance|contract|fulltime|full-time|parttime|part-time|automotive|mechanical|electrical',
   'structural|environmental|chemical|aerospace|marine|offshore|domestic|international|regional|local|hybrid|onsite|on-site',
 ].join('|') + ')$');
 
-const POLISH_MASCULINE_ADJ = /(?:owy|iczny|yczny|yjny|alny|arny|szkolny|budowlany|mianowany|dyplomowany|wspomagajacy)$/;
+// Endings shared with town names (-owa, -arna, -na, -ska: "Wschowa", "Czarna", "Łęczna") stay out of this list;
+// adjectives with those endings are listed in BARE_SPECIALISATION.
+const POLISH_ADJ = /(?:owy|arny|iczn[yae]|yczn[yae]|yjn[yae]|aln[yae]|szkoln[yae]|budowlan[yae]|mianowan[yae]|dyplomowan[yae]|wspomagajac[yae])$/;
 const BARE_CAREER_STAGE = new RegExp(`^(?:${SHARED_WORK_STEMS.resident}(?:k[ai])?|${SHARED_WORK_STEMS.internship}yst(?:a|ka)|contractor)$`);
 
 // Recognized technical/domain acronyms that may trail an occupation without a preposition,
@@ -1534,7 +1747,7 @@ const BARE_ACRONYM_DOMAINS = new Map<string, Set<string>>([
     'jvm', 'sdk', 'etl', 'elt', 'dbt', 'llm', 'nlp', 'ocr', 'mlops', 'devops', 'siem', 'iam',
     'rpa', 'vba', 'qa', 'uat', 'tdd', 'bdd', 'sre', 'ios', 'mvc', 'orm', 'pwa', 'ssr', 'owasp', 'ciso',
   ].map((k) => [k, IT_CODES] as const),
-  ...['oiom', 'nfz', 'rtg', 'usg', 'ekg', 'ecg', 'mri', 'sor', 'icu'].map((k) => [k, HEALTH_CODES] as const),
+  ...['oiom', 'nfz', 'poz', 'rtg', 'usg', 'ekg', 'ecg', 'mri', 'sor', 'icu'].map((k) => [k, HEALTH_CODES] as const),
   ...['vat', 'cit', 'pit', 'zus', 'ppk', 'kpir', 'jpk', 'ifrs', 'mssf', 'gaap', 'acca', 'cima', 'cfa', 'cpa', 'aml', 'kyc', 'esg', 'gdpr', 'rodo', 'dpo']
     .map((k) => [k, FINANCE_CODES] as const),
   ...['erp', 'crm', 'sap', 'abap', 'b2b', 'b2c', 'saas', 'fmcg', 'ats'].map((k) => [k, BIZ_IT_CODES] as const),
@@ -1552,21 +1765,27 @@ const HEALTH_BARE_SPECIALITIES = new Set([
   'protetyk', 'psychiatra', 'pulmonolog', 'radiolog', 'radioterapeuta', 'reumatolog',
   'seksuolog', 'stomatolog', 'toksykolog', 'torakochirurg', 'transplantolog', 'traumatolog',
   'urolog', 'wenerolog',
+  'cardiologist', 'surgeon',
   'rezydent', 'rezydenta', 'rezydentow', 'rezydentka', 'rezydentki', 'rezydentek',
 ]);
 
-function isBareNonPlaceToken(tail: string, key: string, roleCodes: Set<string>): boolean {
+function isAcronymContextForRole(label: string, key: string, roleCodes: Set<string>): boolean {
   const allowedCodes = BARE_ACRONYM_DOMAINS.get(key);
-  if (allowedCodes && !/^\p{Lu}\p{Ll}/u.test(tail) && hasAnyCode(roleCodes, allowedCodes)) return true;
+  return Boolean(allowedCodes && !/^\p{Lu}\p{Ll}+$/u.test(label) && hasAnyCode(roleCodes, allowedCodes));
+}
+
+function isBareNonPlaceToken(tail: string, key: string, roleCodes: Set<string>): boolean {
+  if (isKnownUnmappedPlace(key)) return false;
+  if (isAcronymContextForRole(tail, key, roleCodes)) return true;
   if (!/^\p{Lu}/u.test(tail) && HEALTH_BARE_SPECIALITIES.has(key) && hasAnyCode(roleCodes, HEALTH_CODES)) return true;
   if (BARE_SPECIALISATION.test(key)) return true;
-  if (!/^\p{Lu}/u.test(tail) && (BARE_CAREER_STAGE.test(key) || POLISH_MASCULINE_ADJ.test(key))) return true;
+  if (!/^\p{Lu}/u.test(tail) && (BARE_CAREER_STAGE.test(key) || POLISH_ADJ.test(key))) return true;
   return false;
 }
 
 function isNonPlaceContext(key: string, rawLabel = ''): boolean {
   if (rawLabel && /^\p{Lu}[\p{L}\p{M}-]+\s+\p{Lu}/u.test(rawLabel)) return false;
-  const descriptor = /^(?:(?:bardzo|now(?:a|ej|ym|e)|duz(?:a|ej|ym|e)|mal(?:a|ej|ym|e)|lokaln\w*|prywatn\w*|publiczn\w*|miedzynarodow\w*|a|an|the|new|large|small|local|private|public|international) )+/;
+  const descriptor = /^(?:(?:bardzo|now(?:a|ej|ym|e)|duz(?:a|ej|ym|e)|mal(?:a|ej|ym|e)|sredni(?:a|ej|m|e|ego)|wlasn(?:a|ej|ym|e|ego)|lokaln\w*|prywatn\w*|publiczn\w*|miedzynarodow\w*|a|an|the|new|large|small|local|private|public|international) )+/;
   const stripped = key.replace(descriptor, '');
   return NON_PLACE_CONTEXT.test(key) || NON_PLACE_CONTEXT.test(stripped)
     || NON_PLACE_EXACT.test(key) || NON_PLACE_EXACT.test(stripped);
@@ -1587,7 +1806,12 @@ export const MAX_SLUG_LENGTH = 100;
 export const MAX_CODE_LENGTH = 20;
 const MAX_RAW_INPUT_LENGTH = 512;
 
-function isCueInsideRegisteredPhrase(prefix: string, cueWord: string, labelNorm: string, fullNorm: string): boolean {
+function isCueInsideRegisteredPhrase(
+  prefix: string,
+  cueWord: string,
+  labelNorm: string,
+  getFullCandidates: () => PhraseCandidate[],
+): boolean {
   if (!cueWord || !labelNorm) return false;
   const cueFragment = `${cueWord} ${labelNorm}`;
   const span = prefix ? `${prefix} ${cueFragment}` : cueFragment;
@@ -1602,21 +1826,24 @@ function isCueInsideRegisteredPhrase(prefix: string, cueWord: string, labelNorm:
   if (prefix) {
     const tailWord = prefix.slice(prefix.lastIndexOf(' ') + 1);
     const anchor = `${tailWord} ${cueFragment}`;
-    for (const cand of matchingPhraseCandidates(fullNorm)) {
+    for (const cand of getFullCandidates()) {
       if (cand.phrase.includes(anchor) && hasWord(cand.phrase, cueFragment)) return true;
     }
   }
   return false;
 }
 
-function unresolvedWorkPlaces(query: string) {
+function unresolvedWorkPlaceSpans(query: string, includePunctuationComparison = false): UnresolvedWorkPlaceSpan[] {
   if (!query) return [];
   if (query.length > MAX_QUERY_LENGTH) {
     throw new ToolInputError(`Input must be at most ${MAX_QUERY_LENGTH} characters.`);
   }
   const fullNorm = norm(query);
-  const hints: { label: string; end: number }[] = [];
-  const comparisons = [...query.matchAll(PLACE_COMPARISON)];
+  let fullPhraseCandidates: PhraseCandidate[] | undefined;
+  const getFullPhraseCandidates = (): PhraseCandidate[] =>
+    (fullPhraseCandidates ??= matchingPhraseCandidates(fullNorm));
+  const hints: UnresolvedWorkPlaceSpan[] = [];
+  const comparisons = [...query.matchAll(includePunctuationComparison ? PLACE_COMPARISON_PUNCT : PLACE_COMPARISON)];
   function inspect(
     cue: RegExpMatchArray,
     fromComparison = false,
@@ -1624,19 +1851,30 @@ function unresolvedWorkPlaces(query: string) {
   ) {
     const start = cue.index + cue[0].length;
     const rawTail = query.slice(start);
+    const isPunctCue = fromComparison && PUNCT_COMPARISON_CUE.test(cue[0]);
+    if (isPunctCue && (
+      EMPLOYER_CLAUSE_START.test(rawTail)
+      || /^(?:miejsce pracy|miasto|work location|city|kraj|country)\s*:/iu.test(rawTail)
+      || /^(?:czy|albo|lub|vs\.?|versus|kontra|or|and|i|oraz)\s+/iu.test(rawTail)
+    )) return;
     const hasGeoQualifier = /^[\p{L}\p{M} -]+,\s*[A-Z]{2}(?=\s|[.,;?!]|$)/u.test(rawTail);
     const explicitLocation = EXPLICIT_LOCATION_CUE.test(cue[0]) || EXPLICIT_LOCATION_PREFIX.test(rawTail) || hasGeoQualifier;
     const label = precomputed ? precomputed.label : workPlacePhrase(rawTail);
     const labelNorm = norm(label);
     const key = labelNorm.replace(/^(?:calym|calej|calego|caly|the) /, '');
     const prefix = precomputed ? precomputed.prefix : norm(query.slice(0, cue.index));
+    const roleCodes = !explicitLocation ? matchedOccupationCodes(prefix) : null;
     if (!key || !/^\p{L}/u.test(label)
+      // A comma or dash after a city usually adds a district, address or job detail ("Warszawa, Mokotów",
+      // "Warszawa, ul. Puławska", "Warszawa, po studiach"), so only a known place counts as a second location.
+      || (isPunctCue && !explicitLocation && !isKnownUnmappedPlace(key))
+      || (isPunctCue && (key === 'pl' || /^praca (?:zdaln\w*|hybryd\w*|stacjonarn\w*)$/.test(key)))
       || (!fromComparison && ORIGIN_PLACE_CUE.test(cue[0]) && !explicitLocation
         && !isKnownUnmappedPlace(key))
       || (!explicitLocation && (isNonPlaceContext(key, label) || isPayOrQueryWord(key)
-        || LEVEL_RX.some(([, pattern]) => pattern.test(key))
-        || isTechContextForRole(key, matchedOccupationCodes(prefix))
-        || (!fromComparison && isCueInsideRegisteredPhrase(prefix, norm(cue[0]), labelNorm, fullNorm))))
+        || isLevelOrTitleWord(key)
+        || (roleCodes !== null && ((isTechTerm(key) && isTechContextForRole(key, roleCodes)) || isAcronymContextForRole(label, key, roleCodes)))
+        || (!fromComparison && isCueInsideRegisteredPhrase(prefix, norm(cue[0]), labelNorm, getFullPhraseCandidates))))
       || isEmployerPlace(employerTail(query, start))) return;
     if (fromComparison) {
       const prefixEndsWithLoc = precomputed ? precomputed.prefixEndsWithLoc : endsWithLocation(prefix);
@@ -1651,7 +1889,9 @@ function unresolvedWorkPlaces(query: string) {
     ).replace(/^(?:calym|calej|calego|caly|the) /, '');
     if (tailKey !== key && startsWithLocation(tailKey)) return;
     const labelIndex = query.indexOf(label, start);
-    if (!hints.some((hint) => norm(hint.label) === key)) hints.push({ label, end: labelIndex + label.length });
+    if (!hints.some((hint) => norm(hint.label) === key)) {
+      hints.push({ label, start: labelIndex, end: labelIndex >= 0 ? labelIndex + label.length : start });
+    }
   }
   for (const cue of query.matchAll(PLACE_CUE)) inspect(cue);
   for (const cue of comparisons) {
@@ -1668,12 +1908,14 @@ function unresolvedWorkPlaces(query: string) {
     if (!startsWithLocation(right)
       || isEmployerPlace(employerTail(left, left.length - barePlace.length))) continue;
     const key = norm(barePlace);
+    // "Nowa Huta, Kraków" is a district with its city.
+    if (PUNCT_COMPARISON_CUE.test(cue[0]) && !isKnownUnmappedPlace(key)) continue;
     const roleBefore = prefix.endsWith(' ' + key) && endsWithPhrase(prefix.slice(0, -(key.length + 1)), key);
     if ((roleBefore || /^\p{Lu}/u.test(barePlace)) && !isNonPlaceContext(key, barePlace) && !isPayOrQueryWord(key)
-      && !LEVEL_RX.some(([, pattern]) => pattern.test(key))
+      && !isLevelOrTitleWord(key)
       && !endsWithPhrase(prefix)
       && !hints.some(({ label }) => norm(label) === key)) {
-      hints.push({ label: barePlace, end: left.length });
+      hints.push({ label: barePlace, start: left.length - barePlace.length, end: left.length });
     }
   }
   if (!hints.length) {
@@ -1696,12 +1938,17 @@ function unresolvedWorkPlaces(query: string) {
         && !isPayOrQueryWord(key)
         && !isBareNonPlaceToken(label, key, roleCodes)
         && !matchedLocations(key).length
-        && !LEVEL_RX.some(([, pattern]) => pattern.test(key))
+        && !isLevelOrTitleWord(key)
         && !startsWithPhrase(key)
         && !sharesRoleCode
         && !isEmployerPlace(employerTail(query, paren.index))
         && !hints.some((hint) => norm(hint.label) === key)) {
-        hints.push({ label, end: paren.index + paren[0].length });
+        const labelIndex = query.indexOf(label, paren.index);
+        hints.push({
+          label,
+          start: labelIndex,
+          end: labelIndex >= 0 ? labelIndex + label.length : paren.index + paren[0].length,
+        });
       }
     }
   }
@@ -1715,15 +1962,18 @@ function unresolvedWorkPlaces(query: string) {
       const roleBefore = endsWithPhrase(prefix, key);
       if (roleBefore) {
         const roleCodes = endsWithPhraseCodes(prefix);
-        const keyCodes = PHRASE_CODES.get(key);
-        const sharesRoleCode = Boolean(keyCodes && hasAnyCode(roleCodes, keyCodes));
+        const isDomainGatedToken = BARE_ACRONYM_DOMAINS.has(key)
+          || IT_TECH_TERMS.test(key) || BIZ_TECH_TERMS.test(key) || CAD_TECH_TERMS.test(key);
+        const isKnownRoleToken = !isDomainGatedToken
+          && (PHRASE_SET.has(key) || PHRASE_CODES.has(key))
+          && !isKnownUnmappedPlace(key);
         if (!isNonPlaceContext(key, tail) && !isTechContextForRole(key, roleCodes)
           && !isPayOrQueryWord(key) && !isBareNonPlaceToken(tail, key, roleCodes)
           && !matchedLocations(key).length
-          && !LEVEL_RX.some(([, pattern]) => pattern.test(key))
-          && !sharesRoleCode
+          && !isLevelOrTitleWord(key)
+          && !isKnownRoleToken
           && !matchesMultiWordPhraseEndingWith(shortQuery, key)) {
-          hints.push({ label: tail, end: shortQuery.length });
+          hints.push({ label: tail, start: shortQuery.length - tail.length, end: shortQuery.length });
         }
       }
     }
@@ -1746,14 +1996,18 @@ function unresolvedWorkPlaces(query: string) {
           const roleAfter = startsWithPhrase(restNorm)
             || (restAfterLevel !== restNorm && startsWithPhrase(restAfterLevel));
           if (roleAfter) {
-            hints.push({ label: head, end: head.length });
+            hints.push({ label: head, start: 0, end: head.length });
             break;
           }
         }
       }
     }
   }
-  return hints.map(({ label }) => label);
+  return hints;
+}
+
+function unresolvedWorkPlaces(query: string): string[] {
+  return unresolvedWorkPlaceSpans(query).map(({ label }) => label);
 }
 
 // English/international alias tokens present in ALIASES/UNIFORMED_PHRASES/OFFICIAL_PHRASES
@@ -1853,6 +2107,7 @@ function workLocationQuestion(polish: boolean, unknown: string[], known: Request
 
 const CITY_WORDS = new Set([
   ...Object.values(CITIES).flat().join(' ').split(' '),
+  ...MACRO_REGION_ALIASES.map(([alias]) => alias).join(' ').split(' '),
   'polska', 'polsce', 'polski', 'polskie', 'polskiego', 'poland', 'polish',
 ]);
 
@@ -2257,28 +2512,21 @@ function resolveRegionSlug(input: unknown): string {
   if (findForeignPlaces(n).length) {
     throw new ToolInputError(`The region "${trimmed}" is outside the scope of this tool. It covers Poland only.`);
   }
-  const regions = gus.regions as Record<string, { n: string; i: number }>;
-  if (Object.hasOwn(regions, raw)) return raw;
-  for (const [slug, r] of Object.entries(regions)) {
-    if (norm(slug) === n || norm(r.n) === n) return slug;
-  }
+  if (Object.hasOwn(GUS_REGIONS, raw)) return raw;
+  const normalizedSlug = NORMALIZED_REGION_SLUGS.get(n);
+  if (normalizedSlug !== undefined) return normalizedSlug;
   const locations = matchedLocations(n);
   const detected = findRegion(n, locations);
   if (detected.slug === null) {
     throw new ToolInputError('Do you mean excluding only the city of Warsaw or the entire Warsaw capital region? Use "mazowieckie-reg" for the latter.');
-  }
-  if (unresolvedWorkPlaces(trimmed).length) {
-    throw new ToolInputError('Could not resolve every work location. Use find_occupation to clarify the place before requesting pay.');
   }
   const nonPoland = locations.filter(({ region }) => region !== 'polska');
   const cityMatches = nonPoland.filter(({ phrase }) => !REGION_QUALIFIER_PHRASES.has(phrase));
   const qualifierMatches = nonPoland.filter(({ phrase }) => REGION_QUALIFIER_PHRASES.has(phrase));
   const uniqueRegions = new Set(nonPoland.map(({ region }) => region));
   const uniqueCities = new Set(cityMatches.map(({ name }) => name));
-  if (comparisonLocations(n, locations).length > 1 || uniqueRegions.size > 1 || uniqueCities.size > 1) {
-    throw new ToolInputError('Use one region per call. Call get_occupation_salary separately for each supported data region.');
-  }
-  if (detected.phrase && detected.index >= 0 && cityMatches.length <= 1 && qualifierMatches.length <= 1) {
+  const hasMultipleRegions = uniqueRegions.size > 1 || uniqueCities.size > 1 || comparisonLocations(n, locations, trimmed).length > 1;
+  if (!hasMultipleRegions && detected.phrase && detected.index >= 0 && cityMatches.length <= 1 && qualifierMatches.length <= 1) {
     const kept = nonPoland.length
       ? nonPoland
       : locations.filter(({ index }) => index === detected.index);
@@ -2303,6 +2551,12 @@ function resolveRegionSlug(input: unknown): string {
         return detected.slug;
       }
     }
+  }
+  if (unresolvedWorkPlaces(trimmed).length) {
+    throw new ToolInputError('Could not resolve every work location. Use find_occupation to clarify the place before requesting pay.');
+  }
+  if (hasMultipleRegions) {
+    throw new ToolInputError('Use one region per call. Call get_occupation_salary separately for each supported data region.');
   }
   throw new ToolInputError(
     `Unknown region "${trimmed}". Use "polska" for all of Poland, "warszawa", "mazowieckie-reg", or a voivodeship name such as "małopolskie".`,
@@ -2423,18 +2677,48 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
   if (declaredCountry && !['polska', 'poland', 'nie wiem', 'brak', 'unknown'].includes(norm(declaredCountry)) && !foreignPlaces.length) {
     foreignPlaces.push(declaredCountry);
   }
-  const compared = comparisonLocations(qNorm, locations);
-  const unknownPlaces = foreignPlaces.length || detectedRegion === null ? [] : unresolvedWorkPlaces(query);
-  const hasComparisonCue = compared.length > 1 || [...query.matchAll(PLACE_COMPARISON)].some((cue) => {
+  const compared = comparisonLocations(qNorm, locations, query);
+  const unknownPlaceSpans = foreignPlaces.length || detectedRegion === null ? [] : unresolvedWorkPlaceSpans(query, true);
+  const unknownPlaces = unknownPlaceSpans.map(({ label }) => label);
+  const hasComparisonCue = compared.length > 1 || [...query.matchAll(PLACE_COMPARISON_PUNCT)].some((cue) => {
     const before = norm(query.slice(0, cue.index));
-    const after = norm(workPlacePhrase(query.slice(cue.index + cue[0].length)));
+    const rawAfter = query.slice(cue.index + cue[0].length);
+    const after = norm(workPlacePhrase(rawAfter));
+    if (PUNCT_COMPARISON_CUE.test(cue[0]) && (
+      /^(?:(?:w|we|in)\s+)?(?:woj\.?|województw\p{L}*|wojewodztw\p{L}*|voivodeship)\b/iu.test(rawAfter)
+      || REGION_QUALIFIER_PHRASES.has(after)
+      || REGION_ALIASES.get(after) === 'polska'
+    )) return false;
     const names = [...locations.map(({ phrase }) => phrase), ...unknownPlaces.map(norm)];
     return names.some((name) => before.endsWith(name)) && names.some((name) => after === name);
   });
-  const explicitBroaderScope = !hasComparisonCue && unknownPlaces.length === 1 && locations.some(({ index, phrase, region }) =>
-    region !== 'polska' && (
-      /\b(?:woj|wojewodztw\w*|voivodeship)\s*$/.test(qNorm.slice(0, index)) || CAPITAL_REGION.test(phrase)
-    ));
+  const unknownSingleNorm = unknownPlaces.length === 1 ? norm(unknownPlaces[0]) : '';
+  const hasExplicitLocalityPrefix = unknownPlaces.length === 1 && (() => {
+    const unknownIdx = qNorm.indexOf(unknownSingleNorm);
+    const beforeNorm = unknownIdx >= 0 ? qNorm.slice(0, unknownIdx) : '';
+    const rawIdx = query.indexOf(unknownPlaces[0]);
+    const beforeRaw = rawIdx >= 0 ? query.slice(0, rawIdx) : '';
+    return /(?:^|\s)(?:miescie|miasto|miasta|miejscowosci|miejscowosc|wsi|wies|gminie|gminy|gmina|powiecie|powiatu|powiat|city of|the city of|the region of)\s+$/.test(beforeNorm)
+      || /(?:^|[\s,(])(?:miejsce pracy|miasto|work location|city)\s*:\s*$/iu.test(beforeRaw);
+  })();
+  // "na Krzykach we Wrocławiu": a district directly followed by its city. Any other unknown place next to
+  // a known city ("w Pcimiu, pracodawca Kraków") still needs a question.
+  const isDistrictOfKnownCity = (): boolean => {
+    const unknownSpan = resolveUnknownPlaceSpan(query, qNorm, unknownPlaceSpans[0]);
+    // "w Pcimiu a w Krakowie" names two places, so the trailing conjunction rules out a district.
+    if (!unknownSpan || /\sa$/.test(unknownSpan.phrase)) return false;
+    const unknownEnd = unknownSpan.index + unknownSpan.phrase.length;
+    return locations.some(({ index, phrase, region }) =>
+      region !== 'polska' && !REGION_QUALIFIER_PHRASES.has(phrase) && index > unknownEnd
+      && /^\s+(?:we?|in)\s+$/.test(qNorm.slice(unknownEnd, index)));
+  };
+  const explicitBroaderScope = !hasComparisonCue && unknownPlaces.length === 1 && (
+    locations.some(({ index, phrase, region }) =>
+      region !== 'polska' && (
+        /\b(?:woj|wojewodztw\w*|voivodeship)\s*$/.test(qNorm.slice(0, index)) || CAPITAL_REGION.test(phrase)
+      ))
+    || (!isKnownUnmappedPlace(unknownSingleNorm) && !hasExplicitLocalityPrefix && isDistrictOfKnownCity())
+  );
   const unresolvedLocation = unknownPlaces.length > 0 && !explicitBroaderScope;
   const isDeclaredDomestic = !hasComparisonCue && locations.some(({ region }) => region === 'polska');
   let detectedContract: 'uop' | 'b2b' = 'uop';
@@ -2455,21 +2739,34 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
   const compatibleLocations =
     detectedRegion !== null &&
     locations.every(({ region }) => region === detectedRegion || region === 'polska');
-  const withoutKnownPlace = compared.length > 1
-    ? stripLocationSpans(qNorm, locations)
+  const resolvedUnknownPlaceSpan = explicitBroaderScope
+    ? resolveUnknownPlaceSpan(query, qNorm, unknownPlaceSpans[0])
+    : null;
+  const unknownPlaceSpan = resolvedUnknownPlaceSpan
+    && !locations.some((loc) => spansOverlap(loc, resolvedUnknownPlaceSpan))
+    ? resolvedUnknownPlaceSpan
+    : null;
+  const knownPlaceSpans = compared.length > 1
+    ? locations
     : compatibleLocations
-      ? stripLocationSpans(qNorm, locations.filter(({ region }) => region !== 'polska'))
+      ? locations.filter(({ region }) => region !== 'polska')
       : place && placeIndex >= 0 && detectedRegion !== 'polska'
-        ? qNorm.slice(0, placeIndex) + ' ' + qNorm.slice(placeIndex + place.length)
-        : qNorm;
-  const withoutPlace = explicitBroaderScope ? withoutKnownPlace.replace(norm(unknownPlaces[0]), ' ') : withoutKnownPlace;
+        ? [{ index: placeIndex, phrase: place }]
+        : [];
+  const placeSpans = unknownPlaceSpan
+    && !knownPlaceSpans.some((loc) => spansOverlap(loc, unknownPlaceSpan))
+    ? [...knownPlaceSpans, unknownPlaceSpan]
+    : knownPlaceSpans;
+  const withoutPlace = placeSpans.length ? stripLocationSpans(qNorm, placeSpans) : qNorm;
   const occupationQuery = withoutPlace.replace(REGIONAL_PAY_WORDS, ' ').replace(/\s+/g, ' ').trim();
 
   const median = /\bmedian(?:a|y|e|ie|owi)?\b/.test(qNorm);
   const average = /\b(?:sredni\w*|przecietn\w*|average|mean)\b/.test(qNorm);
-  const aggregateBase = compatibleLocations ? stripLocationSpans(qNorm, locations) : null;
-  const aggregateWithoutPlace = aggregateBase !== null
-    ? (explicitBroaderScope ? aggregateBase.replace(norm(unknownPlaces[0]), ' ') : aggregateBase)
+  const aggregateSpans = compatibleLocations
+    ? (unknownPlaceSpan ? [...locations, unknownPlaceSpan] : locations)
+    : null;
+  const aggregateWithoutPlace = aggregateSpans !== null
+    ? stripLocationSpans(qNorm, aggregateSpans)
     : null;
   const aggregateQuery = compared.length > 1
     ? occupationQuery.replace(/\b(?:czy|albo|lub|oraz|porownaj|porownanie|compare|vs|versus|and|or|a|kontra)\b/g, ' ')
@@ -2834,6 +3131,15 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
   });
 }
 
+function deriveStatutoryRatesYear(entry: Uniformed): RatesYear {
+  const match = entry.start.heading.match(/\b(20\d{2})\b/);
+  if (match) {
+    const year = Number(match[1]);
+    if (year === 2026 || year === 2027) return year;
+  }
+  return 2026;
+}
+
 function buildStatutoryResponse(
   entry: Uniformed,
   kind: 'statutory_uniformed' | 'statutory_official',
@@ -2882,7 +3188,7 @@ function buildStatutoryResponse(
   const canonicalUrl = withUtm(`/zarobki/${entry.slug}/`);
 
   return createEnvelope({
-    ratesYear: 2026, // The statutory tables use 2026 rates regardless of request date.
+    ratesYear: deriveStatutoryRatesYear(entry),
     data: {
       kind,
       type: 'statutory',
