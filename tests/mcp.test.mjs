@@ -6139,7 +6139,14 @@ test('find_occupation detects feminine and oblique Polish seniority forms while 
   // Standalone curated roles and reversed elderly-care word orders must remain typical.
   for (const query of [
     'asystentka stomatologiczna',
+    'asystent stomatologiczny',
     'asystentka zarządu',
+    'asystent zarządu',
+    'asystent prawny',
+    'asystent nauczyciela',
+    'staff nurse',
+    'staff accountant',
+    'chief of staff',
     'opiekun osoby starszej',
     'opiekunka osoby starszej',
     'opiekun starszej osoby',
@@ -6155,6 +6162,55 @@ test('find_occupation detects feminine and oblique Polish seniority forms while 
     assert.equal(rawResult.isError, undefined, query);
     assert.equal(envelope.data.detectedContext.level, 'typical', query);
     assert.ok(envelope.data.matches.length > 0, query);
+  }
+
+  // Tech staff titles resolve to lead, while explicit junior qualifiers still resolve to junior.
+  for (const [query, expectedLevel, expectedCode] of [
+    ['staff engineer', 'lead', null],
+    ['staff software engineer', 'lead', '251'],
+    ['staff backend developer', 'lead', '251'],
+    ['junior developer', 'junior', '251'],
+    ['junior asystent zarządu', 'junior', '334'],
+    ['młodszy asystent', 'junior', '334'],
+    ['staff nurse', 'typical', '222'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.detectedContext.level, expectedLevel, query);
+    assert.ok(envelope.data.matches.length > 0, query);
+    if (expectedCode) assert.equal(envelope.data.matches[0]?.code, expectedCode, query);
+    if (expectedLevel === 'typical') {
+      assert.equal(envelope.nextSteps[0]?.arguments?.level, undefined, query);
+    } else {
+      assert.equal(envelope.nextSteps[0]?.arguments?.level, expectedLevel, query);
+    }
+  }
+
+  // Compound tech staff titles like "staff backend engineer" still detect lead level.
+  {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query: 'staff backend engineer' });
+    assert.equal(rawResult.isError, undefined, 'staff backend engineer');
+    assert.equal(envelope.data.detectedContext.level, 'lead', 'staff backend engineer');
+  }
+
+  // Masculine and feminine assistant pairs produce identical get_occupation_salary pay bands.
+  for (const [masculine, feminine] of [
+    ['asystent stomatologiczny', 'asystentka stomatologiczna'],
+    ['asystent zarządu', 'asystentka zarządu'],
+  ]) {
+    const mFind = await callToolHttp('find_occupation', { query: masculine });
+    const fFind = await callToolHttp('find_occupation', { query: feminine });
+    assert.equal(mFind.rawResult.isError, undefined, masculine);
+    assert.equal(fFind.rawResult.isError, undefined, feminine);
+    assert.equal(mFind.envelope.data.detectedContext.level, 'typical', masculine);
+    assert.equal(fFind.envelope.data.detectedContext.level, 'typical', feminine);
+    assert.deepEqual(mFind.envelope.nextSteps[0]?.arguments, fFind.envelope.nextSteps[0]?.arguments, `${masculine} vs ${feminine}`);
+
+    const mSalary = await callToolHttp('get_occupation_salary', mFind.envelope.nextSteps[0].arguments);
+    const fSalary = await callToolHttp('get_occupation_salary', fFind.envelope.nextSteps[0].arguments);
+    assert.equal(mSalary.rawResult.isError, undefined, masculine);
+    assert.equal(fSalary.rawResult.isError, undefined, feminine);
+    assert.deepEqual(mSalary.envelope.data.bandEstimate, fSalary.envelope.data.bandEstimate, `${masculine} vs ${feminine} bandEstimate`);
   }
 });
 
@@ -6591,4 +6647,16 @@ test('Indexed region lookup, single-region wrapper short-circuit, error preceden
   assert.equal(unresolvedCueRes.isError, undefined);
   assert.equal(unresolvedCueEnv.data.intent, 'clarify_region');
   assert.match(unresolvedCueEnv.explanation, /Zakopanem/);
+});
+
+test('asystent and staff at the end of a query are not read as an unknown work place', async () => {
+  for (const query of [
+    'lekarz asystent', 'pielęgniarka asystent', 'księgowa asystent',
+    'nurse staff', 'architect staff', 'developer staff',
+  ]) {
+    const { envelope } = await callToolHttp('find_occupation', { query });
+    assert.notEqual(envelope.data.intent, 'clarify_region', query);
+    assert.equal(envelope.data.detectedContext.level, 'typical', query);
+    assert.ok(envelope.data.matches.length > 0, query);
+  }
 });
