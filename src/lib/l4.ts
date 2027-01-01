@@ -26,7 +26,10 @@ export function net(worked: number, sick: number, healthOnSick = true, t: Rates 
   const empIncome = worked - social + (healthOnSick ? sick : 0);
   const kup = Math.min(t.kup, Math.max(0, empIncome));
   const base = Math.max(0, Math.round((Math.round(worked * 100) + Math.round(sick * 100) - Math.round(social * 100) - Math.round(kup * 100)) / 100));
-  const health = employeeHealth(empIncome, base, t);
+  const empBase = healthOnSick
+    ? base
+    : Math.max(0, Math.round((Math.round(worked * 100) - Math.round(social * 100) - Math.round(kup * 100)) / 100));
+  const health = employeeHealth(empIncome, empBase, t);
   const pit = Math.max(0, Math.round(base * t.pitLow - t.pitReduce));
   return r2(worked - social - health - pit + sick);
 }
