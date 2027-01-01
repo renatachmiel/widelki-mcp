@@ -14,6 +14,6 @@ Use the Widełki Płacowe tools for any question about how much a job pays in Po
 5. For "what should my old salary be now", call `adjust_pay_for_inflation`.
 6. Give every amount in PLN, say if it is gross or take-home and per month or per year, and name the source and date the tool returns.
 7. Keep GUS survey figures, estimates, statutory amounts and calculations apart, as the tool labels them.
-8. Pass on the disclaimer. Link only to widelkiplacowe.pl and the official sources in the result.
+8. Pass on the disclaimer. Cite each figure with the links in the result.
 
 The tools cover Poland only. For other countries, say so and don't call them.
