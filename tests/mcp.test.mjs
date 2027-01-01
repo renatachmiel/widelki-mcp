@@ -6618,3 +6618,15 @@ test('Indexed region lookup, single-region wrapper short-circuit, error preceden
   assert.equal(unresolvedCueEnv.data.intent, 'clarify_region');
   assert.match(unresolvedCueEnv.explanation, /Zakopanem/);
 });
+
+test('asystent and staff at the end of a query are not read as an unknown work place', async () => {
+  for (const query of [
+    'lekarz asystent', 'pielęgniarka asystent', 'księgowa asystent',
+    'nurse staff', 'architect staff', 'developer staff',
+  ]) {
+    const { envelope } = await callToolHttp('find_occupation', { query });
+    assert.notEqual(envelope.data.intent, 'clarify_region', query);
+    assert.equal(envelope.data.detectedContext.level, 'typical', query);
+    assert.ok(envelope.data.matches.length > 0, query);
+  }
+});

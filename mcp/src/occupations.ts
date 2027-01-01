@@ -1018,6 +1018,10 @@ const LEVEL_RX: [LevelKey, RegExp][] = [
   ['junior', new RegExp(`\\b(junior|jr|mlodszy|mlodsza|mlodszej|mlodszego|poczatkujacy|poczatkujaca|entry[ -]level|${SHARED_WORK_STEMS.internship}ysta|${SHARED_WORK_STEMS.internship}ystka|${SHARED_WORK_STEMS.internship}|intern|internship|trainee|praktykant|praktykantka|praktykantki|absolwent|absolwentka|absolwentki)\\b`)],
   ['mid', /\b(mid|regular|samodzielny|samodzielna|samodzielnej|samodzielnego)\b/],
 ];
+// Title words that carry no level but still must not be read as an unknown work place ("lekarz asystent", "nurse staff").
+const NON_PLACE_TITLE_WORD_RX = /\b(?:staff|asystent)\b/;
+const isLevelOrTitleWord = (key: string): boolean =>
+  LEVEL_RX.some(([, pattern]) => pattern.test(key)) || NON_PLACE_TITLE_WORD_RX.test(key);
 const LEVEL_STRIP_RX = new RegExp(LEVEL_RX.map(([, rx]) => rx.source).join('|'), 'g');
 const CODE_LABEL_STRIP_RX = /\b(?:kod(?:u)?|grup(?:a|y|ie)|gus|kzis|code|group|zawod(?:u|owa|owej))\b/g;
 const AMOUNT_CUE_RX = /\b(?:brutto|netto|gross|net|na rek[ei]|na rece|na rok|miesieczn\w*|monthly|per month|m-c|msc|roczn\w*|yearly|annually|annual|per year)\b/;
@@ -1742,7 +1746,7 @@ function unresolvedWorkPlaceSpans(query: string): UnresolvedWorkPlaceSpan[] {
       || (!fromComparison && ORIGIN_PLACE_CUE.test(cue[0]) && !explicitLocation
         && !isKnownUnmappedPlace(key))
       || (!explicitLocation && (isNonPlaceContext(key, label) || isPayOrQueryWord(key)
-        || LEVEL_RX.some(([, pattern]) => pattern.test(key))
+        || isLevelOrTitleWord(key)
         || (isTechTerm(key) && isTechContextForRole(key, matchedOccupationCodes(prefix)))
         || (!fromComparison && isCueInsideRegisteredPhrase(prefix, norm(cue[0]), labelNorm, getFullPhraseCandidates))))
       || isEmployerPlace(employerTail(query, start))) return;
@@ -1780,7 +1784,7 @@ function unresolvedWorkPlaceSpans(query: string): UnresolvedWorkPlaceSpan[] {
     const key = norm(barePlace);
     const roleBefore = prefix.endsWith(' ' + key) && endsWithPhrase(prefix.slice(0, -(key.length + 1)), key);
     if ((roleBefore || /^\p{Lu}/u.test(barePlace)) && !isNonPlaceContext(key, barePlace) && !isPayOrQueryWord(key)
-      && !LEVEL_RX.some(([, pattern]) => pattern.test(key))
+      && !isLevelOrTitleWord(key)
       && !endsWithPhrase(prefix)
       && !hints.some(({ label }) => norm(label) === key)) {
       hints.push({ label: barePlace, start: left.length - barePlace.length, end: left.length });
@@ -1806,7 +1810,7 @@ function unresolvedWorkPlaceSpans(query: string): UnresolvedWorkPlaceSpan[] {
         && !isPayOrQueryWord(key)
         && !isBareNonPlaceToken(label, key, roleCodes)
         && !matchedLocations(key).length
-        && !LEVEL_RX.some(([, pattern]) => pattern.test(key))
+        && !isLevelOrTitleWord(key)
         && !startsWithPhrase(key)
         && !sharesRoleCode
         && !isEmployerPlace(employerTail(query, paren.index))
@@ -1835,7 +1839,7 @@ function unresolvedWorkPlaceSpans(query: string): UnresolvedWorkPlaceSpan[] {
         if (!isNonPlaceContext(key, tail) && !isTechContextForRole(key, roleCodes)
           && !isPayOrQueryWord(key) && !isBareNonPlaceToken(tail, key, roleCodes)
           && !matchedLocations(key).length
-          && !LEVEL_RX.some(([, pattern]) => pattern.test(key))
+          && !isLevelOrTitleWord(key)
           && !sharesRoleCode
           && !matchesMultiWordPhraseEndingWith(shortQuery, key)) {
           hints.push({ label: tail, start: shortQuery.length - tail.length, end: shortQuery.length });
