@@ -1669,6 +1669,12 @@ test('MCP resolves pay words, tech stacks, specialisations and workplaces withou
     assert.equal(envelope.data.ambiguous, false, query);
     const parsedUrl = new URL(envelope.url);
     assert.equal(parsedUrl.pathname + parsedUrl.hash, expectedPath, query);
+    if (expectedPath.startsWith('/srednia-krajowa/')) {
+      assert.equal(envelope.source.sources[0].checked, UPDATED, `${query}: expected checked === UPDATED`);
+      assert.equal(envelope.asOfDate, UPDATED, `${query}: expected asOfDate === UPDATED`);
+    } else {
+      assert.equal(envelope.source.sources[0].checked, '2026-12-06', `${query}: regional BDL checked date stays unchanged`);
+    }
   }
 
   for (const query of ['lekarz USA', 'nurse UK']) {
@@ -2045,6 +2051,17 @@ test('Occupation pay handles conflicting identifiers, statutory roles, source da
     assert.equal(offEnv.ratesYear, Number(yearMatch[1]), `${off.slug}: ratesYear must match payTable.heading year`);
     if (off.slug === 'sedzia' || off.slug === 'prokurator') {
       assert.equal(offEnv.ratesYear, 2027, `${off.slug}: expected 2027 ratesYear`);
+    }
+    if (['prezydent', 'posel', 'premier', 'minister', 'senator', 'wojewoda', 'kurator-sadowy'].includes(off.slug)) {
+      assert.equal(off.checked, '2027-01-01', `${off.slug}: expected 2027-01-01 checked date`);
+      assert.ok(
+        offEnv.source.sources.some((s) => s.url === 'https://api.sejm.gov.pl/sejm/term10/processes/3150/attachment/3150_u.pdf'),
+        `${off.slug}: expected 2027 budget law source URL`,
+      );
+      assert.ok(
+        offEnv.source.sources.some((s) => /DU\/2026\/62/.test(s.url)),
+        `${off.slug}: expected 2026 budget law source URL to remain`,
+      );
     }
   }
   const { envelope: judgeBoth } = await callToolHttp('get_occupation_salary', { slug: 'sedzia', code: '261' });
