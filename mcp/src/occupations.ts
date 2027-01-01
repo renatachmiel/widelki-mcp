@@ -1014,20 +1014,20 @@ const PAY_WORDING_RX = /\b(?:pensj\w*|wynagrodzen\w*|zarobk\w*|plac[aeoy]|zarabi
 const CITIES: Record<string, string[]> = {
   warszawa: ['warszawa', 'warszawie', 'warszawy', 'warsaw', 'praga-polnoc', 'pradze-polnoc', 'pragi-polnoc', 'praga-poludnie', 'pradze-poludnie', 'pragi-poludnie', 'piaseczno', 'piasecznie', 'piaseczna', 'pruszkow', 'pruszkowie', 'pruszkowa', 'legionowo', 'legionowie', 'legionowa', 'otwock', 'otwocku', 'otwocka', 'grodzisk mazowiecki', 'grodzisku mazowieckim', 'grodziska mazowieckiego'],
   'mazowieckie-reg': ['radom', 'radomiu', 'radomia', 'plock', 'plocku', 'plocka', 'siedlce', 'siedlcach', 'siedlec', 'ostroleka', 'ostrolece', 'ostroleki', 'ciechanow', 'ciechanowie', 'ciechanowa'],
-  'małopolskie': ['krakow', 'krakowie', 'krakowa', 'cracow', 'tarnow', 'tarnowie', 'tarnowa', 'nowy sacz', 'nowym saczu', 'nowego sacza', 'malopolska', 'malopolsce', 'malopolski', 'malopolskie'],
-  'dolnośląskie': ['wroclaw', 'wroclawiu', 'wroclawia', 'legnica', 'legnicy', 'walbrzych', 'walbrzychu', 'walbrzycha', 'jelenia gora', 'jeleniej gorze', 'jeleniej gory', 'sroda slaska', 'srodzie slaskiej', 'srody slaskiej', 'dolnoslaskie', 'dolny slask', 'dolnym slasku', 'dolnego slaska'],
-  wielkopolskie: ['poznan', 'poznaniu', 'poznania', 'kalisz', 'kaliszu', 'kalisza', 'konin', 'koninie', 'konina', 'pila', 'pile', 'leszno', 'lesznie', 'leszna', 'tarnowo podgorne', 'tarnowie podgornym', 'tarnowa podgornego', 'wielkopolska', 'wielkopolsce', 'wielkopolski', 'wielkopolskie'],
-  pomorskie: ['gdansk', 'gdansku', 'gdanska', 'gdynia', 'gdyni', 'sopot', 'sopocie', 'sopotu', 'trojmiasto', 'trojmiescie', 'trojmiasta', 'tricity', 'tri-city', 'slupsk', 'slupsku', 'slupska', 'pomorze', 'pomorzu', 'pomorza', 'pomorskie'],
+  'małopolskie': ['krakow', 'krakowie', 'krakowa', 'cracow', 'tarnow', 'tarnowie', 'tarnowa', 'nowy sacz', 'nowym saczu', 'nowego sacza', 'malopolskie'],
+  'dolnośląskie': ['wroclaw', 'wroclawiu', 'wroclawia', 'legnica', 'legnicy', 'walbrzych', 'walbrzychu', 'walbrzycha', 'jelenia gora', 'jeleniej gorze', 'jeleniej gory', 'sroda slaska', 'srodzie slaskiej', 'srody slaskiej', 'dolnoslaskie'],
+  wielkopolskie: ['poznan', 'poznaniu', 'poznania', 'kalisz', 'kaliszu', 'kalisza', 'konin', 'koninie', 'konina', 'pila', 'pile', 'leszno', 'lesznie', 'leszna', 'tarnowo podgorne', 'tarnowie podgornym', 'tarnowa podgornego', 'wielkopolskie'],
+  pomorskie: ['gdansk', 'gdansku', 'gdanska', 'gdynia', 'gdyni', 'sopot', 'sopocie', 'sopotu', 'tricity', 'tri-city', 'slupsk', 'slupsku', 'slupska', 'pomorskie'],
   'łódzkie': ['lodz', 'lodzi', 'piotrkow', 'piotrkowie', 'piotrkowa', 'pabianice', 'pabianicach', 'pabianic', 'lodzkie'],
-  'śląskie': ['katowice', 'katowicach', 'katowic', 'gliwice', 'gliwicach', 'gliwic', 'zabrze', 'zabrzu', 'zabrza', 'bytom', 'bytomiu', 'bytomia', 'sosnowiec', 'sosnowcu', 'sosnowca', 'tychy', 'tychach', 'tychow', 'bielsko-biala', 'bielsku-bialej', 'bielska-bialej', 'bielsko', 'bielsku', 'bielska', 'rybnik', 'rybniku', 'rybnika', 'czestochowa', 'czestochowie', 'czestochowy', 'slask', 'slasku', 'slaska', 'slaskie'],
-  lubelskie: ['lublin', 'lublinie', 'lublina', 'zamosc', 'zamosciu', 'zamoscia', 'chelm', 'chelmie', 'chelma', 'opole lubelskie', 'opolu lubelskim', 'opola lubelskiego', 'lubelszczyzna', 'lubelszczyznie', 'lubelszczyzny', 'lubelskie'],
-  podlaskie: ['bialystok', 'bialymstoku', 'bialegostoku', 'suwalki', 'suwalkach', 'suwalk', 'lomza', 'lomzy', 'bielsk podlaski', 'bielsku podlaskim', 'bielska podlaskiego', 'podlasie', 'podlasiu', 'podlasia', 'podlaskie'],
-  podkarpackie: ['rzeszow', 'rzeszowie', 'rzeszowa', 'przemysl', 'przemyslu', 'przemysla', 'krosno', 'krosnie', 'mielec', 'mielcu', 'mielca', 'podkarpacie', 'podkarpaciu', 'podkarpacia', 'podkarpackie'],
-  zachodniopomorskie: ['szczecin', 'szczecinie', 'szczecina', 'koszalin', 'koszalinie', 'koszalina', 'pomorze zachodnie', 'pomorzu zachodnim', 'pomorza zachodniego', 'kalisz pomorski', 'kaliszu pomorskim', 'kalisza pomorskiego', 'zachodniopomorskie'],
+  'śląskie': ['katowice', 'katowicach', 'katowic', 'gliwice', 'gliwicach', 'gliwic', 'zabrze', 'zabrzu', 'zabrza', 'bytom', 'bytomiu', 'bytomia', 'sosnowiec', 'sosnowcu', 'sosnowca', 'tychy', 'tychach', 'tychow', 'bielsko-biala', 'bielsku-bialej', 'bielska-bialej', 'bielsko', 'bielsku', 'bielska', 'rybnik', 'rybniku', 'rybnika', 'czestochowa', 'czestochowie', 'czestochowy', 'slaskie'],
+  lubelskie: ['lublin', 'lublinie', 'lublina', 'zamosc', 'zamosciu', 'zamoscia', 'chelm', 'chelmie', 'chelma', 'opole lubelskie', 'opolu lubelskim', 'opola lubelskiego', 'lubelskie'],
+  podlaskie: ['bialystok', 'bialymstoku', 'bialegostoku', 'suwalki', 'suwalkach', 'suwalk', 'lomza', 'lomzy', 'bielsk podlaski', 'bielsku podlaskim', 'bielska podlaskiego', 'podlaskie'],
+  podkarpackie: ['rzeszow', 'rzeszowie', 'rzeszowa', 'przemysl', 'przemyslu', 'przemysla', 'krosno', 'krosnie', 'mielec', 'mielcu', 'mielca', 'podkarpackie'],
+  zachodniopomorskie: ['szczecin', 'szczecinie', 'szczecina', 'koszalin', 'koszalinie', 'koszalina', 'kalisz pomorski', 'kaliszu pomorskim', 'kalisza pomorskiego', 'zachodniopomorskie'],
   'kujawsko-pomorskie': ['bydgoszcz', 'bydgoszczy', 'torun', 'toruniu', 'torunia', 'wloclawek', 'wloclawku', 'wloclawka', 'grudziadz', 'grudziadzu', 'grudziadza', 'piotrkow kujawski', 'piotrkowie kujawskim', 'piotrkowa kujawskiego', 'kujawsko-pomorskie'],
   'świętokrzyskie': ['kielce', 'kielcach', 'kielc', 'swietokrzyskie'],
-  'warmińsko-mazurskie': ['olsztyn', 'olsztynie', 'olsztyna', 'elblag', 'elblagu', 'elblaga', 'warmia i mazury', 'warmii i mazurach', 'warmii i mazur', 'warminsko-mazurskie'],
-  opolskie: ['opole', 'opolu', 'opola', 'slask opolski', 'slasku opolskim', 'slaska opolskiego', 'opolskie'],
+  'warmińsko-mazurskie': ['olsztyn', 'olsztynie', 'olsztyna', 'elblag', 'elblagu', 'elblaga', 'warminsko-mazurskie'],
+  opolskie: ['opole', 'opolu', 'opola', 'opolskie'],
   lubuskie: ['zielona gora', 'zielonej gorze', 'zielonej gory', 'gorzow', 'gorzowie', 'gorzowa', 'gorzow wielkopolski', 'gorzowie wielkopolskim', 'gorzowa wielkopolskiego', 'krosno odrzanskie', 'krosnie odrzanskim', 'krosna odrzanskiego', 'bytom odrzanski', 'bytomiu odrzanskim', 'bytomia odrzanskiego', 'lubuskie'],
 };
 
@@ -1066,14 +1066,51 @@ const VOIVODESHIP_ALIASES: [string, string][] = VOIVODESHIPS.flatMap((slug) => {
 });
 const MAZOVIA_ALIASES: [string, string][] = ['mazowsze', 'mazowszu', 'mazowsza', 'masovia', 'mazovia', 'masovian', 'mazovian']
   .map((alias) => [alias, 'mazowieckie'] as [string, string]);
-const MACRO_REGION_ALIASES = ['malopolska', 'dolny slask', 'wielkopolska', 'slask'] as const;
+const MACRO_REGION_ALIASES: [string, string][] = [
+  ['malopolska', 'małopolskie'],
+  ['malopolsce', 'małopolskie'],
+  ['malopolski', 'małopolskie'],
+  ['dolny slask', 'dolnośląskie'],
+  ['dolnym slasku', 'dolnośląskie'],
+  ['dolnego slaska', 'dolnośląskie'],
+  ['wielkopolska', 'wielkopolskie'],
+  ['wielkopolsce', 'wielkopolskie'],
+  ['wielkopolski', 'wielkopolskie'],
+  ['trojmiasto', 'pomorskie'],
+  ['trojmiescie', 'pomorskie'],
+  ['trojmiasta', 'pomorskie'],
+  ['pomorze', 'pomorskie'],
+  ['pomorzu', 'pomorskie'],
+  ['pomorza', 'pomorskie'],
+  ['slask', 'śląskie'],
+  ['slasku', 'śląskie'],
+  ['slaska', 'śląskie'],
+  ['lubelszczyzna', 'lubelskie'],
+  ['lubelszczyznie', 'lubelskie'],
+  ['lubelszczyzny', 'lubelskie'],
+  ['podlasie', 'podlaskie'],
+  ['podlasiu', 'podlaskie'],
+  ['podlasia', 'podlaskie'],
+  ['podkarpacie', 'podkarpackie'],
+  ['podkarpaciu', 'podkarpackie'],
+  ['podkarpacia', 'podkarpackie'],
+  ['pomorze zachodnie', 'zachodniopomorskie'],
+  ['pomorzu zachodnim', 'zachodniopomorskie'],
+  ['pomorza zachodniego', 'zachodniopomorskie'],
+  ['warmia i mazury', 'warmińsko-mazurskie'],
+  ['warmii i mazurach', 'warmińsko-mazurskie'],
+  ['warmii i mazur', 'warmińsko-mazurskie'],
+  ['slask opolski', 'opolskie'],
+  ['slasku opolskim', 'opolskie'],
+  ['slaska opolskiego', 'opolskie'],
+];
 const REGION_QUALIFIER_PHRASES = new Set(
   [
     ...VOIVODESHIP_ALIASES,
     ...ENGLISH_REGIONS,
     ...MAZOVIA_ALIASES,
     ['mazowieckie-reg', 'mazowieckie-reg'] as const,
-    ...MACRO_REGION_ALIASES.map((alias) => [alias, alias] as const),
+    ...MACRO_REGION_ALIASES,
   ].flatMap(withSpacedVariant).map(([alias]) => alias),
 );
 const REGION_ALIASES = new Map(
@@ -1082,6 +1119,7 @@ const REGION_ALIASES = new Map(
     ...ENGLISH_REGIONS,
     ...VOIVODESHIP_ALIASES,
     ...MAZOVIA_ALIASES,
+    ...MACRO_REGION_ALIASES,
     ['mazowieckie-reg', 'mazowieckie-reg'] as const,
     ...['polska', 'polsce', 'polski', 'poland'].map((alias) => [alias, 'polska'] as const),
   ].flatMap(withSpacedVariant),
@@ -1859,6 +1897,7 @@ function workLocationQuestion(polish: boolean, unknown: string[], known: Request
 
 const CITY_WORDS = new Set([
   ...Object.values(CITIES).flat().join(' ').split(' '),
+  ...MACRO_REGION_ALIASES.map(([alias]) => alias).join(' ').split(' '),
   'polska', 'polsce', 'polski', 'polskie', 'polskiego', 'poland', 'polish',
 ]);
 
