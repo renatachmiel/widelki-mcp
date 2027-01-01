@@ -1446,6 +1446,10 @@ function comparisonLocations(query: string, matches: ReturnType<typeof matchedLo
   if (!explicitConnected && !explicit && !punctuationConnected) return [];
   if (punctuationConnected) {
     const nonPolandRegions = new Set(matches.filter(({ region }) => region !== 'polska').map(({ region }) => region));
+    // "Warszawa, mazowieckie" is a city with its own voivodeship, even though the city has a separate data region.
+    if (nonPolandRegions.size === 2 && (nonPolandRegions.has('warszawa') || nonPolandRegions.has('mazowieckie-reg'))) {
+      nonPolandRegions.delete('mazowieckie');
+    }
     const hasQualifierOrPoland = matches.some(({ phrase, region }) =>
       region === 'polska' || REGION_QUALIFIER_PHRASES.has(phrase));
     if (nonPolandRegions.size <= 1 && hasQualifierOrPoland) return [];
@@ -1849,6 +1853,9 @@ function unresolvedWorkPlaceSpans(query: string, includePunctuationComparison = 
     const key = labelNorm.replace(/^(?:calym|calej|calego|caly|the) /, '');
     const prefix = precomputed ? precomputed.prefix : norm(query.slice(0, cue.index));
     if (!key || !/^\p{L}/u.test(label)
+      // A comma or dash after a city usually adds a district, address or job detail ("Warszawa, Mokotów",
+      // "Warszawa, ul. Puławska", "Warszawa, po studiach"), so only a known place counts as a second location.
+      || (isPunctCue && !explicitLocation && !isKnownUnmappedPlace(key))
       || (isPunctCue && (key === 'pl' || /^praca (?:zdaln\w*|hybryd\w*|stacjonarn\w*)$/.test(key)))
       || (!fromComparison && ORIGIN_PLACE_CUE.test(cue[0]) && !explicitLocation
         && !isKnownUnmappedPlace(key))
@@ -1889,6 +1896,8 @@ function unresolvedWorkPlaceSpans(query: string, includePunctuationComparison = 
     if (!startsWithLocation(right)
       || isEmployerPlace(employerTail(left, left.length - barePlace.length))) continue;
     const key = norm(barePlace);
+    // "Nowa Huta, Kraków" is a district with its city.
+    if (PUNCT_COMPARISON_CUE.test(cue[0]) && !isKnownUnmappedPlace(key)) continue;
     const roleBefore = prefix.endsWith(' ' + key) && endsWithPhrase(prefix.slice(0, -(key.length + 1)), key);
     if ((roleBefore || /^\p{Lu}/u.test(barePlace)) && !isNonPlaceContext(key, barePlace) && !isPayOrQueryWord(key)
       && !isLevelOrTitleWord(key)

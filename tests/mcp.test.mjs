@@ -6713,3 +6713,28 @@ test('find_occupation handles comma, spaced-dash, and repeated-preposition locat
     assert.deepEqual(envelope.nextSteps.map(({ arguments: args }) => args.region), expectedRegions, query);
   }
 });
+
+test('punctuation after a city keeps one region for its voivodeship, districts, addresses and job details', async () => {
+  for (const [query, expectedRegion] of [
+    ['programista Warszawa, mazowieckie', 'warszawa'],
+    ['kierowca C+E Warszawa, mazowieckie', 'warszawa'],
+    ['programista Radom, mazowieckie', 'mazowieckie-reg'],
+    ['programista Warszawa, ul. Puławska', 'warszawa'],
+    ['programista Warszawa, Mokotów', 'warszawa'],
+    ['programista Nowa Huta, Kraków', 'małopolskie'],
+    ['programista w Warszawie, ulga dla młodych', 'warszawa'],
+    ['programista w Warszawie, po studiach', 'warszawa'],
+    ['kierowca w Warszawie, prawo jazdy kat. C', 'warszawa'],
+    ['software engineer in Warsaw, under 26', 'warszawa'],
+    ['programista w Krakowie w Małopolsce', 'małopolskie'],
+    ['programista w Gdańsku w Trójmieście', 'pomorskie'],
+  ]) {
+    const { envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(envelope.data.intent, undefined, query);
+    assert.equal(envelope.data.detectedContext.region, expectedRegion, query);
+  }
+  for (const query of ['programista Zakopane, Kraków', 'programista w Krakowie, w Pcimiu']) {
+    const { envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(envelope.data.intent, 'clarify_region', query);
+  }
+});
