@@ -1080,7 +1080,7 @@ const AMOUNT_CUE_RX = /\b(?:brutto|netto|gross|net|na rek[ei]|na rece|na rok|mie
 const PAY_WORDING_RX = /\b(?:pensj\w*|wynagrodzen\w*|zarobk\w*|plac[aeoy]|zarabia|sredni\w*|przecietn\w*|median\w*|pay|earnings|wages?|salar(?:y|ies)|average|mean)\b/;
 
 const CITIES: Record<string, string[]> = {
-  warszawa: ['warszawa', 'warszawie', 'warszawy', 'warsaw', 'praga-polnoc', 'pradze-polnoc', 'pragi-polnoc', 'praga-poludnie', 'pradze-poludnie', 'pragi-poludnie', 'piaseczno', 'piasecznie', 'piaseczna', 'pruszkow', 'pruszkowie', 'pruszkowa', 'legionowo', 'legionowie', 'legionowa', 'otwock', 'otwocku', 'otwocka', 'grodzisk mazowiecki', 'grodzisku mazowieckim', 'grodziska mazowieckiego'],
+  warszawa: ['warszawa', 'warszawie', 'warszawy', 'warsaw', 'piaseczno', 'piasecznie', 'piaseczna', 'pruszkow', 'pruszkowie', 'pruszkowa', 'legionowo', 'legionowie', 'legionowa', 'otwock', 'otwocku', 'otwocka', 'grodzisk mazowiecki', 'grodzisku mazowieckim', 'grodziska mazowieckiego'],
   'mazowieckie-reg': ['radom', 'radomiu', 'radomia', 'plock', 'plocku', 'plocka', 'siedlce', 'siedlcach', 'siedlec', 'ostroleka', 'ostrolece', 'ostroleki', 'ciechanow', 'ciechanowie', 'ciechanowa'],
   'małopolskie': ['krakow', 'krakowie', 'krakowa', 'cracow', 'tarnow', 'tarnowie', 'tarnowa', 'nowy sacz', 'nowym saczu', 'nowego sacza', 'malopolskie'],
   'dolnośląskie': ['wroclaw', 'wroclawiu', 'wroclawia', 'legnica', 'legnicy', 'walbrzych', 'walbrzychu', 'walbrzycha', 'jelenia gora', 'jeleniej gorze', 'jeleniej gory', 'sroda slaska', 'srodzie slaskiej', 'srody slaskiej', 'dolnoslaskie'],
@@ -1205,12 +1205,21 @@ function getRegionIndex(): RegionIndex {
   });
   const mazoviaAliases: [string, string][] = ['mazowsze', 'mazowszu', 'mazowsza', 'masovia', 'mazovia', 'masovian', 'mazovian']
     .map((alias) => [alias, 'mazowieckie'] as [string, string]);
+  const warsawDistrictAliases: [string, string][] = [
+    'praga-polnoc',
+    'pradze-polnoc',
+    'pragi-polnoc',
+    'praga-poludnie',
+    'pradze-poludnie',
+    'pragi-poludnie',
+  ].map((alias) => [alias, 'warszawa'] as [string, string]);
 
   const regionQualifierPhrases = new Set(
     [
       ...voivodeshipAliases,
       ...ENGLISH_REGIONS,
       ...mazoviaAliases,
+      ...warsawDistrictAliases,
       ['mazowieckie-reg', 'mazowieckie-reg'] as const,
       ...MACRO_REGION_ALIASES,
     ].flatMap(withSpacedVariant).map(([alias]) => alias),
@@ -1221,6 +1230,7 @@ function getRegionIndex(): RegionIndex {
       ...ENGLISH_REGIONS,
       ...voivodeshipAliases,
       ...mazoviaAliases,
+      ...warsawDistrictAliases,
       ...MACRO_REGION_ALIASES,
       ['mazowieckie-reg', 'mazowieckie-reg'] as const,
       ...['polska', 'polsce', 'polski', 'poland'].map((alias) => [alias, 'polska'] as const),
@@ -1255,6 +1265,7 @@ function getRegionIndex(): RegionIndex {
 
   const cityWords = new Set([
     ...Object.values(CITIES).flat().join(' ').split(' '),
+    ...warsawDistrictAliases.flatMap(withSpacedVariant).map(([alias]) => alias).join(' ').split(' '),
     ...MACRO_REGION_ALIASES.map(([alias]) => alias).join(' ').split(' '),
     'polska', 'polsce', 'polski', 'polskie', 'polskiego', 'poland', 'polish',
   ]);
@@ -2860,16 +2871,19 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
     return /(?:^|\s)(?:miescie|miasto|miasta|miejscowosci|miejscowosc|wsi|wies|gminie|gminy|gmina|powiecie|powiatu|powiat|city of|the city of|the region of)\s+$/.test(beforeNorm)
       || /(?:^|[\s,(])(?:miejsce pracy|miasto|work location|city)\s*:\s*$/iu.test(beforeRaw);
   })();
-  // "na Krzykach we Wrocławiu": a district directly followed by its city. Any other unknown place next to
-  // a known city ("w Pcimiu, pracodawca Kraków") still needs a question.
+  // "na Krzykach we Wrocławiu" or "we Wrocławiu na Krzykach": a district directly paired with its city.
+  // Any other unknown place next to a known city ("w Pcimiu, pracodawca Kraków", "w Krakowie, w Pcimiu") still needs a question.
   const isDistrictOfKnownCity = (): boolean => {
     const unknownSpan = resolveUnknownPlaceSpan(query, qNorm, unknownPlaceSpans[0]);
     // "w Pcimiu a w Krakowie" names two places, so the trailing conjunction rules out a district.
     if (!unknownSpan || /\sa$/.test(unknownSpan.phrase)) return false;
     const unknownEnd = unknownSpan.index + unknownSpan.phrase.length;
-    return locations.some(({ index, phrase, region }) =>
-      region !== 'polska' && !regionQualifierPhrases.has(phrase) && index > unknownEnd
-      && /^\s+(?:we?|in)\s+$/.test(qNorm.slice(unknownEnd, index)));
+    return locations.some(({ index, phrase, region }) => {
+      if (region === 'polska' || regionQualifierPhrases.has(phrase)) return false;
+      if (index > unknownEnd && /^\s+(?:we?|in)\s+$/.test(qNorm.slice(unknownEnd, index))) return true;
+      const cityEnd = index + phrase.length;
+      return cityEnd < unknownSpan.index && /^\s+na\s+$/.test(qNorm.slice(cityEnd, unknownSpan.index));
+    });
   };
   const explicitBroaderScope = !hasComparisonCue && unknownPlaces.length === 1 && (
     locations.some(({ index, phrase, region }) =>
