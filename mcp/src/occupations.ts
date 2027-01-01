@@ -1337,6 +1337,12 @@ function matchMazoviaScope(query: string) {
   return null;
 }
 
+interface UnresolvedWorkPlaceSpan {
+  label: string;
+  start: number;
+  end: number;
+}
+
 function stripLocationSpans(text: string, spans: readonly { index: number; phrase: string }[]): string {
   return [...spans]
     .sort((a, b) => b.index - a.index)
@@ -1345,6 +1351,39 @@ function stripLocationSpans(text: string, spans: readonly { index: number; phras
         remaining.slice(0, index) + ' ' + remaining.slice(index + phrase.length),
       text,
     );
+}
+
+function findWordBoundedSpan(text: string, phrase: string, fromIndex = 0): { index: number; phrase: string } | null {
+  if (!phrase) return null;
+  let pos = Math.max(0, fromIndex);
+  while ((pos = text.indexOf(phrase, pos)) !== -1) {
+    const beforeOk = pos === 0 || !WORD_CHAR.test(text[pos - 1]);
+    const end = pos + phrase.length;
+    const afterOk = end === text.length || !WORD_CHAR.test(text[end]);
+    if (beforeOk && afterOk) return { index: pos, phrase };
+    pos += 1;
+  }
+  return null;
+}
+
+function resolveUnknownPlaceSpan(
+  query: string,
+  qNorm: string,
+  span: UnresolvedWorkPlaceSpan | undefined,
+): { index: number; phrase: string } | null {
+  if (!span) return null;
+  const phrase = norm(span.label);
+  if (!phrase) return null;
+  const approxStart = span.start >= 0 ? norm(query.slice(0, span.start)).length : 0;
+  return findWordBoundedSpan(qNorm, phrase, approxStart)
+    ?? (approxStart > 0 ? findWordBoundedSpan(qNorm, phrase, 0) : null);
+}
+
+function spansOverlap(
+  a: { index: number; phrase: string },
+  b: { index: number; phrase: string },
+): boolean {
+  return a.index < b.index + b.phrase.length && b.index < a.index + a.phrase.length;
 }
 
 function findRegion(query: string, locations = matchedLocations(query)): { slug: string | null; phrase: string; index: number } {
@@ -1609,13 +1648,13 @@ function isCueInsideRegisteredPhrase(prefix: string, cueWord: string, labelNorm:
   return false;
 }
 
-function unresolvedWorkPlaces(query: string) {
+function unresolvedWorkPlaceSpans(query: string): UnresolvedWorkPlaceSpan[] {
   if (!query) return [];
   if (query.length > MAX_QUERY_LENGTH) {
     throw new ToolInputError(`Input must be at most ${MAX_QUERY_LENGTH} characters.`);
   }
   const fullNorm = norm(query);
-  const hints: { label: string; end: number }[] = [];
+  const hints: UnresolvedWorkPlaceSpan[] = [];
   const comparisons = [...query.matchAll(PLACE_COMPARISON)];
   function inspect(
     cue: RegExpMatchArray,
@@ -1651,7 +1690,9 @@ function unresolvedWorkPlaces(query: string) {
     ).replace(/^(?:calym|calej|calego|caly|the) /, '');
     if (tailKey !== key && startsWithLocation(tailKey)) return;
     const labelIndex = query.indexOf(label, start);
-    if (!hints.some((hint) => norm(hint.label) === key)) hints.push({ label, end: labelIndex + label.length });
+    if (!hints.some((hint) => norm(hint.label) === key)) {
+      hints.push({ label, start: labelIndex, end: labelIndex >= 0 ? labelIndex + label.length : start });
+    }
   }
   for (const cue of query.matchAll(PLACE_CUE)) inspect(cue);
   for (const cue of comparisons) {
@@ -1673,7 +1714,7 @@ function unresolvedWorkPlaces(query: string) {
       && !LEVEL_RX.some(([, pattern]) => pattern.test(key))
       && !endsWithPhrase(prefix)
       && !hints.some(({ label }) => norm(label) === key)) {
-      hints.push({ label: barePlace, end: left.length });
+      hints.push({ label: barePlace, start: left.length - barePlace.length, end: left.length });
     }
   }
   if (!hints.length) {
@@ -1701,7 +1742,12 @@ function unresolvedWorkPlaces(query: string) {
         && !sharesRoleCode
         && !isEmployerPlace(employerTail(query, paren.index))
         && !hints.some((hint) => norm(hint.label) === key)) {
-        hints.push({ label, end: paren.index + paren[0].length });
+        const labelIndex = query.indexOf(label, paren.index);
+        hints.push({
+          label,
+          start: labelIndex,
+          end: labelIndex >= 0 ? labelIndex + label.length : paren.index + paren[0].length,
+        });
       }
     }
   }
@@ -1723,7 +1769,7 @@ function unresolvedWorkPlaces(query: string) {
           && !LEVEL_RX.some(([, pattern]) => pattern.test(key))
           && !sharesRoleCode
           && !matchesMultiWordPhraseEndingWith(shortQuery, key)) {
-          hints.push({ label: tail, end: shortQuery.length });
+          hints.push({ label: tail, start: shortQuery.length - tail.length, end: shortQuery.length });
         }
       }
     }
@@ -1746,14 +1792,18 @@ function unresolvedWorkPlaces(query: string) {
           const roleAfter = startsWithPhrase(restNorm)
             || (restAfterLevel !== restNorm && startsWithPhrase(restAfterLevel));
           if (roleAfter) {
-            hints.push({ label: head, end: head.length });
+            hints.push({ label: head, start: 0, end: head.length });
             break;
           }
         }
       }
     }
   }
-  return hints.map(({ label }) => label);
+  return hints;
+}
+
+function unresolvedWorkPlaces(query: string): string[] {
+  return unresolvedWorkPlaceSpans(query).map(({ label }) => label);
 }
 
 // English/international alias tokens present in ALIASES/UNIFORMED_PHRASES/OFFICIAL_PHRASES
@@ -2424,7 +2474,8 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
     foreignPlaces.push(declaredCountry);
   }
   const compared = comparisonLocations(qNorm, locations);
-  const unknownPlaces = foreignPlaces.length || detectedRegion === null ? [] : unresolvedWorkPlaces(query);
+  const unknownPlaceSpans = foreignPlaces.length || detectedRegion === null ? [] : unresolvedWorkPlaceSpans(query);
+  const unknownPlaces = unknownPlaceSpans.map(({ label }) => label);
   const hasComparisonCue = compared.length > 1 || [...query.matchAll(PLACE_COMPARISON)].some((cue) => {
     const before = norm(query.slice(0, cue.index));
     const after = norm(workPlacePhrase(query.slice(cue.index + cue[0].length)));
@@ -2455,21 +2506,34 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
   const compatibleLocations =
     detectedRegion !== null &&
     locations.every(({ region }) => region === detectedRegion || region === 'polska');
-  const withoutKnownPlace = compared.length > 1
-    ? stripLocationSpans(qNorm, locations)
+  const resolvedUnknownPlaceSpan = explicitBroaderScope
+    ? resolveUnknownPlaceSpan(query, qNorm, unknownPlaceSpans[0])
+    : null;
+  const unknownPlaceSpan = resolvedUnknownPlaceSpan
+    && !locations.some((loc) => spansOverlap(loc, resolvedUnknownPlaceSpan))
+    ? resolvedUnknownPlaceSpan
+    : null;
+  const knownPlaceSpans = compared.length > 1
+    ? locations
     : compatibleLocations
-      ? stripLocationSpans(qNorm, locations.filter(({ region }) => region !== 'polska'))
+      ? locations.filter(({ region }) => region !== 'polska')
       : place && placeIndex >= 0 && detectedRegion !== 'polska'
-        ? qNorm.slice(0, placeIndex) + ' ' + qNorm.slice(placeIndex + place.length)
-        : qNorm;
-  const withoutPlace = explicitBroaderScope ? withoutKnownPlace.replace(norm(unknownPlaces[0]), ' ') : withoutKnownPlace;
+        ? [{ index: placeIndex, phrase: place }]
+        : [];
+  const placeSpans = unknownPlaceSpan
+    && !knownPlaceSpans.some((loc) => spansOverlap(loc, unknownPlaceSpan))
+    ? [...knownPlaceSpans, unknownPlaceSpan]
+    : knownPlaceSpans;
+  const withoutPlace = placeSpans.length ? stripLocationSpans(qNorm, placeSpans) : qNorm;
   const occupationQuery = withoutPlace.replace(REGIONAL_PAY_WORDS, ' ').replace(/\s+/g, ' ').trim();
 
   const median = /\bmedian(?:a|y|e|ie|owi)?\b/.test(qNorm);
   const average = /\b(?:sredni\w*|przecietn\w*|average|mean)\b/.test(qNorm);
-  const aggregateBase = compatibleLocations ? stripLocationSpans(qNorm, locations) : null;
-  const aggregateWithoutPlace = aggregateBase !== null
-    ? (explicitBroaderScope ? aggregateBase.replace(norm(unknownPlaces[0]), ' ') : aggregateBase)
+  const aggregateSpans = compatibleLocations
+    ? (unknownPlaceSpan ? [...locations, unknownPlaceSpan] : locations)
+    : null;
+  const aggregateWithoutPlace = aggregateSpans !== null
+    ? stripLocationSpans(qNorm, aggregateSpans)
     : null;
   const aggregateQuery = compared.length > 1
     ? occupationQuery.replace(/\b(?:czy|albo|lub|oraz|porownaj|porownanie|compare|vs|versus|and|or|a|kontra)\b/g, ' ')
