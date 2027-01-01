@@ -6089,3 +6089,110 @@ test('get_occupation_salary emits exact 4-decimal regionFactor values and preser
     assert.equal(bandEstimate.highGross, expectedHigh, `${regionSlug} highGross`);
   }
 });
+
+test('find_occupation resolves dual-role, bare specialisation, work-context, and district-plus-city queries without losing clarify_region guards', async () => {
+  // 1. Cross-GUS dual-role titles.
+  for (const query of [
+    'dekarz blacharz',
+    'sprzedawca kasjer',
+    'elektryk automatyk',
+    'kierowca magazynier',
+    'kucharz kelner',
+    'pielęgniarka położna',
+    'mechanik elektryk',
+    'stolarz cieśla',
+    'spawacz ślusarz',
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.notEqual(envelope.data.intent, 'clarify_region', query);
+    assert.equal(envelope.data.detectedContext.region, 'polska', query);
+    assert.ok(envelope.data.matches.length > 0, query);
+    assert.ok(envelope.nextSteps.length > 0, query);
+  }
+
+  // 2. Bare specialisations, gender-inclusive Polish adjectives, and domain acronyms.
+  for (const query of [
+    'fotograf ślubny',
+    'fryzjer męski',
+    'fryzjer damski',
+    'księgowa płacowa',
+    'kucharka śniadaniowa',
+    'architekt krajobrazu',
+    'lekarz POZ',
+    'doctor cardiologist',
+    'doctor surgeon',
+    'accountant payroll',
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.notEqual(envelope.data.intent, 'clarify_region', query);
+    assert.equal(envelope.data.detectedContext.region, 'polska', query);
+    assert.ok(envelope.data.matches.length > 0, query);
+    assert.ok(envelope.nextSteps.length > 0, query);
+  }
+
+  // 3. Prepositional work contexts (Polish and English, including role-compatible acronyms).
+  for (const query of [
+    'lekarz w trakcie specjalizacji',
+    'lekarz na dyżurze',
+    'pielęgniarka na dyżurze',
+    'księgowa w dziale księgowości',
+    'specjalista w dziale HR',
+    'prawnik w dziale prawnym',
+    'programista na własnej działalności',
+    'programista w średniej firmie',
+    'nauczyciel w podstawówce',
+    'lekarz w POZ',
+    'lekarz w NFZ',
+    'developer in a tech company',
+    'software engineer in SaaS',
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.notEqual(envelope.data.intent, 'clarify_region', query);
+    assert.equal(envelope.data.detectedContext.region, 'polska', query);
+    assert.ok(envelope.data.matches.length > 0, query);
+    assert.ok(envelope.nextSteps.length > 0, query);
+  }
+
+  // 4. City districts paired with a mapped Polish city resolve to the mapped city region.
+  for (const [query, expectedRegion] of [
+    ['programista na Pradze w Warszawie', 'warszawa'],
+    ['programista na Mokotowie w Warszawie', 'warszawa'],
+    ['programista na Woli w Warszawie', 'warszawa'],
+    ['programista na Kazimierzu w Krakowie', 'małopolskie'],
+    ['programista w Nowej Hucie w Krakowie', 'małopolskie'],
+    ['programista na Krzykach we Wrocławiu', 'dolnośląskie'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.notEqual(envelope.data.intent, 'clarify_region', query);
+    assert.equal(envelope.data.detectedContext.region, expectedRegion, query);
+    assert.ok(envelope.data.matches.length > 0, query);
+    assert.equal(envelope.data.matches[0]?.roleSlug, 'programista', query);
+    assert.ok(envelope.nextSteps.length > 0, query);
+  }
+
+  // 5. Negative controls: unmapped towns, cross-domain acronyms, and explicit locality prefixes still trigger clarify_region.
+  for (const query of [
+    'programista Zakopane',
+    'programista w Zakopanem',
+    'kierowca Jarocin',
+    'developer in Springfield',
+    'nurse PHP',
+    'programista w POZ',
+    'programista w NFZ',
+    'nurse in SaaS',
+    'programista w mieście Praga w Warszawie',
+    'programista w powiecie krakowskim w Krakowie',
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, 'clarify_region', query);
+    assert.equal(envelope.data.detectedContext.region, null, query);
+    assert.deepEqual(envelope.data.matches, [], query);
+    assert.deepEqual(envelope.nextSteps, [], query);
+  }
+});
+
