@@ -1,14 +1,18 @@
 // Stateless, read-only MCP Worker. Accept JSON-RPC on POST /mcp and POST /.
 
 import { SERVER_INSTRUCTIONS } from './instructions.ts';
-import { TOOLS, callMcpTool, toolInputFailure } from './tools.ts';
-import { ERROR_DISCLAIMER, MAX_KEY_LENGTH, ToolInputError, serviceProvenance, withUtm } from './envelope.ts';
+import { TOOLS, executeMcpTool, toolInputFailurePayload } from './tools.ts';
+import { ERROR_DISCLAIMER, MAX_KEY_LENGTH, SITE_ORIGIN, ToolInputError, serviceProvenance, withUtm } from './envelope.ts';
 
 export const SERVER_INFO = {
   name: 'widelkiplacowe-mcp',
   title: 'Widełki Płacowe – Polish salary data and net pay calculator',
-  version: '0.2.1',
+  version: '2.0.1',
+  icons: [{ src: `${SITE_ORIGIN}/img/widelki-ikona-512.png`, mimeType: 'image/png', sizes: ['512x512'] }],
 } as const;
+
+// Clients that look for a favicon on the connector's host get the site's icon.
+const FAVICON_PATHS = ['/favicon.ico', '/favicon.svg'];
 
 export const SUPPORTED_PROTOCOL_VERSIONS = [
   '2025-11-25',
@@ -104,8 +108,8 @@ function baseHeaders(protocolVersion: string = LATEST_PROTOCOL_VERSION): Record<
   };
 }
 
-function jsonResponse(body: unknown, status = 200, extraHeaders: Record<string, string> = {}): Response {
-  return new Response(JSON.stringify(body), {
+function rawJsonResponse(body: string, status = 200, extraHeaders: Record<string, string> = {}): Response {
+  return new Response(body, {
     status,
     headers: {
       ...baseHeaders(),
@@ -113,6 +117,19 @@ function jsonResponse(body: unknown, status = 200, extraHeaders: Record<string, 
       ...extraHeaders,
     },
   });
+}
+
+function jsonResponse(body: unknown, status = 200, extraHeaders: Record<string, string> = {}): Response {
+  return rawJsonResponse(JSON.stringify(body), status, extraHeaders);
+}
+
+function serializeToolCallRpc(
+  id: JsonRpcResponse['id'],
+  payload: Record<string, unknown>,
+  isError = false,
+): string {
+  const payloadJson = JSON.stringify(payload);
+  return `{"jsonrpc":"2.0","id":${JSON.stringify(id)},"result":{"content":[{"type":"text","text":${JSON.stringify(payloadJson)}}],"structuredContent":${payloadJson}${isError ? ',"isError":true' : ''}}}`;
 }
 
 function rpcError(id: string | number | null, code: number, message: string, details?: Record<string, unknown>): JsonRpcResponse {
@@ -173,7 +190,11 @@ function isJsonRpcResponse(msg: unknown): msg is JsonRpcResponse {
   return true;
 }
 
-function handleSingleMessage(msg: unknown): { response: JsonRpcResponse | null; negotiatedVersion?: string } {
+type SingleMessageResult =
+  | { response: JsonRpcResponse | null; rawJson?: undefined; negotiatedVersion?: string }
+  | { response?: undefined; rawJson: string; negotiatedVersion?: string };
+
+function handleSingleMessage(msg: unknown): SingleMessageResult {
   if (isJsonRpcResponse(msg)) {
     return { response: null };
   }
@@ -227,22 +248,12 @@ function handleSingleMessage(msg: unknown): { response: JsonRpcResponse | null; 
       }
       const toolName = rawToolName;
       try {
-        const outcome = callMcpTool(toolName, params?.arguments);
-        return {
-          response: {
-            jsonrpc: '2.0',
-            id,
-            result: outcome,
-          },
-        };
+        const payload = executeMcpTool(toolName, params?.arguments);
+        return { rawJson: serializeToolCallRpc(id, payload) };
       } catch (err) {
         if (err instanceof ToolInputError) {
           return {
-            response: {
-              jsonrpc: '2.0',
-              id,
-              result: toolInputFailure(toolName, params?.arguments, err.message),
-            },
+            rawJson: serializeToolCallRpc(id, toolInputFailurePayload(toolName, params?.arguments, err.message), true),
           };
         }
         const isUnknownTool = (err as { code?: unknown })?.code === -32602;
@@ -312,6 +323,10 @@ export default {
 
     if (method === 'OPTIONS') {
       return emptyResponse(204);
+    }
+
+    if (FAVICON_PATHS.includes(path) && (method === 'GET' || method === 'HEAD')) {
+      return emptyResponse(302, undefined, { Location: `${SITE_ORIGIN}${path}` });
     }
 
     const isMetadataPath = path === '/' || path === '/health';
@@ -440,21 +455,28 @@ export default {
     }
 
     if (Array.isArray(parsed)) {
-      const responses: JsonRpcResponse[] = [];
+      const serializedResponses: string[] = [];
       let negotiated: string = activeProtocol;
       for (const item of parsed) {
         const res = handleSingleMessage(item);
         if (res.negotiatedVersion) negotiated = res.negotiatedVersion;
-        if (res.response !== null) responses.push(res.response);
+        if (res.rawJson !== undefined) {
+          serializedResponses.push(res.rawJson);
+        } else if (res.response !== null) {
+          serializedResponses.push(JSON.stringify(res.response));
+        }
       }
-      if (responses.length === 0) {
+      if (serializedResponses.length === 0) {
         return emptyResponse(202, negotiated);
       }
-      return jsonResponse(responses, 200, { 'MCP-Protocol-Version': negotiated });
+      return rawJsonResponse(`[${serializedResponses.join(',')}]`, 200, { 'MCP-Protocol-Version': negotiated });
     }
 
     const single = handleSingleMessage(parsed);
     const negotiated = single.negotiatedVersion ?? activeProtocol;
+    if (single.rawJson !== undefined) {
+      return rawJsonResponse(single.rawJson, 200, { 'MCP-Protocol-Version': negotiated });
+    }
     if (single.response === null) {
       return emptyResponse(202, negotiated);
     }

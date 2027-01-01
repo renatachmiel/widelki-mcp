@@ -20,6 +20,7 @@ import {
   withContact,
   withUtm,
   type McpToolEnvelope,
+  type RatesYear,
   type SourceItem,
 } from './envelope.ts';
 import {
@@ -1075,7 +1076,7 @@ const CITIES: Record<string, string[]> = {
   'małopolskie': ['krakow', 'krakowie', 'krakowa', 'cracow', 'tarnow', 'tarnowie', 'tarnowa', 'nowy sacz', 'nowym saczu', 'nowego sacza', 'malopolska', 'malopolsce', 'malopolski', 'malopolskie'],
   'dolnośląskie': ['wroclaw', 'wroclawiu', 'wroclawia', 'legnica', 'legnicy', 'walbrzych', 'walbrzychu', 'walbrzycha', 'jelenia gora', 'jeleniej gorze', 'jeleniej gory', 'sroda slaska', 'srodzie slaskiej', 'srody slaskiej', 'dolnoslaskie', 'dolny slask', 'dolnym slasku', 'dolnego slaska'],
   wielkopolskie: ['poznan', 'poznaniu', 'poznania', 'kalisz', 'kaliszu', 'kalisza', 'konin', 'koninie', 'konina', 'pila', 'pile', 'leszno', 'lesznie', 'leszna', 'tarnowo podgorne', 'tarnowie podgornym', 'tarnowa podgornego', 'wielkopolska', 'wielkopolsce', 'wielkopolski', 'wielkopolskie'],
-  pomorskie: ['gdansk', 'gdansku', 'gdanska', 'gdynia', 'gdyni', 'sopot', 'sopocie', 'sopotu', 'trojmiasto', 'trojmiescie', 'trojmiasta', 'slupsk', 'slupsku', 'slupska', 'pomorze', 'pomorzu', 'pomorza', 'pomorskie'],
+  pomorskie: ['gdansk', 'gdansku', 'gdanska', 'gdynia', 'gdyni', 'sopot', 'sopocie', 'sopotu', 'trojmiasto', 'trojmiescie', 'trojmiasta', 'tricity', 'tri-city', 'slupsk', 'slupsku', 'slupska', 'pomorze', 'pomorzu', 'pomorza', 'pomorskie'],
   'łódzkie': ['lodz', 'lodzi', 'piotrkow', 'piotrkowie', 'piotrkowa', 'pabianice', 'pabianicach', 'pabianic', 'lodzkie'],
   'śląskie': ['katowice', 'katowicach', 'katowic', 'gliwice', 'gliwicach', 'gliwic', 'zabrze', 'zabrzu', 'zabrza', 'bytom', 'bytomiu', 'bytomia', 'sosnowiec', 'sosnowcu', 'sosnowca', 'tychy', 'tychach', 'tychow', 'bielsko-biala', 'bielsku-bialej', 'bielska-bialej', 'bielsko', 'bielsku', 'bielska', 'rybnik', 'rybniku', 'rybnika', 'czestochowa', 'czestochowie', 'czestochowy', 'slask', 'slasku', 'slaska', 'slaskie'],
   lubelskie: ['lublin', 'lublinie', 'lublina', 'zamosc', 'zamosciu', 'zamoscia', 'chelm', 'chelmie', 'chelma', 'opole lubelskie', 'opolu lubelskim', 'opola lubelskiego', 'lubelszczyzna', 'lubelszczyznie', 'lubelszczyzny', 'lubelskie'],
@@ -1092,16 +1093,22 @@ const CITIES: Record<string, string[]> = {
 const ENGLISH_REGIONS = [
   ['kuyavian-pomeranian', 'kujawsko-pomorskie'],
   ['warmian-masurian', 'warmińsko-mazurskie'],
+  ['west pomeranian', 'zachodniopomorskie'],
   ['west pomerania', 'zachodniopomorskie'],
   ['lower silesian', 'dolnośląskie'],
   ['lower silesia', 'dolnośląskie'],
+  ['upper silesian', 'śląskie'],
+  ['upper silesia', 'śląskie'],
   ['greater poland', 'wielkopolskie'],
   ['lesser poland', 'małopolskie'],
+  ['subcarpathian', 'podkarpackie'],
   ['subcarpathia', 'podkarpackie'],
   ['holy cross', 'świętokrzyskie'],
+  ['pomeranian', 'pomorskie'],
   ['pomerania', 'pomorskie'],
   ['silesian', 'śląskie'],
   ['silesia', 'śląskie'],
+  ['lubusz', 'lubuskie'],
 ] as const; // More specific phrases precede their overlapping aliases.
 
 function withSpacedVariant([alias, slug]: readonly [string, string]): [string, string][] {
@@ -1134,7 +1141,7 @@ function getRegionIndex(): RegionIndex {
     const stem = name.slice(0, -1);
     return [name, `${stem}m`, `${stem}ego`, `${name}m`].map((alias) => [alias, slug] as [string, string]);
   });
-  const mazoviaAliases: [string, string][] = ['mazowsze', 'mazowszu', 'mazowsza', 'masovia', 'mazovia', 'masovian']
+  const mazoviaAliases: [string, string][] = ['mazowsze', 'mazowszu', 'mazowsza', 'masovia', 'mazovia', 'masovian', 'mazovian']
     .map((alias) => [alias, 'mazowieckie'] as [string, string]);
 
   const regionQualifierPhrases = new Set(
@@ -2957,6 +2964,15 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
   });
 }
 
+function deriveStatutoryRatesYear(entry: Uniformed): RatesYear {
+  const match = entry.start.heading.match(/\b(20\d{2})\b/);
+  if (match) {
+    const year = Number(match[1]);
+    if (year === 2026 || year === 2027) return year;
+  }
+  return 2026;
+}
+
 function buildStatutoryResponse(
   entry: Uniformed,
   kind: 'statutory_uniformed' | 'statutory_official',
@@ -3005,7 +3021,7 @@ function buildStatutoryResponse(
   const canonicalUrl = withUtm(`/zarobki/${entry.slug}/`);
 
   return createEnvelope({
-    ratesYear: 2026, // The statutory tables use 2026 rates regardless of request date.
+    ratesYear: deriveStatutoryRatesYear(entry),
     data: {
       kind,
       type: 'statutory',

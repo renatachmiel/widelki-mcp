@@ -9,7 +9,11 @@ const mcpTransportUrl = endpoint.pathname.replace(/\/+$/, '') === ''
   : endpoint;
 const manifest = await import('../server.json', { with: { type: 'json' } });
 const expectedVersion = manifest.default.version;
-const expectedTools = ['calculate_net_pay', 'compare_contracts', 'find_occupation', 'get_occupation_salary'];
+const expectedTools = [
+  'adjust_pay_for_inflation', 'calculate_annual_leave', 'calculate_maternity_pay', 'calculate_net_pay',
+  'calculate_notice_period', 'calculate_overtime', 'calculate_severance', 'calculate_sick_pay',
+  'compare_contracts', 'find_occupation', 'get_occupation_salary',
+];
 const protocol = '2025-11-25';
 let id = 0;
 let rateLimitedUnits = 0;
@@ -272,7 +276,7 @@ assert.ok(
 );
 assert.ok(curatedPay.bandEstimate.midGross > pay.decilesIndexed.d5_median);
 
-const statutoryPay = await tool('get_occupation_salary', { slug: 'sedzia' }, 2026);
+const statutoryPay = await tool('get_occupation_salary', { slug: 'sedzia' }, 2027);
 assert.equal(statutoryPay.kind, 'statutory_official');
 assert.equal(statutoryPay.type, 'statutory');
 assert.equal(statutoryPay.slug, 'sedzia');
@@ -303,6 +307,22 @@ assert.ok(netOptions.deductionsAvgMonthly.ppkEmployee > 0);
 assert.ok(netOptions.firstMonthNet > net.firstMonthNet);
 await tool('calculate_net_pay', { amount: -1, year: 2027 }, 2027, true);
 await tool('calculate_net_pay', { amount: 10_000, year: 2027, unknownParam: true }, 2027, true);
+
+// Entitlement calculators (one call each, fixed 2027 results)
+const sick = await tool('calculate_sick_pay', { monthlyGross: 6_000, sickDays: 10, year: 2027 }, 2027);
+assert.equal(sick.dailySickPay, 138.06);
+const maternity = await tool('calculate_maternity_pay', { monthlyGross: 6_000, year: 2027 }, 2027);
+assert.equal(maternity.variant100Then70.maternityMonthlyTakeHome, 4_856.4);
+const leave = await tool('calculate_annual_leave', { yearsWorked: 6, education: 'general_secondary' }, null);
+assert.equal(leave.entitlement.daysThisYear, 26);
+const notice = await tool('calculate_notice_period', { contract: 'permanent', startedOn: '2024-01-01', deliveredOn: '2026-12-11' }, null);
+assert.equal(notice.contractEndsOn, '2027-03-31');
+const severance = await tool('calculate_severance', { type: 'redundancy', monthlyGross: 8_000, yearsWithEmployer: 5, year: 2027 }, 2027);
+assert.equal(severance.gross, 16_000);
+const extraHours = await tool('calculate_overtime', { monthlyGross: 6_000, month: 11, hours50: 10, year: 2027 }, 2027);
+assert.equal(extraHours.overtime.totalGross, 562.5);
+const adjusted = await tool('adjust_pay_for_inflation', { monthlyGross: 6_000, sinceYear: 2020 }, null);
+assert.ok(adjusted.grossToMatchPrices > 9_000);
 
 const contractsEnvelope = await toolEnvelope('compare_contracts', { gross: 10_000 }, currentRates);
 assert.ok(contractsEnvelope.data.uop.netAvgMonthly > 0);
@@ -345,8 +365,8 @@ assert.match(conflictErr.error, /gross.*employmentNet|employmentNet.*gross/i);
 
 await rpcError('tools/call', { name: 'unknown_tool_smoke_check', arguments: {} }, -32602);
 assert.ok(
-  rateLimitedUnits <= 25,
-  `Expected <= 25 rate-limited JSON-RPC units per smoke run, got ${rateLimitedUnits}`,
+  rateLimitedUnits <= 32,
+  `Expected <= 32 rate-limited JSON-RPC units per smoke run, got ${rateLimitedUnits}`,
 );
 console.log(
   `Smoke passed (${rateLimitedUnits} rate-limited JSON-RPC units): HTTP surfaces, protocol/transport validation, initialize, ping, tools/list, resources/list, prompts/list batch, ${names.join(', ')}, nextSteps round-trip, and error provenance.`,

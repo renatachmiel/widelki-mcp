@@ -74,9 +74,9 @@ test('Registry manifest describes the same version and only the hosted transport
   assert.equal(manifest.title, workerModule.SERVER_INFO.title);
   assert.equal(
     manifest.description,
-    'Polish salary data (GUS), payroll and net pay calculator: UoP, B2B, zlecenie. Zarobki, brutto netto.',
+    'Polish salary data and pay calculators: brutto netto, B2B, L4, urlop, wypowiedzenie, odprawa (GUS).',
   );
-  assert.equal(manifest.description.length, 100);
+  assert.ok(manifest.description.length <= 100);
   assert.deepEqual(manifest.remotes, [{ type: 'streamable-http', url: 'https://mcp.widelkiplacowe.pl/mcp' }]);
   assert.deepEqual(manifest.repository, {
     url: 'https://github.com/renatachmiel/widelki-mcp',
@@ -243,7 +243,7 @@ test('Streamable HTTP negotiation, JSON-RPC batches, protocol errors, and the 64
   const batchMixedBody = await batchMixed.json();
   assert.deepEqual(batchMixedBody.map(({ id }) => id), [201, 202, 203, 204]);
   assert.equal(batchMixedBody[0].id, 201);
-  assert.equal(batchMixedBody[1].result.tools.length, 4);
+  assert.equal(batchMixedBody[1].result.tools.length, 11);
   assert.deepEqual(batchMixedBody[0].result, {});
   assert.equal(batchMixedBody[2].result.isError, true);
   assertProvenance(batchMixedBody[2].result.structuredContent, 2027);
@@ -383,7 +383,9 @@ test('Streamable HTTP negotiation, JSON-RPC batches, protocol errors, and the 64
   assert.equal(healthRes.status, 200);
   const health = await healthRes.json();
   assertProvenance(health, null);
-  assert.deepEqual(health.tools, ['find_occupation', 'get_occupation_salary', 'calculate_net_pay', 'compare_contracts']);
+  assert.deepEqual(health.tools, ['find_occupation', 'get_occupation_salary', 'calculate_net_pay', 'compare_contracts',
+    'calculate_sick_pay', 'calculate_maternity_pay', 'calculate_annual_leave', 'calculate_notice_period', 'calculate_severance', 'calculate_overtime', 'adjust_pay_for_inflation',
+  ]);
   assert.equal(new URL(health.siteUrl).searchParams.get('utm_source'), 'mcp');
 
   const listBody = await (await mcpPost({ jsonrpc: '2.0', id: 303, method: 'tools/list' })).json();
@@ -483,12 +485,18 @@ test('Rate year follows the selected ruleset, including on errors, independently
       assert.ok(sources.includes(S.pit2027.url), '2027 response must cite pit2027 (Sejm print 3293)');
     }
     if (isComparison) {
+      assert.ok(sources.includes(S.bizHealth.url), `${year} ${b2bForm ?? 'unknown'} comparison must cite bizHealth`);
+      if (b2bForm === 'flat_rate') {
+        assert.ok(sources.includes(S.zusHealth.url), `${year} flat_rate comparison must cite zusHealth`);
+      } else {
+        assert.ok(!sources.includes(S.zusHealth.url), `${year} ${b2bForm ?? 'unknown'} comparison must not cite zusHealth`);
+      }
       if (year === 2027) {
         assert.ok(!sources.includes(S.zus2026.url), '2027 comparison must not cite zus2026');
         if (b2bForm === 'flat_tax') {
           assert.ok(sources.includes(S.healthDeduct2027.url), '2027 flat_tax comparison must cite healthDeduct2027');
         } else {
-          assert.ok(!sources.includes(S.healthDeduct2027.url), `2027 ${b2bForm} comparison must not cite healthDeduct2027`);
+          assert.ok(!sources.includes(S.healthDeduct2027.url), `2027 ${b2bForm ?? 'unknown'} comparison must not cite healthDeduct2027`);
         }
       } else {
         assert.ok(sources.includes(S.zus2026.url), '2026 comparison must cite zus2026');
@@ -512,8 +520,8 @@ test('Rate year follows the selected ruleset, including on errors, independently
   assert.equal(gus.data.rawDeciles2024.period, '2024-10');
   assert.equal(gus.data.netAndEmployerCostAtMedian.ratesYear, year);
   assert.match(gus.nextSteps.find(({ tool }) => tool === 'compare_contracts').description, /2027 rates/);
-  for (const slug of ['policjant', 'sedzia']) {
-    assertProvenance((await callToolHttp('get_occupation_salary', { slug })).envelope, 2026);
+  for (const [slug, expectedStatutoryYear] of [['policjant', 2026], ['sedzia', 2027]]) {
+    assertProvenance((await callToolHttp('get_occupation_salary', { slug })).envelope, expectedStatutoryYear);
   }
   const autoCmp = (await callToolHttp('compare_contracts', { gross: 10_000 })).envelope;
   checkRates(autoCmp, year, { isComparison: true, b2bForm: 'flat_rate' });
@@ -523,10 +531,6 @@ test('Rate year follows the selected ruleset, including on errors, independently
   const cmp8000 = (await callToolHttp('compare_contracts', { gross: 8000, year: 2027 })).envelope;
   checkRates(cmp8000, 2027, { isComparison: true, b2bForm: 'flat_rate' });
   assert.ok(cmp8000.source.sources.some((s) => s.url === S.pit2027.url), 'compare_contracts({gross: 8000, year: 2027}) must cite pit2027');
-  for (const b2bForm of ['flat_rate', 'flat_tax', 'progressive']) {
-    const formCmp = (await callToolHttp('compare_contracts', { gross: 10_000, year: 2027, b2bForm })).envelope;
-    checkRates(formCmp, 2027, { isComparison: true, b2bForm });
-  }
   for (const explicit of [2026, 2027]) {
     const netRes = (await net({ amount: 10_000, year: explicit })).envelope;
     checkRates(netRes, explicit);
@@ -543,6 +547,18 @@ test('Rate year follows the selected ruleset, including on errors, independently
     const cmpErr = await callToolHttp('compare_contracts', { gross: -1, year: explicit });
     assert.equal(cmpErr.rawResult.isError, true);
     checkRates(cmpErr.envelope, explicit, { isComparison: true, b2bForm: 'flat_rate' });
+    for (const b2bForm of ['flat_rate', 'flat_tax', 'progressive']) {
+      const formCmp = (await callToolHttp('compare_contracts', { gross: 10_000, year: explicit, b2bForm })).envelope;
+      checkRates(formCmp, explicit, { isComparison: true, b2bForm });
+      const formErr = await callToolHttp('compare_contracts', { gross: -1, year: explicit, b2bForm });
+      assert.equal(formErr.rawResult.isError, true);
+      checkRates(formErr.envelope, explicit, { isComparison: true, b2bForm });
+    }
+    for (const invalidForm of ['invalid', 'toString', 123, null]) {
+      const invalidErr = await callToolHttp('compare_contracts', { gross: 10_000, year: explicit, b2bForm: invalidForm });
+      assert.equal(invalidErr.rawResult.isError, true);
+      checkRates(invalidErr.envelope, explicit, { isComparison: true, b2bForm: null });
+    }
   }
   for (const [tool, args, expectedYear] of [
     ['find_occupation', {}, null],
@@ -1388,7 +1404,7 @@ test('Read-only tools keep benign user text as data and omit it from website lin
   });
   const reply = await mcpPost({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
   const { result } = await reply.json();
-  assert.equal(result.tools.length, 4);
+  assert.equal(result.tools.length, 11);
   for (const { annotations } of result.tools) {
     assert.equal(annotations.readOnlyHint, true);
     assert.equal(annotations.destructiveHint, false);
@@ -1975,6 +1991,16 @@ test('Occupation pay handles conflicting identifiers, statutory roles, source da
   assert.equal(strazakPay.data.type, 'statutory');
   assert.match(strazakPay.explanation, /starting pay/i);
 
+  for (const uni of UNIFORMED) {
+    const { envelope: uniEnv } = await callToolHttp('get_occupation_salary', { slug: uni.slug });
+    assertUnifiedEnvelope(uniEnv);
+    assert.equal(uniEnv.data.kind, 'statutory_uniformed');
+    assert.equal(uniEnv.data.type, 'statutory');
+    const yearMatch = uniEnv.data.payTable.heading.match(/\b(\d{4})\b/);
+    assert.ok(yearMatch, `${uni.slug}: expected 4-digit year in payTable.heading`);
+    assert.equal(uniEnv.ratesYear, Number(yearMatch[1]), `${uni.slug}: ratesYear must match payTable.heading year`);
+  }
+
   for (const off of OFFICIALS_LIVE) {
     const { envelope: offEnv } = await callToolHttp('get_occupation_salary', { slug: off.slug });
     assertUnifiedEnvelope(offEnv);
@@ -1984,6 +2010,12 @@ test('Occupation pay handles conflicting identifiers, statutory roles, source da
     assert.equal(offEnv.source.sources.length, off.sources.length);
     assert.equal(offEnv.source.sources[0].url, off.sources[0].url);
     assert.ok(offEnv.data.payTable.rows.length >= 1);
+    const yearMatch = offEnv.data.payTable.heading.match(/\b(\d{4})\b/);
+    assert.ok(yearMatch, `${off.slug}: expected 4-digit year in payTable.heading`);
+    assert.equal(offEnv.ratesYear, Number(yearMatch[1]), `${off.slug}: ratesYear must match payTable.heading year`);
+    if (off.slug === 'sedzia' || off.slug === 'prokurator') {
+      assert.equal(offEnv.ratesYear, 2027, `${off.slug}: expected 2027 ratesYear`);
+    }
   }
   const { envelope: judgeBoth } = await callToolHttp('get_occupation_salary', { slug: 'sedzia', code: '261' });
   assert.equal(judgeBoth.asOfDate, '2026-12-31');
@@ -2262,6 +2294,7 @@ test('English 0.2 tool contract rejects old names and validates follow-up calls'
   const { result: { tools } } = await res.json();
   assert.deepEqual(tools.map(({ name }) => name), [
     'find_occupation', 'get_occupation_salary', 'calculate_net_pay', 'compare_contracts',
+    'calculate_sick_pay', 'calculate_maternity_pay', 'calculate_annual_leave', 'calculate_notice_period', 'calculate_severance', 'calculate_overtime', 'adjust_pay_for_inflation',
   ]);
   const schemas = Object.fromEntries(tools.map(({ name, inputSchema }) => [name, inputSchema]));
   assert.deepEqual(schemas.get_occupation_salary.properties.level.enum, ['typical', 'junior', 'mid', 'senior', 'lead']);
@@ -2294,7 +2327,7 @@ test('English 0.2 tool contract rejects old names and validates follow-up calls'
     const body = await r.clone().json();
     assert.equal(
       body.error.message,
-      `Unknown tool: ${name}. Available tools: find_occupation, get_occupation_salary, calculate_net_pay, compare_contracts.`,
+      `Unknown tool: ${name}. Available tools: find_occupation, get_occupation_salary, calculate_net_pay, compare_contracts, calculate_sick_pay, calculate_maternity_pay, calculate_annual_leave, calculate_notice_period, calculate_severance, calculate_overtime, adjust_pay_for_inflation.`,
     );
     await assertRpcError(r, 200, -32602, 1);
   }
@@ -2513,15 +2546,15 @@ test('Both bilingual READMEs document batch rate limits, privacy policy, and liv
   }
 });
 
-test('CHANGELOG Unreleased section matches current compare_contracts rates and directory status', () => {
+test('CHANGELOG 2.0.0 section matches current compare_contracts rates and directory status', () => {
   const changelog = fs.readFileSync(path.join(repoRoot, 'CHANGELOG.md'), 'utf8');
-  const unreleasedMatch = changelog.match(/(?:^|\r?\n)## Unreleased\r?\n([\s\S]*?)(?=\r?\n## |$)/);
-  assert.ok(unreleasedMatch, 'Missing ## Unreleased section in CHANGELOG.md');
+  const unreleasedMatch = changelog.match(/(?:^|\r?\n)## 2\.0\.0[^\r\n]*\r?\n([\s\S]*?)(?=\r?\n## |$)/);
+  assert.ok(unreleasedMatch, 'Missing ## 2.0.0 section in CHANGELOG.md');
   const unreleased = unreleasedMatch[1];
 
   const currentYear = getCurrentRatesYear();
-  assert.match(unreleased, /`compare_contracts`[^\n]*2026[^\n]*2027/, 'CHANGELOG Unreleased must state compare_contracts supports 2026 and 2027');
-  assert.match(unreleased, new RegExp(`defaults to ${currentYear}`), `CHANGELOG Unreleased must state compare_contracts defaults to ${currentYear}`);
+  assert.match(unreleased, /`compare_contracts`[^\n]*2026[^\n]*2027/, 'CHANGELOG 2.0.0 must state compare_contracts supports 2026 and 2027');
+  assert.match(unreleased, new RegExp(`defaults to ${currentYear}`), `CHANGELOG 2.0.0 must state compare_contracts defaults to ${currentYear}`);
 
   const stalePatterns = [
     /Contract comparisons explicitly use 2026 rates/i,
@@ -2530,7 +2563,7 @@ test('CHANGELOG Unreleased section matches current compare_contracts rates and d
     /remain a plan/i,
   ];
   for (const stalePattern of stalePatterns) {
-    assert.doesNotMatch(unreleased, stalePattern, `CHANGELOG Unreleased must not contain outdated claim (${stalePattern})`);
+    assert.doesNotMatch(unreleased, stalePattern, `CHANGELOG 2.0.0 must not contain outdated claim (${stalePattern})`);
   }
 });
 
@@ -4677,7 +4710,7 @@ test('calculate_net_pay explanation reports under-26 relief expiry without dupli
 });
 
 test('unknown tool and method errors suggest close matches, bound echoed input, and validate params.name type', async () => {
-  const validTools = 'find_occupation, get_occupation_salary, calculate_net_pay, compare_contracts';
+  const validTools = 'find_occupation, get_occupation_salary, calculate_net_pay, compare_contracts, calculate_sick_pay, calculate_maternity_pay, calculate_annual_leave, calculate_notice_period, calculate_severance, calculate_overtime, adjust_pay_for_inflation';
 
   // Close-match typos and separator/case variants receive a suggestion and the full valid tool list.
   for (const [mistyped, expectedSuggestion] of [
@@ -4729,7 +4762,7 @@ test('unknown tool and method errors suggest close matches, bound echoed input, 
     longToolBody.error.message,
     `Unknown tool: ${'x'.repeat(MAX_KEY_LENGTH)}. Available tools: ${validTools}.`,
   );
-  assert.ok(longToolBody.error.message.length < 400);
+  assert.ok(longToolBody.error.message.length < 500);
   await assertRpcError(longToolRes, 200, -32602, 1);
 
   // Oversized unknown JSON-RPC methods are capped at MAX_KEY_LENGTH (200) echoed characters.
@@ -5649,7 +5682,7 @@ test('Streamable HTTP accepts valid JSON-RPC 2.0 responses with 202, rejects mal
   const mixedBatchBody = await mixedBatch.json();
   assert.deepEqual(mixedBatchBody.map(({ id }) => id), [101, 102]);
   assert.deepEqual(mixedBatchBody[0], { jsonrpc: '2.0', id: 101, result: {} });
-  assert.equal(mixedBatchBody[1].result.tools.length, 4);
+  assert.equal(mixedBatchBody[1].result.tools.length, 11);
 
   // Malformed response payloads are rejected with JSON-RPC -32600.
   for (const invalidResponse of [
@@ -6087,5 +6120,148 @@ test('get_occupation_salary emits exact 4-decimal regionFactor values and preser
     assert.equal(bandEstimate.lowGross, expectedLow, `${regionSlug} lowGross`);
     assert.equal(bandEstimate.midGross, expectedMid, `${regionSlug} midGross`);
     assert.equal(bandEstimate.highGross, expectedHigh, `${regionSlug} highGross`);
+  }
+});
+
+test('All 16 official English voivodeship names, common English aliases, and metro/voivodeship combinations resolve in find_occupation and get_occupation_salary', async () => {
+  const canonicalBands = new Map();
+  const getCanonicalBand = async (slug) => {
+    if (!canonicalBands.has(slug)) {
+      const { rawResult, envelope } = await callToolHttp('get_occupation_salary', {
+        slug: 'programista',
+        region: slug,
+      });
+      assert.equal(rawResult.isError, undefined, slug);
+      canonicalBands.set(slug, envelope.data.bandEstimate);
+    }
+    return canonicalBands.get(slug);
+  };
+
+  // All 16 official English voivodeship names (bare, with Voivodeship, and with Province).
+  const officialVoivodeships = [
+    ['Lower Silesian', 'dolnośląskie'],
+    ['Kuyavian-Pomeranian', 'kujawsko-pomorskie'],
+    ['Lublin', 'lubelskie'],
+    ['Lubusz', 'lubuskie'],
+    ['Łódź', 'łódzkie'],
+    ['Lesser Poland', 'małopolskie'],
+    ['Masovian', 'mazowieckie'],
+    ['Opole', 'opolskie'],
+    ['Subcarpathian', 'podkarpackie'],
+    ['Podlaskie', 'podlaskie'],
+    ['Pomeranian', 'pomorskie'],
+    ['Silesian', 'śląskie'],
+    ['Świętokrzyskie', 'świętokrzyskie'],
+    ['Warmian-Masurian', 'warmińsko-mazurskie'],
+    ['Greater Poland', 'wielkopolskie'],
+    ['West Pomeranian', 'zachodniopomorskie'],
+  ];
+  assert.equal(officialVoivodeships.length, 16);
+
+  for (const [baseName, expectedSlug] of officialVoivodeships) {
+    const canonical = await getCanonicalBand(expectedSlug);
+    for (const variant of [baseName, `${baseName} Voivodeship`, `${baseName} Province`]) {
+      const findRes = await callToolHttp('find_occupation', {
+        query: `software developer in ${variant}`,
+      });
+      assert.equal(findRes.rawResult.isError, undefined, `find_occupation: ${variant}`);
+      assert.notEqual(findRes.envelope.data.intent, 'clarify_region', `find_occupation: ${variant}`);
+      assert.equal(findRes.envelope.data.detectedContext.region, expectedSlug, `find_occupation: ${variant}`);
+      assert.ok(findRes.envelope.data.matches.length > 0, `find_occupation: ${variant}`);
+
+      const salaryRes = await callToolHttp('get_occupation_salary', {
+        slug: 'programista',
+        region: variant,
+      });
+      assert.equal(salaryRes.rawResult.isError, undefined, `get_occupation_salary: ${variant}`);
+      assert.equal(salaryRes.envelope.data.bandEstimate.region, expectedSlug, `get_occupation_salary: ${variant}`);
+      assert.equal(salaryRes.envelope.data.bandEstimate.lowGross, canonical.lowGross, `lowGross: ${variant}`);
+      assert.equal(salaryRes.envelope.data.bandEstimate.midGross, canonical.midGross, `midGross: ${variant}`);
+      assert.equal(salaryRes.envelope.data.bandEstimate.highGross, canonical.highGross, `highGross: ${variant}`);
+    }
+  }
+
+  // Additional common English regional and metro aliases.
+  const commonAliases = [
+    ['Mazovian Voivodeship', 'mazowieckie'],
+    ['Mazovian Province', 'mazowieckie'],
+    ['Mazovian', 'mazowieckie'],
+    ['Upper Silesia', 'śląskie'],
+    ['Upper Silesian', 'śląskie'],
+    ['Upper Silesian Voivodeship', 'śląskie'],
+    ['Tricity', 'pomorskie'],
+    ['Tri-City', 'pomorskie'],
+    ['Tri City', 'pomorskie'],
+    ['Holy Cross Voivodeship', 'świętokrzyskie'],
+  ];
+
+  for (const [alias, expectedSlug] of commonAliases) {
+    const canonical = await getCanonicalBand(expectedSlug);
+    const findRes = await callToolHttp('find_occupation', {
+      query: `software developer in ${alias}`,
+    });
+    assert.equal(findRes.rawResult.isError, undefined, `find_occupation: ${alias}`);
+    assert.notEqual(findRes.envelope.data.intent, 'clarify_region', `find_occupation: ${alias}`);
+    assert.equal(findRes.envelope.data.detectedContext.region, expectedSlug, `find_occupation: ${alias}`);
+    assert.ok(findRes.envelope.data.matches.length > 0, `find_occupation: ${alias}`);
+
+    const salaryRes = await callToolHttp('get_occupation_salary', {
+      slug: 'programista',
+      region: alias,
+    });
+    assert.equal(salaryRes.rawResult.isError, undefined, `get_occupation_salary: ${alias}`);
+    assert.equal(salaryRes.envelope.data.bandEstimate.region, expectedSlug, `get_occupation_salary: ${alias}`);
+    assert.equal(salaryRes.envelope.data.bandEstimate.lowGross, canonical.lowGross, `lowGross: ${alias}`);
+    assert.equal(salaryRes.envelope.data.bandEstimate.midGross, canonical.midGross, `midGross: ${alias}`);
+    assert.equal(salaryRes.envelope.data.bandEstimate.highGross, canonical.highGross, `highGross: ${alias}`);
+  }
+
+  // Combined city/metro + voivodeship inputs resolve as a single region.
+  const combinedCases = [
+    ['Gdańsk, Pomeranian Voivodeship', 'pomorskie'],
+    ['Tricity, Pomeranian Voivodeship', 'pomorskie'],
+    ['Tri-City, Pomeranian Voivodeship', 'pomorskie'],
+    ['Tri City, Pomeranian Voivodeship', 'pomorskie'],
+    ['Szczecin, West Pomeranian Voivodeship', 'zachodniopomorskie'],
+    ['Rzeszów, Subcarpathian Voivodeship', 'podkarpackie'],
+    ['Zielona Góra, Lubusz Voivodeship', 'lubuskie'],
+    ['Katowice, Upper Silesia', 'śląskie'],
+  ];
+
+  for (const [region, expectedSlug] of combinedCases) {
+    const canonical = await getCanonicalBand(expectedSlug);
+    const salaryRes = await callToolHttp('get_occupation_salary', {
+      slug: 'programista',
+      region,
+    });
+    assert.equal(salaryRes.rawResult.isError, undefined, `combined: ${region}`);
+    assert.equal(salaryRes.envelope.data.bandEstimate.region, expectedSlug, `combined: ${region}`);
+    assert.equal(salaryRes.envelope.data.bandEstimate.midGross, canonical.midGross, `combined midGross: ${region}`);
+  }
+
+  // Mazovia disambiguation and foreign-place guardrails remain intact.
+  {
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', {
+      slug: 'programista',
+      region: 'Mazovia outside Warsaw',
+    });
+    assert.equal(rawResult.isError, true, 'Mazovia outside Warsaw should ask for clarification');
+    assert.match(envelope.error, /Warsaw capital region|mazowieckie-reg/i);
+  }
+  {
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', {
+      slug: 'programista',
+      region: 'Mazovia outside the Warsaw capital region',
+    });
+    assert.equal(rawResult.isError, undefined, 'Mazovia outside the Warsaw capital region');
+    assert.equal(envelope.data.bandEstimate.region, 'mazowieckie-reg');
+  }
+  for (const foreign of ['Berlin', 'London']) {
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', {
+      slug: 'programista',
+      region: foreign,
+    });
+    assert.equal(rawResult.isError, true, `foreign: ${foreign}`);
+    assert.match(envelope.error, /Poland only/i, `foreign: ${foreign}`);
   }
 });
