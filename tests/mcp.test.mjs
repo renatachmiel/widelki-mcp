@@ -544,7 +544,10 @@ test('Rate year follows the selected ruleset, including on errors, independently
     const expectedAsOf = explicit === 2027 ? PIT2027.checked : netRes.source.sources.map((s) => s.checked).sort()[0];
     assert.equal(netRes.asOfDate, expectedAsOf);
     assert.equal(cmpRes.asOfDate, expectedAsOf);
-    if (explicit === 2027) assert.equal(cmpRes.asOfDate, netRes.asOfDate);
+    if (explicit === 2027) {
+      assert.equal(cmpRes.asOfDate, netRes.asOfDate);
+      assert.equal(S.pit2027.checked, PIT2027.checked);
+    }
     const cmpErr = await callToolHttp('compare_contracts', { gross: -1, year: explicit });
     assert.equal(cmpErr.rawResult.isError, true);
     checkRates(cmpErr.envelope, explicit, { isComparison: true, b2bForm: 'flat_rate' });
