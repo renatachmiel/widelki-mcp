@@ -6887,3 +6887,73 @@ test('lowercase town names and an unknown place next to a known city still ask f
     assert.equal(envelope.data.intent, 'clarify_region', query);
   }
 });
+
+test('Warsaw Praga qualifiers and city-before-district queries resolve cleanly without weakening guards', async () => {
+  // 1. Warszawa paired with Praga-Południe / Praga-Północ resolves to warszawa in find_occupation.
+  for (const query of [
+    'programista Warszawa, Praga-Południe',
+    'programista Warszawa, Praga-Północ',
+    'programista Warszawa, Praga Południe',
+    'programista Warszawa, Praga Północ',
+    'programista w Warszawie na Pradze-Południe',
+    'programista w Warszawie na Pradze-Północ',
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, undefined, query);
+    assert.equal(envelope.data.detectedContext.region, 'warszawa', query);
+    assert.ok(envelope.data.matches.length > 0, query);
+    assert.equal(envelope.data.matches[0]?.roleSlug, 'programista', query);
+  }
+
+  // 2. Warszawa paired with Praga-Południe / Praga-Północ resolves to warszawa in get_occupation_salary.
+  for (const region of [
+    'Warszawa, Praga-Południe',
+    'Warszawa, Praga-Północ',
+    'Warszawa, Praga Południe',
+    'Warszawa, Praga Północ',
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', {
+      slug: 'programista',
+      region,
+    });
+    assert.equal(rawResult.isError, undefined, region);
+    assert.equal(envelope.data.bandEstimate.region, 'warszawa', region);
+  }
+
+  // 3. Pairing a non-Warsaw city with Praga-Południe still compares locations / rejects multiple regions.
+  {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', {
+      query: 'programista Kraków, Praga-Południe',
+    });
+    assert.equal(rawResult.isError, undefined);
+    assert.equal(envelope.data.intent, 'compare_locations');
+    assert.equal(envelope.data.detectedContext.region, null);
+    assert.deepEqual(
+      envelope.nextSteps.map(({ arguments: args }) => args.region),
+      ['małopolskie', 'warszawa'],
+    );
+  }
+  {
+    const { rawResult } = await callToolHttp('get_occupation_salary', {
+      slug: 'programista',
+      region: 'Kraków, Praga-Południe',
+    });
+    assert.equal(rawResult.isError, true);
+  }
+
+  // 4. City-before-district queries (<city> na <district>) resolve to the parent city region.
+  for (const [query, expectedRegion] of [
+    ['programista w Warszawie na Mokotowie', 'warszawa'],
+    ['programista w Warszawie na Pradze', 'warszawa'],
+    ['programista w Krakowie na Podgórzu', 'małopolskie'],
+    ['programista we Wrocławiu na Krzykach', 'dolnośląskie'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, undefined, query);
+    assert.equal(envelope.data.detectedContext.region, expectedRegion, query);
+    assert.ok(envelope.data.matches.length > 0, query);
+    assert.equal(envelope.data.matches[0]?.roleSlug, 'programista', query);
+  }
+});
