@@ -268,7 +268,11 @@ export function calculateAnnualLeave(args: Args): Envelope {
         : { tool: 'calculate_annual_leave', description: 'Calculate the payout for unused leave from monthlyGross and unusedDays.' },
     ],
     primarySource: englishSource('kp').name,
-    sources: wantsPayout ? sourcesFor('kp', 'urlop97', 'holidays') : sourcesFor('kp', 'stazAct'),
+    sources: sourcesFor(
+      'kp',
+      ...(wantsEntitlement ? (['stazAct'] as const) : []),
+      ...(wantsPayout ? (['urlop97', 'holidays'] as const) : []),
+    ),
     pathOrUrl: wantsPayout && !wantsEntitlement ? '/ekwiwalent-za-urlop/' : ENTITLEMENT_PATHS.calculate_annual_leave,
     disclaimer: CALC_DISCLAIMER,
     method: methods.join(' '),
