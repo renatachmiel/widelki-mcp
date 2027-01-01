@@ -3950,7 +3950,29 @@ test('Region normalization resolves spaced, en-dashed, inflected, English, and q
     ['Kraków, województwo małopolskie', 'małopolskie'],
     ['Kraków, w województwie małopolskim', 'małopolskie'],
     ['Kraków, Małopolska', 'małopolskie'],
+    ['Kraków w Małopolsce', 'małopolskie'],
     ['Wrocław, Dolny Śląsk', 'dolnośląskie'],
+    ['Wrocław na Dolnym Śląsku', 'dolnośląskie'],
+    ['Poznań, Wielkopolska', 'wielkopolskie'],
+    ['Poznań w Wielkopolsce', 'wielkopolskie'],
+    ['Katowice, Śląsk', 'śląskie'],
+    ['Katowice na Śląsku', 'śląskie'],
+    ['Gdańsk, Pomorze', 'pomorskie'],
+    ['Gdańsk na Pomorzu', 'pomorskie'],
+    ['Gdańsk, Trójmiasto', 'pomorskie'],
+    ['Gdynia w Trójmieście', 'pomorskie'],
+    ['Lublin, Lubelszczyzna', 'lubelskie'],
+    ['Lublin na Lubelszczyźnie', 'lubelskie'],
+    ['Białystok, Podlasie', 'podlaskie'],
+    ['Białystok na Podlasiu', 'podlaskie'],
+    ['Rzeszów, Podkarpacie', 'podkarpackie'],
+    ['Rzeszów na Podkarpaciu', 'podkarpackie'],
+    ['Szczecin, Pomorze Zachodnie', 'zachodniopomorskie'],
+    ['Szczecin na Pomorzu Zachodnim', 'zachodniopomorskie'],
+    ['Olsztyn, Warmia i Mazury', 'warmińsko-mazurskie'],
+    ['Olsztyn na Warmii i Mazurach', 'warmińsko-mazurskie'],
+    ['Opole, Śląsk Opolski', 'opolskie'],
+    ['Opole na Śląsku Opolskim', 'opolskie'],
     ['Kraków, Lesser Poland Voivodeship', 'małopolskie'],
     ['Lesser Poland Voivodeship, Kraków', 'małopolskie'],
     ['województwo małopolskie, Kraków', 'małopolskie'],
@@ -3974,6 +3996,16 @@ test('Region normalization resolves spaced, en-dashed, inflected, English, and q
     assert.equal(envelope.data.matches[0]?.code, '251');
     assert.equal(envelope.data.matches[0]?.matchQuality, 'exact');
     assert.equal(envelope.data.detectedContext.region, 'warszawa');
+  }
+
+  // Cross-voivodeship city + macro-region pairs and genuine multi-city pairs must still fail as multi-region.
+  for (const multiRegion of ['Kraków, Pomorze', 'Gdańsk i Gdynia']) {
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', {
+      slug: 'programista',
+      region: multiRegion,
+    });
+    assert.equal(rawResult.isError, true, multiRegion);
+    assert.match(envelope.error, /one region per call/i, multiRegion);
   }
 
   // Unrecognized extra tokens around a valid region return ToolInputError instead of silent partial matches.
@@ -4242,6 +4274,23 @@ test('Pre-strip city-mayor routing and bidirectional statutory guards prevent mi
       envelope.data.matches.some((m) => m.kind === 'statutory_official' && m.roleSlug === 'prezydent'),
       false,
       `${query}: must not return statutory prezydent`,
+    );
+  }
+
+  // Regional macro-region phrases after "prezydent" must not route to city mayor (burmistrz)
+  for (const [query, expectedRegion] of [
+    ['prezydent Pomorza', 'pomorskie'],
+    ['prezydent Śląska', 'śląskie'],
+    ['prezydent Podlasia', 'podlaskie'],
+    ['prezydent Podkarpacia', 'podkarpackie'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.detectedContext.region, expectedRegion, query);
+    assert.equal(
+      envelope.data.matches.some((m) => m.kind === 'statutory_official' && m.roleSlug === 'burmistrz'),
+      false,
+      `${query}: must not route to burmistrz`,
     );
   }
 
