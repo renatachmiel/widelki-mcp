@@ -1721,17 +1721,19 @@ const BARE_SPECIALISATION = new RegExp('^(?:' + [
   'manualn\\w*|behawioraln\\w*|wspomagajac\\w*|dyplomowan\\w*|mianowan\\w*|kontraktow\\w*|etatow\\w*|zmianow\\w*|stacjonarnie|krajobrazu',
   'slubn\\w*|meski\\w*|damski\\w*|meska|damska|placow[yae]|placowego|placowej|sniadaniow\\w*',
   'rejonow\\w*|okregow\\w*|apelacyjn\\w*|najwyzsz\\w*|administracyjn\\w*|konstytucyjn\\w*|wojskow\\w*',
+  'gier|karnist\\w*|barber\\w*|stylistk\\w*',
   // Common English specialisation adjectives.
   'industrial|commercial|residential|clinical|pediatric|paediatric|surgical|dental|medical|cardiac|psychiatric',
   'orthopedic|orthopaedic|neurological|forensic|corporate|criminal|family|tax|financial|payroll|elementary|primary|secondary',
   'special|private|public|freelance|contract|fulltime|full-time|parttime|part-time|automotive|mechanical|electrical',
   'structural|environmental|chemical|aerospace|marine|offshore|domestic|international|regional|local|hybrid|onsite|on-site',
+  'gaming|in-house|inhouse',
 ].join('|') + ')$');
 
 // Endings shared with town names (-owa, -arna, -na, -ska: "Wschowa", "Czarna", "Łęczna") stay out of this list;
 // adjectives with those endings are listed in BARE_SPECIALISATION.
 const POLISH_ADJ = /(?:owy|arny|iczn[yae]|yczn[yae]|yjn[yae]|aln[yae]|szkoln[yae]|budowlan[yae]|mianowan[yae]|dyplomowan[yae]|wspomagajac[yae])$/;
-const BARE_CAREER_STAGE = new RegExp(`^(?:${SHARED_WORK_STEMS.resident}(?:k[ai])?|${SHARED_WORK_STEMS.internship}yst(?:a|ka)|contractor)$`);
+const BARE_CAREER_STAGE = new RegExp(`^(?:${SHARED_WORK_STEMS.resident}(?:k[ai])?|${SHARED_WORK_STEMS.internship}yst(?:a|ka)|contractor|resident)$`);
 
 // Recognized technical/domain acronyms that may trail an occupation without a preposition,
 // mapped to the GUS occupation groups where each acronym actually fits (excluding geographic
@@ -1740,17 +1742,17 @@ const BARE_ACRONYM_DOMAINS = new Map<string, Set<string>>([
   ...['tig', 'mig', 'mag', 'mma'].map((k) => [k, WELD_CODES] as const),
   ...['cnc', 'cad', 'cam', 'cae', 'bim', 'plc', 'hmi', 'scada', 'hvac', 'bms', 'sep', 'tpm', 'smt', 'pcb', 'iot', 'fpga', 'vhdl', 'asic', 'dsp']
     .map((k) => [k, IND_CODES] as const),
-  ...['udt', 'adr', 'hds', 'wms', 'tms', 'mrp', 'mes'].map((k) => [k, LOG_CODES] as const),
+  ...['udt', 'adr', 'hds', 'wms', 'tms', 'mrp', 'mes', 'ce', 'tir'].map((k) => [k, LOG_CODES] as const),
   ...['bhp', 'haccp', 'gmp', 'iso', 'hseq', 'ehs'].map((k) => [k, QUALITY_CODES] as const),
   ...[
     'php', 'sql', 'nosql', 'aws', 'gcp', 'k8s', 'api', 'rest', 'grpc', 'css', 'html', 'xml', 'json',
-    'jvm', 'sdk', 'etl', 'elt', 'dbt', 'llm', 'nlp', 'ocr', 'mlops', 'devops', 'siem', 'iam',
-    'rpa', 'vba', 'qa', 'uat', 'tdd', 'bdd', 'sre', 'ios', 'mvc', 'orm', 'pwa', 'ssr', 'owasp', 'ciso',
+    'jvm', 'sdk', 'etl', 'elt', 'dbt', 'llm', 'nlp', 'ocr', 'ml', 'mlops', 'devops', 'siem', 'iam',
+    'rpa', 'vba', 'qa', 'uat', 'tdd', 'bdd', 'sre', 'ios', 'mvc', 'orm', 'pwa', 'ssr', 'owasp', 'ciso', 'dtp',
   ].map((k) => [k, IT_CODES] as const),
-  ...['oiom', 'nfz', 'poz', 'rtg', 'usg', 'ekg', 'ecg', 'mri', 'sor', 'icu'].map((k) => [k, HEALTH_CODES] as const),
+  ...['oiom', 'nfz', 'poz', 'rtg', 'usg', 'ekg', 'ecg', 'mri', 'sor', 'icu', 'er', 'or'].map((k) => [k, HEALTH_CODES] as const),
   ...['vat', 'cit', 'pit', 'zus', 'ppk', 'kpir', 'jpk', 'ifrs', 'mssf', 'gaap', 'acca', 'cima', 'cfa', 'cpa', 'aml', 'kyc', 'esg', 'gdpr', 'rodo', 'dpo']
     .map((k) => [k, FINANCE_CODES] as const),
-  ...['erp', 'crm', 'sap', 'abap', 'b2b', 'b2c', 'saas', 'fmcg', 'ats'].map((k) => [k, BIZ_IT_CODES] as const),
+  ...['erp', 'crm', 'sap', 'abap', 'b2b', 'b2c', 'saas', 'fmcg', 'ats', 'bi'].map((k) => [k, BIZ_IT_CODES] as const),
 ]);
 
 // Lowercase Polish clinical specialities that may trail a healthcare role (e.g. "lekarz dermatolog").
@@ -1759,8 +1761,10 @@ const HEALTH_BARE_SPECIALITIES = new Set([
   'alergolog', 'anestezjolog', 'angiolog', 'audiolog', 'bariatra', 'chirurg', 'dermatolog',
   'diabetolog', 'endokrynolog', 'epidemiolog', 'foniatra', 'gastroenterolog', 'gastrolog',
   'genetyk', 'geriatra', 'ginekolog', 'hematolog', 'hepatolog', 'hipertensjolog', 'immunolog',
+  'instrumentariusz', 'instrumentariusza', 'instrumentariuszka', 'instrumentariuszki', 'instrumentariuszce', 'instrumentariuszke', 'instrumentariuszek',
   'internista', 'kardiochirurg', 'kardiolog', 'laryngolog', 'mikrobiolog', 'nefrolog',
   'neonatolog', 'neurochirurg', 'neurolog', 'okulista', 'okulistka', 'onkolog', 'ortopeda',
+  'osteopata', 'osteopaty', 'osteopacie', 'osteopaci', 'osteopatow', 'osteopatka', 'osteopatki',
   'otolaryngolog', 'patomorfolog', 'pediatra', 'periodontolog', 'podolog', 'proktolog',
   'protetyk', 'psychiatra', 'pulmonolog', 'radiolog', 'radioterapeuta', 'reumatolog',
   'seksuolog', 'stomatolog', 'toksykolog', 'torakochirurg', 'transplantolog', 'traumatolog',

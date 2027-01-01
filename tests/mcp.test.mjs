@@ -6887,3 +6887,80 @@ test('lowercase town names and an unknown place next to a known city still ask f
     assert.equal(envelope.data.intent, 'clarify_region', query);
   }
 });
+
+test('find_occupation resolves domain-scoped terse role qualifiers and acronyms while preserving location and cross-domain guardrails', async () => {
+  for (const query of [
+    // English career stage & domain-scoped acronyms
+    'doctor resident',
+    'programista ML',
+    'software engineer ML',
+    'programista BI',
+    'kierowca CE',
+    'mechanik TIR',
+    'grafik DTP',
+    'nurse ER',
+    'nurse OR',
+    // Polish and English role specialisations & healthcare specialities
+    'programista gier',
+    'tester gier',
+    'software engineer gaming',
+    'prawnik in-house',
+    'pielęgniarka instrumentariuszka',
+    'adwokat karnista',
+    'fryzjer barber',
+    'kosmetyczka stylistka',
+    'fizjoterapeuta osteopata',
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, undefined, query);
+    assert.equal(envelope.data.detectedContext.region, 'polska', query);
+    assert.ok(envelope.data.matches.length > 0, query);
+    assert.ok(envelope.nextSteps.length > 0, query);
+  }
+
+  // Polish regional control
+  {
+    const query = 'programista Bielsko-Biała';
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, undefined, query);
+    assert.equal(envelope.data.detectedContext.region, 'śląskie', query);
+    assert.ok(envelope.data.matches.length > 0, query);
+    assert.ok(envelope.nextSteps.length > 0, query);
+  }
+
+  // Foreign city controls
+  for (const query of ['programista Berlin', 'programista Amsterdam']) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, 'unsupported_geography', query);
+    assert.deepEqual(envelope.data.matches, [], query);
+    assert.deepEqual(envelope.nextSteps, [], query);
+  }
+
+  // Unmapped town, city code, title-case, and cross-domain controls
+  for (const query of [
+    'programista Zakopane',
+    'lekarz Augsburg',
+    'nurse NYC',
+    'nurse PHP',
+    'programista OR',
+    'accountant ER',
+    'nurse ML',
+    'nurse Or',
+    'nurse Er',
+    'doctor Resident',
+    'programista instrumentariuszka',
+    'programista osteopata',
+    'pielęgniarka Instrumentariuszka',
+    'fizjoterapeuta Osteopata',
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, 'clarify_region', query);
+    assert.equal(envelope.data.detectedContext.region, null, query);
+    assert.deepEqual(envelope.data.matches, [], query);
+    assert.deepEqual(envelope.nextSteps, [], query);
+  }
+});
