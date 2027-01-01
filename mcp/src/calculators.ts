@@ -46,7 +46,7 @@ import {
   type SourceItem,
 } from './envelope.ts';
 
-const r2 = (v: number) => Math.round(v * 100) / 100;
+export const r2 = (v: number) => Math.round(v * 100) / 100;
 
 function youthReliefEndMonth(
   gross: number,
@@ -66,7 +66,7 @@ function youthReliefEndMonth(
   return null;
 }
 
-const MONTH_NAMES = [
+export const MONTH_NAMES = [
   'January', 'February', 'March', 'April', 'May', 'June',
   'July', 'August', 'September', 'October', 'November', 'December',
 ];
@@ -94,7 +94,7 @@ const B2B_CALCULATOR_URL = withUtm('/kalkulator-b2b-uop/');
 const MANDATE_CALCULATOR_URL = withUtm('/umowa-zlecenie-ile-na-reke/');
 const GUIDE_B2B_VS_UOP_URL = withUtm('/b2b-czy-umowa-o-prace/');
 
-function parsePlnAmount(val: unknown, fieldLabel: string, min = 1, max = MAX_MONTHLY_GROSS): number {
+export function parsePlnAmount(val: unknown, fieldLabel: string, min = 1, max = MAX_MONTHLY_GROSS): number {
   if (typeof val !== 'number' || !Number.isFinite(val) || val < min || val > max) {
     throw new ToolInputError(
       `Enter a monthly amount from ${fmtZlAuto(min)} to ${fmtZl0(max)} in ${fieldLabel}.`,
@@ -119,7 +119,7 @@ function grossFromNetWithinLimit(
   return gross;
 }
 
-function parseOptionalBool(val: unknown, fallback: boolean, fieldName: string): boolean {
+export function parseOptionalBool(val: unknown, fallback: boolean, fieldName: string): boolean {
   if (val === undefined) return fallback;
   if (typeof val !== 'boolean') {
     throw new ToolInputError(`Enter true or false in ${fieldName}.`);
@@ -173,7 +173,7 @@ const COMPARE_ALLOWED_KEYS = [
   'mandateUnder26',
 ] as const;
 
-function netRatesYear(requested: unknown): RatesYear | null {
+export function netRatesYear(requested: unknown): RatesYear | null {
   if (requested === undefined) return getCurrentRatesYear();
   return requested === 2026 || requested === 2027 ? requested : null;
 }
@@ -197,9 +197,22 @@ const SOURCE_NOTES = {
   zusHealth: 'Health insurance contributions under flat-rate turnover tax',
   bizHealth: 'Health insurance rules for businesses under different tax regimes',
   zusCivil: 'Mandate contract contributions, students under 26 and voluntary sickness insurance',
+  kpL4: 'Labour Code, Article 92: employer-paid sick pay for the first 33 days of a year (14 days from age 50)',
+  zasAct: 'Sickness and maternity benefits: assessment base, rates and payment for every calendar day',
+  sysL4: 'Sick pay and benefits are excluded from the social insurance contribution base',
+  healthL4: 'Health insurance contribution on employer-paid sick pay, but not on benefits',
+  pitL4: 'Income tax advance on benefits',
+  wagesL4: 'Monthly salary is reduced by 1/30 for each day of sick leave',
+  kp: 'Labour Code: notice, annual leave, overtime, night work and retirement severance',
+  zwAct: 'Redundancy severance: 1, 2 or 3 months of pay, capped at 15 times the minimum wage, at employers with 20 or more employees',
+  stazAct: 'Mandate and self-employed work counted towards length of service from 2026',
+  holidays: 'Public holidays used in monthly working hours and working-day deadlines',
+  wages96: 'How hourly pay for overtime and the retirement severance base are determined',
+  urlop97: 'How the payout for unused leave and its annual coefficient are calculated',
+  zusBase: 'Severance payments are excluded from the social insurance contribution base',
 } satisfies Record<keyof typeof S, string>;
 
-function englishSource(key: keyof typeof S): SourceItem {
+export function englishSource(key: keyof typeof S): SourceItem {
   return { ...S[key], note: SOURCE_NOTES[key] };
 }
 

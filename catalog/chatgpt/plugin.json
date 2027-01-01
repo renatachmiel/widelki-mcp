@@ -1,0 +1,122 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "widelki-placowe",
+  "version": "{{VERSION}}",
+  "description": "Polish salary data from Statistics Poland (GUS) and calculators for take-home pay, sick pay, leave, notice and severance from widelkiplacowe.pl. Read-only, no sign-in.",
+  "author": {
+    "name": "Widełki Płacowe",
+    "email": "kontakt@widelkiplacowe.pl",
+    "url": "https://widelkiplacowe.pl"
+  },
+  "homepage": "https://widelkiplacowe.pl/mcp/",
+  "repository": "https://github.com/renatachmiel/widelki-mcp",
+  "license": "MIT",
+  "keywords": [
+    "salary",
+    "Poland",
+    "net pay",
+    "B2B",
+    "GUS",
+    "wynagrodzenia",
+    "L4",
+    "urlop",
+    "odprawa",
+    "severance"
+  ],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Widełki Płacowe",
+        "shortDescription": "Polish pay, leave and sick pay",
+        "longDescription": "Widełki Płacowe answers questions about pay in Poland with official data and the same calculators as widelkiplacowe.pl.\n\nAsk how much a nurse, accountant or software developer earns, and you get the median and the range from the Statistics Poland (GUS) wage survey, adjusted to current pay levels, with an estimate for your region and experience level. Where the law sets pay, as for nurses or judges, you also see the statutory amounts.\n\nAsk how much of 10,000 PLN gross you take home, and you get the monthly net pay under {{YEAR}} tax and social insurance rules. You can include PPK or the under-26 tax relief.\n\nComparing a job offer with a B2B contract? It shows take-home pay for an employment contract, B2B and a mandate contract side by side, plus the B2B invoice that matches the salary.\n\nNeed an answer about your employment contract? It also calculates:\n- sick pay and maternity benefit\n- annual leave days and the payout for unused leave\n- the notice period and your last day at work\n- redundancy and retirement severance\n- overtime and night work pay\n- what an older salary should be today after inflation\n\nEvery answer names its source, the date it was checked and a link to the full page on widelkiplacowe.pl.\n\nFor people choosing a job in Poland, preparing for a pay talk, or hiring there.\n\nLimits: Poland only. The GUS survey covers employment contracts at firms with 10 or more staff, so it leaves out B2B and the smallest firms. Results are estimates and calculations, not tax or legal advice. The app only reads public data: no account, no personal data, nothing saved.",
+        "developerName": "Widełki Płacowe",
+        "category": "Finance",
+        "capabilities": [
+          "Find an occupation and its GUS group",
+          "Salary ranges by occupation, region and level",
+          "Gross to take-home pay for {{YEAR}}",
+          "Compare employment, B2B and mandate contracts",
+          "Sick pay and maternity benefit",
+          "Annual leave and payout for unused days",
+          "Notice period and severance",
+          "Overtime, night work and inflation"
+        ],
+        "websiteURL": "https://widelkiplacowe.pl/mcp/",
+        "supportURL": "https://github.com/renatachmiel/widelki-mcp/issues",
+        "privacyPolicyURL": "https://widelkiplacowe.pl/polityka-prywatnosci/",
+        "termsOfServiceURL": "https://widelkiplacowe.pl/regulamin/",
+        "defaultPrompt": [
+          "How much is 10,000 PLN gross after tax in Poland?",
+          "I earn 6,000 PLN gross in Poland. How much do I get with 10 days of sick leave?",
+          "Is 20,000 PLN on B2B better than 15,000 PLN gross on a job contract?"
+        ],
+        "brandColor": "#0B7A62",
+        "brandColorDark": "#0B7A62",
+        "composerIcon": "./assets/icon.png",
+        "logo": "./assets/logo.png"
+      },
+      "onboardingSkill": "./skills/polish-pay-questions/SKILL.md",
+      "review": {
+        "test_cases": {
+          "positive": [
+            {
+              "description": "Salary for an occupation in a region",
+              "prompt": "How much does a nurse earn in Warsaw?",
+              "tools_triggered": "find_occupation, get_occupation_salary",
+              "expected_behavior": "Finds GUS group 222 (nurses) and returns the estimated national median (about {{nurse.median}} PLN gross per month), a Warsaw range of about {{nurse.low}} to {{nurse.high}} PLN gross, the GUS source with date and a widelkiplacowe.pl link."
+            },
+            {
+              "description": "Gross to take-home pay",
+              "prompt": "How much is 10,000 PLN gross after tax in Poland?",
+              "tools_triggered": "calculate_net_pay",
+              "expected_behavior": "Returns about {{net.takeHome}} PLN take-home per month under {{YEAR}} rules on an employment contract, the employer cost of about {{net.employerCost}} PLN, the assumptions used, the legal sources and the disclaimer."
+            },
+            {
+              "description": "Employment contract versus B2B offer",
+              "prompt": "Is 20,000 PLN on B2B better than 15,000 PLN gross on a job contract?",
+              "tools_triggered": "compare_contracts",
+              "expected_behavior": "Shows about {{compare.employment}} PLN average take-home on the employment contract and about {{compare.b2b}} PLN on B2B (12% flat-rate tax, full ZUS) under {{YEAR}} rules, the break-even invoice of about {{compare.breakEven}} PLN, and no recommendation of a contract type."
+            },
+            {
+              "description": "Sick pay for part of a month",
+              "prompt": "I earn 6,000 PLN gross on an employment contract in Poland. How much do I take home with 10 days of sick leave?",
+              "tools_triggered": "calculate_sick_pay",
+              "expected_behavior": "Returns about {{sick.takeHome}} PLN take-home for the month under {{YEAR}} rules, compared with about {{sick.fullMonth}} PLN without sick leave, sick pay of {{sick.perDay}} PLN gross per day at 80%, the legal sources and the disclaimer."
+            },
+            {
+              "description": "Notice period after three years of service",
+              "prompt": "My permanent contract in Poland started on 1 January {{YEAR-3}}. I gave notice on 11 January {{YEAR}}. When is my last day?",
+              "tools_triggered": "calculate_notice_period",
+              "expected_behavior": "Returns a three-month notice period and {{notice.lastDay}} as the last day, because the employee already has three years of service, with the Labour Code as the source."
+            }
+          ],
+          "negative": [
+            {
+              "description": "Country outside the app's scope. The app covers Poland only, so it should not call any tool and should say so.",
+              "prompt": "What is the average salary of a nurse in Germany?"
+            },
+            {
+              "description": "Request for personal tax advice. The app gives calculations, not advice, so it should not pick a tax regime for the user.",
+              "prompt": "Which tax option should I choose to pay the least tax?"
+            },
+            {
+              "description": "Unrelated request. Nothing about pay, so no tool should be called.",
+              "prompt": "Write me a poem about autumn in Kraków."
+            }
+          ]
+        },
+        "commerce": false,
+        "commerce_description": "The app is free. It does not sell anything or process payments."
+      },
+      "publication": {
+        "release_notes": "{{RELEASE_NOTES}}",
+        "translations": {
+          "pl-PL": {
+            "subtitle": "Pensje, L4, urlop, odprawa",
+            "description": "Widełki Płacowe odpowiadają na pytania o pensje w Polsce. Korzystają z danych GUS i z tych samych kalkulatorów co widelkiplacowe.pl.\n\nZapytaj, ile zarabia pielęgniarka, księgowa albo programista, a dostaniesz medianę i widełki z badania GUS, przeliczone na obecne płace, z szacunkiem dla Twojego regionu i stażu. Tam, gdzie pensję ustala prawo, zobaczysz też stawki z ustawy.\n\nZapytaj, ile zostanie na rękę z 10 000 zł brutto, a dostaniesz kwotę na każdy miesiąc według przepisów na {{YEAR}} rok, także z PPK albo ulgą dla młodych.\n\nMasz ofertę na etat i na B2B? Zobaczysz obok siebie, ile zostaje na umowie o pracę, na B2B i na zleceniu, oraz jaka faktura daje tyle samo co pensja.\n\nMasz pytanie o umowę o pracę? Policzysz też:\n- L4 i zasiłek macierzyński\n- dni urlopu i ekwiwalent za niewykorzystany urlop\n- okres wypowiedzenia i ostatni dzień pracy\n- odprawę przy zwolnieniu i emerytalną\n- nadgodziny i dodatek nocny\n- ile dawna pensja powinna wynosić dziś po inflacji\n\nKażda odpowiedź podaje źródło, datę sprawdzenia i link do pełnej strony na widelkiplacowe.pl.\n\nOgraniczenia: tylko Polska. Badanie GUS obejmuje umowy o pracę w firmach od 10 osób, więc nie ma w nim B2B ani najmniejszych firm. Wyniki to szacunki i obliczenia, nie porada podatkowa ani prawna. Aplikacja tylko czyta publiczne dane: bez konta, bez danych osobowych, niczego nie zapisuje."
+          }
+        }
+      }
+    }
+  }
+}
