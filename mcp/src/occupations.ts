@@ -20,6 +20,7 @@ import {
   withContact,
   withUtm,
   type McpToolEnvelope,
+  type RatesYear,
   type SourceItem,
 } from './envelope.ts';
 import {
@@ -2971,6 +2972,15 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
   });
 }
 
+function deriveStatutoryRatesYear(entry: Uniformed): RatesYear {
+  const match = entry.start.heading.match(/\b(20\d{2})\b/);
+  if (match) {
+    const year = Number(match[1]);
+    if (year === 2026 || year === 2027) return year;
+  }
+  return 2026;
+}
+
 function buildStatutoryResponse(
   entry: Uniformed,
   kind: 'statutory_uniformed' | 'statutory_official',
@@ -3019,7 +3029,7 @@ function buildStatutoryResponse(
   const canonicalUrl = withUtm(`/zarobki/${entry.slug}/`);
 
   return createEnvelope({
-    ratesYear: 2026, // The statutory tables use 2026 rates regardless of request date.
+    ratesYear: deriveStatutoryRatesYear(entry),
     data: {
       kind,
       type: 'statutory',
