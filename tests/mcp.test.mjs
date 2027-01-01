@@ -5016,12 +5016,15 @@ test('find_occupation slices places by offset and routes Polish regional/nationa
     assert.deepEqual(envelope.nextSteps.map(({ arguments: args }) => args.region), expectedRegions, query);
   }
 
-  // Pure comma lists without a final comparison connector stay outside compare_locations.
+  // Pure comma lists of distinct cities also trigger compare_locations.
   {
     const query = 'programista Warszawa, Kraków, Wrocław';
     const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
     assert.equal(rawResult.isError, undefined, query);
-    assert.notEqual(envelope.data.intent, 'compare_locations', query);
+    assert.equal(envelope.data.intent, 'compare_locations', query);
+    assert.equal(envelope.data.detectedContext.region, null, query);
+    assert.deepEqual(envelope.data.locations.map(({ region }) => region), ['warszawa', 'małopolskie', 'dolnośląskie'], query);
+    assert.deepEqual(envelope.nextSteps.map(({ arguments: args }) => args.region), ['warszawa', 'małopolskie', 'dolnośląskie'], query);
   }
 });
 
@@ -6628,5 +6631,85 @@ test('asystent and staff at the end of a query are not read as an unknown work p
     assert.notEqual(envelope.data.intent, 'clarify_region', query);
     assert.equal(envelope.data.detectedContext.level, 'typical', query);
     assert.ok(envelope.data.matches.length > 0, query);
+  }
+});
+
+test('find_occupation handles comma, spaced-dash, and repeated-preposition location comparisons while preserving qualifiers and guardrails', async () => {
+  // Mapped multi-city comparisons with commas, spaced dashes (ASCII, en-dash, em-dash), and repeated prepositions.
+  for (const [query, expectedLocations, expectedRegions] of [
+    ['programista Warszawa, Kraków', ['Warszawa', 'Kraków'], ['warszawa', 'małopolskie']],
+    ['programista Warszawa, Kraków, Gdańsk', ['Warszawa', 'Kraków', 'Gdańsk'], ['warszawa', 'małopolskie', 'pomorskie']],
+    ['programista Warszawa - Kraków', ['Warszawa', 'Kraków'], ['warszawa', 'małopolskie']],
+    ['programista Warszawa \u2013 Kraków', ['Warszawa', 'Kraków'], ['warszawa', 'małopolskie']],
+    ['programista Warszawa \u2014 Kraków', ['Warszawa', 'Kraków'], ['warszawa', 'małopolskie']],
+    ['programista w Warszawie, w Krakowie', ['Warszawa', 'Kraków'], ['warszawa', 'małopolskie']],
+    ['programista w Warszawie w Krakowie', ['Warszawa', 'Kraków'], ['warszawa', 'małopolskie']],
+    ['software engineer in Warsaw, in Krakow', ['Warszawa', 'Kraków'], ['warszawa', 'małopolskie']],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, 'compare_locations', query);
+    assert.equal(envelope.data.detectedContext.region, null, query);
+    assert.deepEqual(envelope.data.locations.map(({ name }) => name), expectedLocations, query);
+    assert.deepEqual(envelope.nextSteps.map(({ tool }) => tool), expectedRegions.map(() => 'get_occupation_salary'), query);
+    assert.deepEqual(envelope.nextSteps.map(({ arguments: args }) => args.region), expectedRegions, query);
+  }
+
+  // Distinct cities sharing one region stay eligible for compare_locations with shared-region explanation.
+  {
+    const query = 'programista Gdańsk, Gdynia';
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, 'compare_locations', query);
+    assert.equal(envelope.data.detectedContext.region, null, query);
+    assert.deepEqual(envelope.data.locations, [
+      { name: 'Gdańsk', region: 'pomorskie' },
+      { name: 'Gdynia', region: 'pomorskie' },
+    ], query);
+    assert.match(envelope.explanation, /one regional estimate/, query);
+    assert.deepEqual(envelope.nextSteps.map(({ arguments: args }) => args.region), ['pomorskie'], query);
+  }
+
+  // Mixed mapped + unmapped city queries separated by commas or spaced dashes trigger clarify_region.
+  for (const query of [
+    'programista Warszawa, Zakopane',
+    'programista w Warszawie, Zakopane',
+    'programista Warszawa - Zakopane',
+    'programista Warszawa \u2013 Zakopane',
+    'programista Warszawa, Jastrzębie-Zdrój',
+    'programista Warszawa - Jastrzębie-Zdrój',
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, 'clarify_region', query);
+  }
+
+  // Control queries: single-region qualifiers, hyphenated city, employer origin, contract qualifier, and code + en-dash.
+  for (const [query, expectedRegion, expectedContract] of [
+    ['programista Kraków, małopolskie', 'małopolskie', 'uop'],
+    ['programista Kraków, Polska', 'małopolskie', 'uop'],
+    ['programista Bielsko-Biała', 'śląskie', 'uop'],
+    ['programista w Krakowie, klient z Londynu', 'małopolskie', 'uop'],
+    ['programista Warszawa, B2B', 'warszawa', 'b2b'],
+    ['251 \u2013 Warszawa', 'warszawa', 'uop'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, undefined, query);
+    assert.equal(envelope.data.detectedContext.region, expectedRegion, query);
+    assert.equal(envelope.data.detectedContext.contract, expectedContract, query);
+    assert.ok(envelope.nextSteps.length > 0, query);
+  }
+
+  // Conjunction comparisons continue to work identically.
+  for (const [query, expectedRegions] of [
+    ['programista Warszawa i Kraków', ['warszawa', 'małopolskie']],
+    ['programista Warszawa, Kraków i Gdańsk', ['warszawa', 'małopolskie', 'pomorskie']],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, 'compare_locations', query);
+    assert.equal(envelope.data.detectedContext.region, null, query);
+    assert.deepEqual(envelope.nextSteps.map(({ arguments: args }) => args.region), expectedRegions, query);
   }
 });
