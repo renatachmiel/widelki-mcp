@@ -7,6 +7,7 @@ import {
   ToolInputError,
   fmtPeriod,
   serviceProvenance,
+  getCurrentRatesYear,
   suggestAllowedKey,
   type ToolName,
 } from './envelope.ts';
@@ -56,11 +57,14 @@ const READ_ONLY_ANNOTATIONS = {
   openWorldHint: false,
 } as const;
 
+// Every year named in tool texts comes from getCurrentRatesYear(), so one edit there moves them all.
+const RATES_YEAR = getCurrentRatesYear();
+
 const YEAR_SCHEMA = {
   type: 'integer',
   enum: [2026, 2027],
-  description: 'Rate year. Defaults to 2027.',
-  default: 2027,
+  description: `Rate year. Defaults to ${RATES_YEAR}.`,
+  default: RATES_YEAR,
 } as const;
 
 const monthlyGross = (description: string) => ({ type: 'number', description, minimum: 1, maximum: 1000000 });
@@ -155,9 +159,9 @@ export const TOOLS: McpToolDefinition[] = [
   },
   {
     name: 'calculate_net_pay',
-    title: 'Calculate gross and take-home pay for Polish employment (2027)',
+    title: `Calculate gross and take-home pay for Polish employment (${RATES_YEAR})`,
     description:
-      'Calculates 2027 employment pay from gross to take-home, or from January take-home pay back to gross, with the same calculator as widelkiplacowe.pl.\nPL: brutto, netto, na rękę, wypłata, kalkulator wynagrodzeń',
+      `Calculates ${RATES_YEAR} employment pay from gross to take-home, or from January take-home pay back to gross, with the same calculator as widelkiplacowe.pl.\nPL: brutto, netto, na rękę, wypłata, kalkulator wynagrodzeń`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -176,8 +180,8 @@ export const TOOLS: McpToolDefinition[] = [
         year: {
           type: 'integer',
           enum: [2026, 2027],
-          description: 'Tax and contribution rate year. Defaults to 2027.',
-          default: 2027,
+          description: `Tax and contribution rate year. Defaults to ${RATES_YEAR}.`,
+          default: RATES_YEAR,
         },
         ppk: {
           type: 'boolean',
@@ -199,7 +203,7 @@ export const TOOLS: McpToolDefinition[] = [
       additionalProperties: false,
     },
     annotations: {
-      title: 'Calculate gross and take-home pay for Polish employment (2027)',
+      title: `Calculate gross and take-home pay for Polish employment (${RATES_YEAR})`,
       ...READ_ONLY_ANNOTATIONS,
     },
   },
@@ -207,15 +211,15 @@ export const TOOLS: McpToolDefinition[] = [
     name: 'compare_contracts',
     title: 'Compare employment, B2B and mandate contracts in Poland',
     description:
-      'Compares employment, B2B and a contract of mandate using 2027 rates.\nPL: umowa o pracę, B2B, zlecenie, UoP, na rękę, faktura',
+      `Compares employment, B2B and a contract of mandate using ${RATES_YEAR} rates.\nPL: umowa o pracę, B2B, zlecenie, UoP, na rękę, faktura`,
     inputSchema: {
       type: 'object',
       properties: {
         year: {
           type: 'integer',
           enum: [2026, 2027],
-          description: 'Tax and contribution rate year. Defaults to 2027.',
-          default: 2027,
+          description: `Tax and contribution rate year. Defaults to ${RATES_YEAR}.`,
+          default: RATES_YEAR,
         },
         gross: {
           type: 'number',
