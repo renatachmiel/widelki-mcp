@@ -999,11 +999,14 @@ export const LEVELS: Record<LevelKey, { n: string; lo: number; mid: number; hi: 
 const ELDERLY_PERSON_NOUN =
   '(?:osob(?:a|y|ie|e|o)|pan(?:a|u|em|ie|ia|i)?|kobiet(?:a|y|e|o)|kobiecie|czlowiek(?:a|owi|iem|u)?|malzenstw(?:o|a|u|em|ie))';
 const SENIOR_STARSZ_RX = `(?<!\\b${ELDERLY_PERSON_NOUN} )starsz(?:y|a|ej|ego)(?! ${ELDERLY_PERSON_NOUN}\\b)`;
+const STAFF_LEAD_ROLE =
+  '(?:engineer(?:a|em|ow)?|developer(?:a|em|ow)?|programist(?:a|y|e|ow)|inzynier(?:a|em|owie|ow)?|architect(?:a|em|ow)?|architekt(?:a|em|ow)?|designer(?:a|em|ow)?|projektant(?:a|ki|em|ow)?|scientist|researcher|tester(?:a|em|ow)?|sre|devops|mlops|qa|product manager|program manager)';
+const LEAD_STAFF_RX = `staff(?=\\+?(?: [a-z0-9+#.&/-]+){0,2} ${STAFF_LEAD_ROLE}\\b)`;
 
 const LEVEL_RX: [LevelKey, RegExp][] = [
-  ['lead', /\b(lead|leader|principal|staff|ekspert|ekspertka|ekspertki|expert|glowny|glowna|glownej|glownego|naczelny|naczelna|naczelnej|naczelnego)\b/],
+  ['lead', new RegExp(`\\b(lead|leader|principal|${LEAD_STAFF_RX}|ekspert|ekspertka|ekspertki|expert|glowny|glowna|glownej|glownego|naczelny|naczelna|naczelnej|naczelnego)\\b`)],
   ['senior', new RegExp(`\\b(senior|sr|${SENIOR_STARSZ_RX}|doswiadczony|doswiadczona|doswiadczonej|doswiadczonego)\\b`)],
-  ['junior', new RegExp(`\\b(junior|jr|mlodszy|mlodsza|mlodszej|mlodszego|poczatkujacy|poczatkujaca|entry[ -]level|${SHARED_WORK_STEMS.internship}ysta|${SHARED_WORK_STEMS.internship}ystka|${SHARED_WORK_STEMS.internship}|intern|internship|trainee|praktykant|praktykantka|praktykantki|asystent|absolwent|absolwentka|absolwentki)\\b`)],
+  ['junior', new RegExp(`\\b(junior|jr|mlodszy|mlodsza|mlodszej|mlodszego|poczatkujacy|poczatkujaca|entry[ -]level|${SHARED_WORK_STEMS.internship}ysta|${SHARED_WORK_STEMS.internship}ystka|${SHARED_WORK_STEMS.internship}|intern|internship|trainee|praktykant|praktykantka|praktykantki|absolwent|absolwentka|absolwentki)\\b`)],
   ['mid', /\b(mid|regular|samodzielny|samodzielna|samodzielnej|samodzielnego)\b/],
 ];
 const LEVEL_STRIP_RX = new RegExp(LEVEL_RX.map(([, rx]) => rx.source).join('|'), 'g');
