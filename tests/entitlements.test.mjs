@@ -189,6 +189,124 @@ test('suggested follow-up calls with arguments run', async () => {
   }
 });
 
+test('entitlement tools stay compatible with clients that materialize declared schema defaults', async () => {
+  const listRes = await worker.fetch(new Request('https://mcp.widelkiplacowe.pl/mcp', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }),
+  }), {});
+  assert.equal(listRes.status, 200);
+  const { result: { tools } } = await listRes.json();
+
+  const byName = new Map(tools.map((tool) => [tool.name, tool]));
+  const extractDefaults = (properties = {}) => Object.fromEntries(
+    Object.entries(properties)
+      .filter(([, prop]) => Object.hasOwn(prop, 'default'))
+      .map(([key, prop]) => [key, prop.default]),
+  );
+
+  // Mode-conditional annual-leave parameters must document defaults in prose without declaring `default`.
+  const leaveProps = byName.get('calculate_annual_leave').inputSchema.properties;
+  assert.equal(Object.hasOwn(leaveProps.education, 'default'), false);
+  assert.equal(Object.hasOwn(leaveProps.monthsThisYear, 'default'), false);
+  assert.match(leaveProps.education.description, /Defaults to "none"/);
+  assert.match(leaveProps.monthsThisYear.description, /Defaults to 12\./);
+
+  // Explicitly passing education or monthsThisYear without yearsWorked is still rejected.
+  for (const invalidArgs of [
+    { education: 'none', monthlyGross: 6000, unusedDays: 10 },
+    { monthsThisYear: 12, monthlyGross: 6000, unusedDays: 10 },
+  ]) {
+    const res = await call('calculate_annual_leave', invalidArgs);
+    assert.equal(res.isError, true);
+    assert.equal(res.structuredContent.error, 'Enter yearsWorked together with education and monthsThisYear.');
+  }
+
+  const priorItemDefaults = extractDefaults(
+    byName.get('calculate_notice_period').inputSchema.properties.priorPeriods.items.properties,
+  );
+
+  const modesByTool = {
+    calculate_sick_pay: [
+      { label: 'ordinary full-time', args: { monthlyGross: 6000, sickDays: 10 } },
+      { label: 'benefit 100% part-time', args: { monthlyGross: 3000, sickDays: 30, rate: 100, payer: 'benefit', fullTime: false, year: 2026 } },
+    ],
+    calculate_maternity_pay: [
+      { label: 'full-time', args: { monthlyGross: 6000 } },
+      { label: 'part-time', args: { monthlyGross: 1000, fullTime: false } },
+    ],
+    calculate_annual_leave: [
+      {
+        label: 'entitlement-only',
+        args: { yearsWorked: 6 },
+        check: (payload) => {
+          assert.equal(payload.data.entitlement.yearsCreditedForEducation, 0);
+          assert.equal(payload.data.entitlement.monthsThisYear, 12);
+          assert.equal(payload.data.entitlement.daysThisYear, 20);
+        },
+      },
+      {
+        label: 'payout-only',
+        args: { monthlyGross: 6000, unusedDays: 10 },
+        path: '/ekwiwalent-za-urlop/',
+        check: (payload) => {
+          subset(payload.data.unusedLeavePayout, { coefficient: 20.92, dailyGross: 286.81, totalGross: 2868.1 });
+        },
+      },
+      {
+        label: 'combined entitlement and payout',
+        args: { yearsWorked: 6, monthlyGross: 6000, unusedDays: 10 },
+        check: (payload) => {
+          assert.equal(payload.data.entitlement.daysThisYear, 20);
+          assert.equal(payload.data.unusedLeavePayout.totalGross, 2868.1);
+        },
+      },
+    ],
+    calculate_notice_period: [
+      { label: 'permanent', args: { contract: 'permanent', startedOn: '2026-03-01', deliveredOn: '2027-01-04' } },
+      { label: 'fixed-term', args: { contract: 'fixed_term', startedOn: '2024-01-01', deliveredOn: '2027-01-04', contractEndsOn: '2027-02-15' } },
+      { label: 'trial', args: { contract: 'trial', trialLength: 'up_to_2_weeks', deliveredOn: '2026-12-23', contractEndsOn: '2027-01-05' } },
+      { label: 'mutual agreement', args: { contract: 'permanent', deliveredOn: '2027-01-04', agreedEndOn: '2027-01-10' } },
+      { label: 'employer shortening', args: { contract: 'permanent', startedOn: '2020-01-01', deliveredOn: '2027-01-04', employerShortensToMonths: 1 } },
+      {
+        label: 'with prior periods',
+        args: {
+          contract: 'permanent',
+          startedOn: '2025-01-01',
+          deliveredOn: '2027-01-04',
+          priorPeriods: [{ ...priorItemDefaults, from: '2024-01-01', to: '2024-12-31' }],
+        },
+      },
+    ],
+    calculate_severance: [
+      { label: 'redundancy', args: { type: 'redundancy', monthlyGross: 8000, yearsWithEmployer: 5 } },
+      { label: 'retirement', args: { type: 'retirement', monthlyGross: 8000 }, path: '/odprawa-emerytalna/' },
+      { label: 'retirement with senior relief', args: { type: 'retirement', monthlyGross: 20000, retirementMonths: 6, seniorRelief: true }, path: '/odprawa-emerytalna/' },
+    ],
+    calculate_overtime: [
+      { label: 'overtime-only', args: { monthlyGross: 6000, month: 11, hours50: 10 } },
+      { label: 'night-only', args: { month: 1, nightHours: 8 }, path: '/dodatek-nocny/' },
+      { label: 'combined overtime and night', args: { monthlyGross: 6000, month: 11, hours50: 10, hours100: 4, nightHours: 8 } },
+    ],
+    adjust_pay_for_inflation: [
+      { label: 'standard', args: { monthlyGross: 6000, sinceYear: 2020 } },
+    ],
+  };
+
+  assert.deepEqual(Object.keys(modesByTool).sort(), Object.keys(ENTITLEMENT_PATHS).sort());
+
+  for (const [name, modes] of Object.entries(modesByTool)) {
+    const schemaDefaults = extractDefaults(byName.get(name).inputSchema.properties);
+    for (const { label, args, path = ENTITLEMENT_PATHS[name], check } of modes) {
+      const result = await call(name, { ...schemaDefaults, ...args });
+      assert.equal(result.isError, undefined, `${name} (${label}) failed with schema defaults: ${JSON.stringify(result.structuredContent)}`);
+      const payload = result.structuredContent;
+      assert.equal(payload.url, `https://widelkiplacowe.pl${path}?utm_source=mcp`, `${name} (${label}) url`);
+      if (check) check(payload);
+    }
+  }
+});
+
 test('favicon requests go to the website icon', async () => {
   for (const path of ['/favicon.ico', '/favicon.svg']) {
     const res = await worker.fetch(new Request(`https://mcp.widelkiplacowe.pl${path}`), {});
