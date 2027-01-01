@@ -100,6 +100,15 @@ export function norm(raw: string): string {
     .trim();
 }
 
+const GUS_REGIONS = gus.regions as Record<string, { n: string; i: number }>;
+const NORMALIZED_REGION_SLUGS = new Map<string, string>();
+for (const [slug, r] of Object.entries(GUS_REGIONS)) {
+  const normSlug = norm(slug);
+  if (!NORMALIZED_REGION_SLUGS.has(normSlug)) NORMALIZED_REGION_SLUGS.set(normSlug, slug);
+  const normName = norm(r.n);
+  if (!NORMALIZED_REGION_SLUGS.has(normName)) NORMALIZED_REGION_SLUGS.set(normName, slug);
+}
+
 function normalizeSlug(raw: string): string {
   return norm(raw)
     .replace(/[^a-z0-9-]+/g, '-')
@@ -1545,6 +1554,10 @@ function hasAnyCode(codes: Set<string>, allowed: Set<string>): boolean {
   return false;
 }
 
+function isTechTerm(key: string): boolean {
+  return IT_TECH_TERMS.test(key) || BIZ_TECH_TERMS.test(key) || CAD_TECH_TERMS.test(key);
+}
+
 function isTechContextForRole(key: string, roleCodes: Set<string>): boolean {
   if (!roleCodes.size) return false;
   if (IT_TECH_TERMS.test(key)) return hasAnyCode(roleCodes, IT_CODES);
@@ -1672,7 +1685,12 @@ export const MAX_SLUG_LENGTH = 100;
 export const MAX_CODE_LENGTH = 20;
 const MAX_RAW_INPUT_LENGTH = 512;
 
-function isCueInsideRegisteredPhrase(prefix: string, cueWord: string, labelNorm: string, fullNorm: string): boolean {
+function isCueInsideRegisteredPhrase(
+  prefix: string,
+  cueWord: string,
+  labelNorm: string,
+  getFullCandidates: () => PhraseCandidate[],
+): boolean {
   if (!cueWord || !labelNorm) return false;
   const cueFragment = `${cueWord} ${labelNorm}`;
   const span = prefix ? `${prefix} ${cueFragment}` : cueFragment;
@@ -1687,7 +1705,7 @@ function isCueInsideRegisteredPhrase(prefix: string, cueWord: string, labelNorm:
   if (prefix) {
     const tailWord = prefix.slice(prefix.lastIndexOf(' ') + 1);
     const anchor = `${tailWord} ${cueFragment}`;
-    for (const cand of matchingPhraseCandidates(fullNorm)) {
+    for (const cand of getFullCandidates()) {
       if (cand.phrase.includes(anchor) && hasWord(cand.phrase, cueFragment)) return true;
     }
   }
@@ -1700,6 +1718,9 @@ function unresolvedWorkPlaceSpans(query: string): UnresolvedWorkPlaceSpan[] {
     throw new ToolInputError(`Input must be at most ${MAX_QUERY_LENGTH} characters.`);
   }
   const fullNorm = norm(query);
+  let fullPhraseCandidates: PhraseCandidate[] | undefined;
+  const getFullPhraseCandidates = (): PhraseCandidate[] =>
+    (fullPhraseCandidates ??= matchingPhraseCandidates(fullNorm));
   const hints: UnresolvedWorkPlaceSpan[] = [];
   const comparisons = [...query.matchAll(PLACE_COMPARISON)];
   function inspect(
@@ -1720,8 +1741,8 @@ function unresolvedWorkPlaceSpans(query: string): UnresolvedWorkPlaceSpan[] {
         && !isKnownUnmappedPlace(key))
       || (!explicitLocation && (isNonPlaceContext(key, label) || isPayOrQueryWord(key)
         || LEVEL_RX.some(([, pattern]) => pattern.test(key))
-        || isTechContextForRole(key, matchedOccupationCodes(prefix))
-        || (!fromComparison && isCueInsideRegisteredPhrase(prefix, norm(cue[0]), labelNorm, fullNorm))))
+        || (isTechTerm(key) && isTechContextForRole(key, matchedOccupationCodes(prefix)))
+        || (!fromComparison && isCueInsideRegisteredPhrase(prefix, norm(cue[0]), labelNorm, getFullPhraseCandidates))))
       || isEmployerPlace(employerTail(query, start))) return;
     if (fromComparison) {
       const prefixEndsWithLoc = precomputed ? precomputed.prefixEndsWithLoc : endsWithLocation(prefix);
@@ -2354,28 +2375,21 @@ function resolveRegionSlug(input: unknown): string {
   if (findForeignPlaces(n).length) {
     throw new ToolInputError(`The region "${trimmed}" is outside the scope of this tool. It covers Poland only.`);
   }
-  const regions = gus.regions as Record<string, { n: string; i: number }>;
-  if (Object.hasOwn(regions, raw)) return raw;
-  for (const [slug, r] of Object.entries(regions)) {
-    if (norm(slug) === n || norm(r.n) === n) return slug;
-  }
+  if (Object.hasOwn(GUS_REGIONS, raw)) return raw;
+  const normalizedSlug = NORMALIZED_REGION_SLUGS.get(n);
+  if (normalizedSlug !== undefined) return normalizedSlug;
   const locations = matchedLocations(n);
   const detected = findRegion(n, locations);
   if (detected.slug === null) {
     throw new ToolInputError('Do you mean excluding only the city of Warsaw or the entire Warsaw capital region? Use "mazowieckie-reg" for the latter.');
-  }
-  if (unresolvedWorkPlaces(trimmed).length) {
-    throw new ToolInputError('Could not resolve every work location. Use find_occupation to clarify the place before requesting pay.');
   }
   const nonPoland = locations.filter(({ region }) => region !== 'polska');
   const cityMatches = nonPoland.filter(({ phrase }) => !REGION_QUALIFIER_PHRASES.has(phrase));
   const qualifierMatches = nonPoland.filter(({ phrase }) => REGION_QUALIFIER_PHRASES.has(phrase));
   const uniqueRegions = new Set(nonPoland.map(({ region }) => region));
   const uniqueCities = new Set(cityMatches.map(({ name }) => name));
-  if (comparisonLocations(n, locations).length > 1 || uniqueRegions.size > 1 || uniqueCities.size > 1) {
-    throw new ToolInputError('Use one region per call. Call get_occupation_salary separately for each supported data region.');
-  }
-  if (detected.phrase && detected.index >= 0 && cityMatches.length <= 1 && qualifierMatches.length <= 1) {
+  const hasMultipleRegions = uniqueRegions.size > 1 || uniqueCities.size > 1 || comparisonLocations(n, locations).length > 1;
+  if (!hasMultipleRegions && detected.phrase && detected.index >= 0 && cityMatches.length <= 1 && qualifierMatches.length <= 1) {
     const kept = nonPoland.length
       ? nonPoland
       : locations.filter(({ index }) => index === detected.index);
@@ -2400,6 +2414,12 @@ function resolveRegionSlug(input: unknown): string {
         return detected.slug;
       }
     }
+  }
+  if (unresolvedWorkPlaces(trimmed).length) {
+    throw new ToolInputError('Could not resolve every work location. Use find_occupation to clarify the place before requesting pay.');
+  }
+  if (hasMultipleRegions) {
+    throw new ToolInputError('Use one region per call. Call get_occupation_salary separately for each supported data region.');
   }
   throw new ToolInputError(
     `Unknown region "${trimmed}". Use "polska" for all of Poland, "warszawa", "mazowieckie-reg", or a voivodeship name such as "małopolskie".`,
