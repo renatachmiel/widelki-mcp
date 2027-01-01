@@ -1050,7 +1050,11 @@ const CITIES: Record<string, string[]> = {
 
 const ENGLISH_REGIONS = [
   ['kuyavian-pomeranian', 'kujawsko-pomorskie'],
+  ['kuyavia-pomerania', 'kujawsko-pomorskie'],
+  ['kuyavia and pomerania', 'kujawsko-pomorskie'],
   ['warmian-masurian', 'warmińsko-mazurskie'],
+  ['warmia-masuria', 'warmińsko-mazurskie'],
+  ['warmia and masuria', 'warmińsko-mazurskie'],
   ['west pomeranian', 'zachodniopomorskie'],
   ['west pomerania', 'zachodniopomorskie'],
   ['lower silesian', 'dolnośląskie'],
@@ -1090,6 +1094,9 @@ const MACRO_REGION_ALIASES: [string, string][] = [
   ['dolny slask', 'dolnośląskie'],
   ['dolnym slasku', 'dolnośląskie'],
   ['dolnego slaska', 'dolnośląskie'],
+  ['gorny slask', 'śląskie'],
+  ['gornym slasku', 'śląskie'],
+  ['gornego slaska', 'śląskie'],
   ['wielkopolska', 'wielkopolskie'],
   ['wielkopolsce', 'wielkopolskie'],
   ['wielkopolski', 'wielkopolskie'],
@@ -1894,8 +1901,14 @@ function unresolvedWorkPlaceSpans(query: string, includePunctuationComparison = 
     }
   }
   for (const cue of query.matchAll(PLACE_CUE)) inspect(cue);
+  const matchedLocationSpans = comparisons.length
+    ? (rawSpansForMatches(query, fullNorm, matchedLocations(fullNorm)) ?? [])
+    : [];
   for (const cue of comparisons) {
-    const start = cue.index + cue[0].length;
+    const cueStart = cue.index;
+    const cueEnd = cueStart + cue[0].length;
+    if (matchedLocationSpans.some(({ start, end }) => cueStart >= start && cueEnd <= end)) continue;
+    const start = cueEnd;
     const label = workPlacePhrase(query.slice(start));
     const left = query.slice(0, cue.index).trimEnd();
     const prefix = norm(left);
