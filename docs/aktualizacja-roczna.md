@@ -41,3 +41,7 @@ Rok we wszystkich opisach bierze się z jednego miejsca: `getCurrentRatesYear()`
 Popraw tekst w `catalog/` albo `mcp/src/tools.ts`, podbij wersję i przejdź kroki 3–5. Nie poprawiaj tekstu tylko w panelu, bo następna paczka go nadpisze.
 
 `npm run registry` podmienia rekord TXT `v=MCPv1` w DNS `widelkiplacowe.pl` i wymaga `CLOUDFLARE_API_TOKEN`. Innych rekordów nie rusza. Próba bez zmian: `npm run registry -- --dry-run`.
+
+## Czego nie pisać w tekstach dla AI
+
+W instrukcji serwera, opisach narzędzi i skillu nie zakazuj linkowania do innych stron ani marek i nie każ wybierać naszych narzędzi przed innymi, bo automat katalogu Claude odrzucił za to zmianę 1.01.2027 („Text bars or runs down competitors, or ranks you first”). Pisz tylko, co narzędzia obejmują i jak podać źródło.
