@@ -101,5 +101,83 @@ export const S = {
     "url": "https://www.zus.pl/documents/10182/167567/Poradnik_umowy_cywilnoprawne.pdf/542ecb21-490d-4877-a27f-8524116f08fe",
     "checked": "2026-11-03",
     "note": "składki na zleceniu, student do 26 lat, dobrowolne chorobowe"
+  },
+  "kpL4": {
+    "name": "Kodeks pracy, tekst jednolity Dz.U. 2026 poz. 1245",
+    "url": "https://eli.gov.pl/eli/DU/2026/1245/ogl",
+    "checked": "2026-11-25",
+    "note": "art. 92: wynagrodzenie chorobowe 80% albo 100% przez 33 dni w roku, 14 dni po roku, w którym pracownik skończył 50 lat, liczone jak zasiłek, za każdy dzień"
+  },
+  "zasAct": {
+    "name": "Ustawa o świadczeniach pieniężnych z ubezpieczenia społecznego w razie choroby i macierzyństwa, tekst jednolity Dz.U. 2026 poz. 854",
+    "url": "https://eli.gov.pl/eli/DU/2026/854/ogl",
+    "checked": "2026-11-25",
+    "note": "art. 3 pkt 3 i 4 (podstawa po składkach 13,71%), art. 4 (30 dni, dobrowolnie 90 dni, wyjątki), art. 8 (182 i 270 dni), art. 11 (80% i 100%, każdy dzień z weekendami), art. 17 (praca zarobkowa na L4), art. 36 (12 miesięcy), art. 45 (podstawa nie niższa niż najniższa krajowa minus 13,71%), art. 48 (zlecenie i firma), art. 61 (kto wypłaca zasiłek: firma powyżej 20 osób albo ZUS)"
+  },
+  "sysL4": {
+    "name": "Ustawa o systemie ubezpieczeń społecznych, tekst jednolity Dz.U. 2026 poz. 1474",
+    "url": "https://eli.gov.pl/eli/DU/2026/1474/ogl",
+    "checked": "2026-11-25",
+    "note": "art. 18 ust. 2 i art. 20 ust. 1: od wynagrodzenia chorobowego i zasiłków nie ma składek emerytalnych, rentowych i chorobowej; art. 11 ust. 2: dobrowolne chorobowe na zleceniu i w firmie"
+  },
+  "healthL4": {
+    "name": "Ustawa o świadczeniach opieki zdrowotnej finansowanych ze środków publicznych, tekst jednolity Dz.U. 2025 poz. 1461",
+    "url": "https://eli.gov.pl/eli/DU/2025/1461/ogl",
+    "checked": "2026-11-25",
+    "note": "art. 81 ust. 1 i 5: składka zdrowotna liczona jak składki emerytalna i rentowa, ale wynagrodzenie za czas choroby nie jest z niej wyłączone; od zasiłków składki nie ma"
+  },
+  "pitL4": {
+    "name": "Ustawa o podatku dochodowym od osób fizycznych, tekst jednolity Dz.U. 2026 poz. 592",
+    "url": "https://eli.gov.pl/eli/DU/2026/592/ogl",
+    "checked": "2026-11-25",
+    "note": "art. 34 ust. 3: ZUS pobiera 12% zaliczki od zasiłku; art. 31b ust. 1: kwota zmniejszająca tylko po złożeniu oświadczenia w ZUS"
+  },
+  "wagesL4": {
+    "name": "Rozporządzenie MPiPS z 29 maja 1996 r. w sprawie sposobu ustalania wynagrodzenia w okresie niewykonywania pracy (…), tekst jednolity Dz.U. 2017 poz. 927",
+    "url": "https://eli.gov.pl/eli/DU/2017/927/ogl",
+    "checked": "2026-11-25",
+    "note": "§ 11: za każdy dzień L4 firma odejmuje 1/30 pensji miesięcznej"
+  },
+  "kp": {
+    "name": "Kodeks pracy, tekst jednolity Dz.U. 2026 poz. 1245",
+    "url": "https://eli.gov.pl/eli/DU/2026/1245/ogl",
+    "checked": "2026-11-20",
+    "note": "art. 92¹ (odprawa emerytalna lub rentowa), art. 291 (3 lata na roszczenia), art. 129 (8 godzin na dobę, przeciętnie 40 w tygodniu), art. 130 (wymiar czasu pracy), art. 131 i 132 (48 godzin w tygodniu, 11 godzin odpoczynku), art. 151–151⁴ (nadgodziny: limit 150 godzin, dodatek 50% i 100%, czas wolny, ryczałt, kierownicy), art. 151⁸ (dodatek za pracę w nocy: 20% stawki godzinowej z minimalnego wynagrodzenia), art. 151¹¹ (praca w święto), art. 152–155³ (wymiar urlopu 20 i 26 dni, staż z nauki, urlop proporcjonalny), art. 158 (urlop uzupełniający), art. 162 (część urlopu co najmniej 14 dni), art. 167² i 167³ (urlop na żądanie), art. 168 (zaległy urlop do 30 września), art. 302¹ (zlecenia i działalność w stażu pracy)"
+  },
+  "zwAct": {
+    "name": "Ustawa o szczególnych zasadach rozwiązywania z pracownikami stosunków pracy z przyczyn niedotyczących pracowników, tekst jednolity Dz.U. 2026 poz. 1195",
+    "url": "https://eli.gov.pl/eli/DU/2026/1195/ogl",
+    "checked": "2026-11-30",
+    "note": "art. 1 (grupowe zwolnienie: firma od 20 osób, 10 osób, 10% albo 30 osób w 30 dni), art. 8 (odprawa 1, 2 albo 3 pensje, liczona jak ekwiwalent za urlop, najwyżej 15 najniższych krajowych), art. 9 (ponowne zatrudnienie), art. 10 (zwolnienia indywidualne), art. 11 (mianowanie)"
+  },
+  "stazAct": {
+    "name": "Ustawa z 26 września 2025 r. o zmianie ustawy – Kodeks pracy oraz niektórych innych ustaw, Dz.U. 2025 poz. 1423",
+    "url": "https://eli.gov.pl/eli/DU/2025/1423/ogl",
+    "checked": "2026-11-20",
+    "note": "zlecenia, działalność i praca za granicą w stażu pracy; art. 5 i 6: 24 miesiące na zaświadczenia, od 1 stycznia 2026 r. w sektorze finansów publicznych, art. 9: u innych pracodawców od 1 maja 2026 r."
+  },
+  "holidays": {
+    "name": "Ustawa o dniach wolnych od pracy, tekst jednolity Dz.U. 2025 poz. 296",
+    "url": "https://eli.gov.pl/eli/DU/2025/296/ogl",
+    "checked": "2026-11-03",
+    "note": "14 świąt; od 2025 roku także 24 grudnia (Wigilia)"
+  },
+  "wages96": {
+    "name": "Rozporządzenie MPiPS z 29 maja 1996 r. w sprawie sposobu ustalania wynagrodzenia w okresie niewykonywania pracy oraz wynagrodzenia stanowiącego podstawę obliczania odszkodowań, odpraw (…), tekst jednolity Dz.U. 2017 poz. 927",
+    "url": "https://eli.gov.pl/eli/DU/2017/927/ogl",
+    "checked": "2026-11-16",
+    "note": "§ 2 ust. 1 pkt 7: odprawę emerytalną liczy się jak ekwiwalent za urlop"
+  },
+  "urlop97": {
+    "name": "Rozporządzenie MPiPS z 8 stycznia 1997 r. w sprawie zasad udzielania urlopu wypoczynkowego, ustalania i wypłacania wynagrodzenia za czas urlopu oraz ekwiwalentu pieniężnego za urlop",
+    "url": "https://eli.gov.pl/eli/DU/1997/14/ogl",
+    "checked": "2026-11-16",
+    "note": "§ 6 (czego nie wlicza się), § 15–17 (składniki stałe i zmienne), § 18 i § 19: jak liczyć ekwiwalent i współczynnik"
+  },
+  "zusBase": {
+    "name": "Rozporządzenie MPiPS z 18 grudnia 1998 r. w sprawie podstawy wymiaru składek, tekst jednolity Dz.U. 2025 poz. 316",
+    "url": "https://eli.gov.pl/eli/DU/2025/316/ogl",
+    "checked": "2026-11-16",
+    "note": "§ 2 ust. 1: lista przychodów bez składek, m.in. pkt 2 (odprawa emerytalna lub rentowa), pkt 11 (posiłki do 450 zł), pkt 19 (ZFŚS), pkt 26 (tańszy zakup z regulaminu wynagradzania)"
   }
 };

@@ -2,13 +2,13 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "pl.widelkiplacowe/kalkulatory-plac",
   "title": "Widełki Płacowe – Polish salary data and net pay calculator",
-  "description": "Polish salary data (GUS), payroll and net pay calculator: UoP, B2B, zlecenie. Zarobki, brutto netto.",
+  "description": "Polish salary data and pay calculators: brutto netto, B2B, L4, urlop, wypowiedzenie, odprawa (GUS).",
   "_meta": {
     "io.modelcontextprotocol.registry/publisher-provided": {
       "keywords": ["salary", "payroll", "Poland", "take-home pay", "wynagrodzenia", "zarobki", "Polska", "kalkulator wynagrodzeń"]
     }
   },
-  "version": "0.2.1",
+  "version": "2.0.0",
   "websiteUrl": "https://widelkiplacowe.pl",
   "repository": {
     "url": "https://github.com/renatachmiel/widelki-mcp",
