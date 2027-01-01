@@ -1587,14 +1587,14 @@ const REGIONAL_PAY_SOURCE: SourceItem = {
 const NATIONAL_AVERAGE_SOURCE: SourceItem = {
   name: 'widelkiplacowe.pl: national average wage from GUS',
   url: withUtm('/srednia-krajowa/'),
-  checked: '2026-12-08',
+  checked: UPDATED,
 };
 let cachedNationalMedianSource: SourceItem | null = null;
 function getNationalMedianSource(): SourceItem {
   return (cachedNationalMedianSource ??= {
     name: 'widelkiplacowe.pl: national median wage from the GUS earnings distribution',
     url: withUtm('/srednia-krajowa/#mediana'),
-    checked: '2026-12-08',
+    checked: UPDATED,
   });
 }
 
