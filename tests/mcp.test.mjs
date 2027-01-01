@@ -6122,3 +6122,146 @@ test('get_occupation_salary emits exact 4-decimal regionFactor values and preser
     assert.equal(bandEstimate.highGross, expectedHigh, `${regionSlug} highGross`);
   }
 });
+
+test('All 16 official English voivodeship names, common English aliases, and metro/voivodeship combinations resolve in find_occupation and get_occupation_salary', async () => {
+  const canonicalBands = new Map();
+  const getCanonicalBand = async (slug) => {
+    if (!canonicalBands.has(slug)) {
+      const { rawResult, envelope } = await callToolHttp('get_occupation_salary', {
+        slug: 'programista',
+        region: slug,
+      });
+      assert.equal(rawResult.isError, undefined, slug);
+      canonicalBands.set(slug, envelope.data.bandEstimate);
+    }
+    return canonicalBands.get(slug);
+  };
+
+  // All 16 official English voivodeship names (bare, with Voivodeship, and with Province).
+  const officialVoivodeships = [
+    ['Lower Silesian', 'dolnośląskie'],
+    ['Kuyavian-Pomeranian', 'kujawsko-pomorskie'],
+    ['Lublin', 'lubelskie'],
+    ['Lubusz', 'lubuskie'],
+    ['Łódź', 'łódzkie'],
+    ['Lesser Poland', 'małopolskie'],
+    ['Masovian', 'mazowieckie'],
+    ['Opole', 'opolskie'],
+    ['Subcarpathian', 'podkarpackie'],
+    ['Podlaskie', 'podlaskie'],
+    ['Pomeranian', 'pomorskie'],
+    ['Silesian', 'śląskie'],
+    ['Świętokrzyskie', 'świętokrzyskie'],
+    ['Warmian-Masurian', 'warmińsko-mazurskie'],
+    ['Greater Poland', 'wielkopolskie'],
+    ['West Pomeranian', 'zachodniopomorskie'],
+  ];
+  assert.equal(officialVoivodeships.length, 16);
+
+  for (const [baseName, expectedSlug] of officialVoivodeships) {
+    const canonical = await getCanonicalBand(expectedSlug);
+    for (const variant of [baseName, `${baseName} Voivodeship`, `${baseName} Province`]) {
+      const findRes = await callToolHttp('find_occupation', {
+        query: `software developer in ${variant}`,
+      });
+      assert.equal(findRes.rawResult.isError, undefined, `find_occupation: ${variant}`);
+      assert.notEqual(findRes.envelope.data.intent, 'clarify_region', `find_occupation: ${variant}`);
+      assert.equal(findRes.envelope.data.detectedContext.region, expectedSlug, `find_occupation: ${variant}`);
+      assert.ok(findRes.envelope.data.matches.length > 0, `find_occupation: ${variant}`);
+
+      const salaryRes = await callToolHttp('get_occupation_salary', {
+        slug: 'programista',
+        region: variant,
+      });
+      assert.equal(salaryRes.rawResult.isError, undefined, `get_occupation_salary: ${variant}`);
+      assert.equal(salaryRes.envelope.data.bandEstimate.region, expectedSlug, `get_occupation_salary: ${variant}`);
+      assert.equal(salaryRes.envelope.data.bandEstimate.lowGross, canonical.lowGross, `lowGross: ${variant}`);
+      assert.equal(salaryRes.envelope.data.bandEstimate.midGross, canonical.midGross, `midGross: ${variant}`);
+      assert.equal(salaryRes.envelope.data.bandEstimate.highGross, canonical.highGross, `highGross: ${variant}`);
+    }
+  }
+
+  // Additional common English regional and metro aliases.
+  const commonAliases = [
+    ['Mazovian Voivodeship', 'mazowieckie'],
+    ['Mazovian Province', 'mazowieckie'],
+    ['Mazovian', 'mazowieckie'],
+    ['Upper Silesia', 'śląskie'],
+    ['Upper Silesian', 'śląskie'],
+    ['Upper Silesian Voivodeship', 'śląskie'],
+    ['Tricity', 'pomorskie'],
+    ['Tri-City', 'pomorskie'],
+    ['Tri City', 'pomorskie'],
+    ['Holy Cross Voivodeship', 'świętokrzyskie'],
+  ];
+
+  for (const [alias, expectedSlug] of commonAliases) {
+    const canonical = await getCanonicalBand(expectedSlug);
+    const findRes = await callToolHttp('find_occupation', {
+      query: `software developer in ${alias}`,
+    });
+    assert.equal(findRes.rawResult.isError, undefined, `find_occupation: ${alias}`);
+    assert.notEqual(findRes.envelope.data.intent, 'clarify_region', `find_occupation: ${alias}`);
+    assert.equal(findRes.envelope.data.detectedContext.region, expectedSlug, `find_occupation: ${alias}`);
+    assert.ok(findRes.envelope.data.matches.length > 0, `find_occupation: ${alias}`);
+
+    const salaryRes = await callToolHttp('get_occupation_salary', {
+      slug: 'programista',
+      region: alias,
+    });
+    assert.equal(salaryRes.rawResult.isError, undefined, `get_occupation_salary: ${alias}`);
+    assert.equal(salaryRes.envelope.data.bandEstimate.region, expectedSlug, `get_occupation_salary: ${alias}`);
+    assert.equal(salaryRes.envelope.data.bandEstimate.lowGross, canonical.lowGross, `lowGross: ${alias}`);
+    assert.equal(salaryRes.envelope.data.bandEstimate.midGross, canonical.midGross, `midGross: ${alias}`);
+    assert.equal(salaryRes.envelope.data.bandEstimate.highGross, canonical.highGross, `highGross: ${alias}`);
+  }
+
+  // Combined city/metro + voivodeship inputs resolve as a single region.
+  const combinedCases = [
+    ['Gdańsk, Pomeranian Voivodeship', 'pomorskie'],
+    ['Tricity, Pomeranian Voivodeship', 'pomorskie'],
+    ['Tri-City, Pomeranian Voivodeship', 'pomorskie'],
+    ['Tri City, Pomeranian Voivodeship', 'pomorskie'],
+    ['Szczecin, West Pomeranian Voivodeship', 'zachodniopomorskie'],
+    ['Rzeszów, Subcarpathian Voivodeship', 'podkarpackie'],
+    ['Zielona Góra, Lubusz Voivodeship', 'lubuskie'],
+    ['Katowice, Upper Silesia', 'śląskie'],
+  ];
+
+  for (const [region, expectedSlug] of combinedCases) {
+    const canonical = await getCanonicalBand(expectedSlug);
+    const salaryRes = await callToolHttp('get_occupation_salary', {
+      slug: 'programista',
+      region,
+    });
+    assert.equal(salaryRes.rawResult.isError, undefined, `combined: ${region}`);
+    assert.equal(salaryRes.envelope.data.bandEstimate.region, expectedSlug, `combined: ${region}`);
+    assert.equal(salaryRes.envelope.data.bandEstimate.midGross, canonical.midGross, `combined midGross: ${region}`);
+  }
+
+  // Mazovia disambiguation and foreign-place guardrails remain intact.
+  {
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', {
+      slug: 'programista',
+      region: 'Mazovia outside Warsaw',
+    });
+    assert.equal(rawResult.isError, true, 'Mazovia outside Warsaw should ask for clarification');
+    assert.match(envelope.error, /Warsaw capital region|mazowieckie-reg/i);
+  }
+  {
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', {
+      slug: 'programista',
+      region: 'Mazovia outside the Warsaw capital region',
+    });
+    assert.equal(rawResult.isError, undefined, 'Mazovia outside the Warsaw capital region');
+    assert.equal(envelope.data.bandEstimate.region, 'mazowieckie-reg');
+  }
+  for (const foreign of ['Berlin', 'London']) {
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', {
+      slug: 'programista',
+      region: foreign,
+    });
+    assert.equal(rawResult.isError, true, `foreign: ${foreign}`);
+    assert.match(envelope.error, /Poland only/i, `foreign: ${foreign}`);
+  }
+});
