@@ -483,12 +483,18 @@ test('Rate year follows the selected ruleset, including on errors, independently
       assert.ok(sources.includes(S.pit2027.url), '2027 response must cite pit2027 (Sejm print 3293)');
     }
     if (isComparison) {
+      assert.ok(sources.includes(S.bizHealth.url), `${year} ${b2bForm ?? 'unknown'} comparison must cite bizHealth`);
+      if (b2bForm === 'flat_rate') {
+        assert.ok(sources.includes(S.zusHealth.url), `${year} flat_rate comparison must cite zusHealth`);
+      } else {
+        assert.ok(!sources.includes(S.zusHealth.url), `${year} ${b2bForm ?? 'unknown'} comparison must not cite zusHealth`);
+      }
       if (year === 2027) {
         assert.ok(!sources.includes(S.zus2026.url), '2027 comparison must not cite zus2026');
         if (b2bForm === 'flat_tax') {
           assert.ok(sources.includes(S.healthDeduct2027.url), '2027 flat_tax comparison must cite healthDeduct2027');
         } else {
-          assert.ok(!sources.includes(S.healthDeduct2027.url), `2027 ${b2bForm} comparison must not cite healthDeduct2027`);
+          assert.ok(!sources.includes(S.healthDeduct2027.url), `2027 ${b2bForm ?? 'unknown'} comparison must not cite healthDeduct2027`);
         }
       } else {
         assert.ok(sources.includes(S.zus2026.url), '2026 comparison must cite zus2026');
@@ -523,10 +529,6 @@ test('Rate year follows the selected ruleset, including on errors, independently
   const cmp8000 = (await callToolHttp('compare_contracts', { gross: 8000, year: 2027 })).envelope;
   checkRates(cmp8000, 2027, { isComparison: true, b2bForm: 'flat_rate' });
   assert.ok(cmp8000.source.sources.some((s) => s.url === S.pit2027.url), 'compare_contracts({gross: 8000, year: 2027}) must cite pit2027');
-  for (const b2bForm of ['flat_rate', 'flat_tax', 'progressive']) {
-    const formCmp = (await callToolHttp('compare_contracts', { gross: 10_000, year: 2027, b2bForm })).envelope;
-    checkRates(formCmp, 2027, { isComparison: true, b2bForm });
-  }
   for (const explicit of [2026, 2027]) {
     const netRes = (await net({ amount: 10_000, year: explicit })).envelope;
     checkRates(netRes, explicit);
@@ -543,6 +545,18 @@ test('Rate year follows the selected ruleset, including on errors, independently
     const cmpErr = await callToolHttp('compare_contracts', { gross: -1, year: explicit });
     assert.equal(cmpErr.rawResult.isError, true);
     checkRates(cmpErr.envelope, explicit, { isComparison: true, b2bForm: 'flat_rate' });
+    for (const b2bForm of ['flat_rate', 'flat_tax', 'progressive']) {
+      const formCmp = (await callToolHttp('compare_contracts', { gross: 10_000, year: explicit, b2bForm })).envelope;
+      checkRates(formCmp, explicit, { isComparison: true, b2bForm });
+      const formErr = await callToolHttp('compare_contracts', { gross: -1, year: explicit, b2bForm });
+      assert.equal(formErr.rawResult.isError, true);
+      checkRates(formErr.envelope, explicit, { isComparison: true, b2bForm });
+    }
+    for (const invalidForm of ['invalid', 'toString', 123, null]) {
+      const invalidErr = await callToolHttp('compare_contracts', { gross: 10_000, year: explicit, b2bForm: invalidForm });
+      assert.equal(invalidErr.rawResult.isError, true);
+      checkRates(invalidErr.envelope, explicit, { isComparison: true, b2bForm: null });
+    }
   }
   for (const [tool, args, expectedYear] of [
     ['find_occupation', {}, null],
