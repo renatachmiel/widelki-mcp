@@ -122,6 +122,25 @@ test('notice period: service thresholds, trial contracts, agreement and shorteni
   subset(await notice(trial), { noticePeriod: '2 weeks', contractEndsOn: '2027-01-23' });
   await fails('calculate_notice_period', { ...trial, employerShortensToMonths: 1 }, /does not apply to a trial/);
   await fails('calculate_notice_period', { ...permanent, ...current, agreedEndOn: '2027-01-10', employerShortensToMonths: 1 }, /cannot be combined/);
+  // Date syntax, calendar rollovers, ordering, and mode-specific fields are validated before calling calculateNotice().
+  const agreed = { ...permanent, deliveredOn: '2027-01-04', agreedEndOn: '2027-01-10' };
+  subset(await notice({ ...agreed, startedOn: '2026-01-01', publicSector: true }), { noticePeriod: 'none (mutual agreement)', contractEndsOn: '2027-01-10' });
+  subset(await notice({ contract: 'trial', deliveredOn: '2027-01-04', contractEndsOn: '2027-02-28', agreedEndOn: '2027-01-10' }), { noticePeriod: 'none (mutual agreement)', contractEndsOn: '2027-01-10' });
+  await fails('calculate_notice_period', { ...trial, startedOn: 'not-a-date' }, /startedOn \(YYYY-MM-DD\)/);
+  await fails('calculate_notice_period', { ...trial, startedOn: '2027-02-30' }, /startedOn \(YYYY-MM-DD\)/);
+  await fails('calculate_notice_period', { ...trial, startedOn: '2027-01-10' }, /startedOn must not be later than deliveredOn/);
+  await fails('calculate_notice_period', { ...agreed, startedOn: 'not-a-date' }, /startedOn \(YYYY-MM-DD\)/);
+  await fails('calculate_notice_period', { ...agreed, startedOn: '2027-02-30' }, /startedOn \(YYYY-MM-DD\)/);
+  await fails('calculate_notice_period', { ...agreed, startedOn: '2027-01-10' }, /startedOn must not be later than deliveredOn/);
+  await fails('calculate_notice_period', { ...agreed, priorPeriods: [{ from: '2025-01-01', to: '2025-06-01' }] }, /priorPeriods cannot be combined/);
+  await fails('calculate_notice_period', { ...agreed, servedSixMonths: true }, /servedSixMonths cannot be combined/);
+  await fails('calculate_notice_period', { ...agreed, servedThreeYears: false }, /servedThreeYears cannot be combined/);
+  await fails('calculate_notice_period', { contract: 'trial', trialLength: 'three_months', deliveredOn: '2027-01-04', contractEndsOn: '2027-02-28', agreedEndOn: '2027-01-10' }, /trialLength cannot be combined/);
+  await fails('calculate_notice_period', { ...gaps, priorPeriods: [{ to: '2026-01-01' }] }, /from of priorPeriods\[0\]/);
+  await fails('calculate_notice_period', { ...gaps, priorPeriods: [{ from: '2026-01-01' }] }, /to of priorPeriods\[0\]/);
+  await fails('calculate_notice_period', { ...gaps, priorPeriods: [{ from: '2026-02-30', to: '2026-03-01' }] }, /from of priorPeriods\[0\]/);
+  await fails('calculate_notice_period', { ...gaps, priorPeriods: [{ from: '2026-01-01', to: '2026-02-30' }] }, /to of priorPeriods\[0\]/);
+  await fails('calculate_notice_period', { ...gaps, priorPeriods: [{ from: '2026-05-01', to: '2026-01-01' }] }, /to of priorPeriods\[0\]/);
 });
 
 test('severance: statutory months, the cap and senior relief', async () => {
