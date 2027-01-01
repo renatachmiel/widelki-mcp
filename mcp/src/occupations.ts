@@ -1101,7 +1101,11 @@ const CITIES: Record<string, string[]> = {
 
 const ENGLISH_REGIONS = [
   ['kuyavian-pomeranian', 'kujawsko-pomorskie'],
+  ['kuyavia-pomerania', 'kujawsko-pomorskie'],
+  ['kuyavia and pomerania', 'kujawsko-pomorskie'],
   ['warmian-masurian', 'warmińsko-mazurskie'],
+  ['warmia-masuria', 'warmińsko-mazurskie'],
+  ['warmia and masuria', 'warmińsko-mazurskie'],
   ['west pomeranian', 'zachodniopomorskie'],
   ['west pomerania', 'zachodniopomorskie'],
   ['lower silesian', 'dolnośląskie'],
@@ -1133,6 +1137,9 @@ const MACRO_REGION_ALIASES: [string, string][] = [
   ['dolny slask', 'dolnośląskie'],
   ['dolnym slasku', 'dolnośląskie'],
   ['dolnego slaska', 'dolnośląskie'],
+  ['gorny slask', 'śląskie'],
+  ['gornym slasku', 'śląskie'],
+  ['gornego slaska', 'śląskie'],
   ['wielkopolska', 'wielkopolskie'],
   ['wielkopolsce', 'wielkopolskie'],
   ['wielkopolski', 'wielkopolskie'],
@@ -1508,6 +1515,21 @@ function rawSpansForMatches(
   }));
 }
 
+// Collapse the Mazovian voivodeship when paired with exactly one Mazovian sub-region
+// ("warszawa" or "mazowieckie-reg"), while keeping those two sub-regions distinct.
+function collapseMazoviaRegions(regions: Iterable<string>): Set<string> {
+  const nonPoland = new Set<string>();
+  for (const region of regions) {
+    if (region !== 'polska') nonPoland.add(region);
+  }
+  const hasWarszawa = nonPoland.has('warszawa');
+  const hasMazowieckieReg = nonPoland.has('mazowieckie-reg');
+  if (nonPoland.has('mazowieckie') && hasWarszawa !== hasMazowieckieReg) {
+    nonPoland.delete('mazowieckie');
+  }
+  return nonPoland;
+}
+
 function comparisonLocations(query: string, matches: ReturnType<typeof matchedLocations>, rawQuery?: string) {
   if (matches.length < 2) return [];
   const separator = /^\s*(?:(?:i|oraz|czy|lub|vs|versus|a|albo|kontra|w porownaniu z|and|or)(?:\s+(?:we?|in|na|z|ze))?\s*|\/\s*)$/;
@@ -1548,11 +1570,7 @@ function comparisonLocations(query: string, matches: ReturnType<typeof matchedLo
   }
   if (!explicitConnected && !explicit && !punctuationConnected) return [];
   if (punctuationConnected) {
-    const nonPolandRegions = new Set(matches.filter(({ region }) => region !== 'polska').map(({ region }) => region));
-    // "Warszawa, mazowieckie" is a city with its own voivodeship, even though the city has a separate data region.
-    if (nonPolandRegions.size === 2 && (nonPolandRegions.has('warszawa') || nonPolandRegions.has('mazowieckie-reg'))) {
-      nonPolandRegions.delete('mazowieckie');
-    }
+    const nonPolandRegions = collapseMazoviaRegions(matches.map(({ region }) => region));
     const { regionQualifierPhrases } = getRegionIndex();
     const hasQualifierOrPoland = matches.some(({ phrase, region }) =>
       region === 'polska' || regionQualifierPhrases.has(phrase));
@@ -1580,14 +1598,14 @@ const REGIONAL_PAY_SOURCE: SourceItem = {
 const NATIONAL_AVERAGE_SOURCE: SourceItem = {
   name: 'widelkiplacowe.pl: national average wage from GUS',
   url: withUtm('/srednia-krajowa/'),
-  checked: '2026-12-08',
+  checked: UPDATED,
 };
 let cachedNationalMedianSource: SourceItem | null = null;
 function getNationalMedianSource(): SourceItem {
   return (cachedNationalMedianSource ??= {
     name: 'widelkiplacowe.pl: national median wage from the GUS earnings distribution',
     url: withUtm('/srednia-krajowa/#mediana'),
-    checked: '2026-12-08',
+    checked: UPDATED,
   });
 }
 
@@ -1658,7 +1676,11 @@ function spansOverlap(
 function findRegion(query: string, locations = matchedLocations(query)): { slug: string | null; phrase: string; index: number } {
   const scope = matchMazoviaScope(query);
   if (scope) return { slug: scope.region, phrase: scope.match[0], index: scope.match.index };
-  const location = locations.find(({ region }) => region !== 'polska') ?? locations[0];
+  const effectiveRegions = collapseMazoviaRegions(locations.map(({ region }) => region));
+  const location =
+    locations.find(({ region }) => effectiveRegions.has(region))
+    ?? locations.find(({ region }) => region !== 'polska')
+    ?? locations[0];
   return { slug: location?.region ?? 'polska', phrase: location?.phrase ?? '', index: location?.index ?? -1 };
 }
 
@@ -2005,8 +2027,14 @@ function unresolvedWorkPlaceSpans(query: string, includePunctuationComparison = 
     }
   }
   for (const cue of query.matchAll(PLACE_CUE)) inspect(cue);
+  const matchedLocationSpans = comparisons.length
+    ? (rawSpansForMatches(query, fullNorm, matchedLocations(fullNorm)) ?? [])
+    : [];
   for (const cue of comparisons) {
-    const start = cue.index + cue[0].length;
+    const cueStart = cue.index;
+    const cueEnd = cueStart + cue[0].length;
+    if (matchedLocationSpans.some(({ start, end }) => cueStart >= start && cueEnd <= end)) continue;
+    const start = cueEnd;
     const label = workPlacePhrase(query.slice(start));
     const left = query.slice(0, cue.index).trimEnd();
     const prefix = norm(left);
@@ -2653,7 +2681,7 @@ function resolveRegionSlug(input: unknown): string {
   const nonPoland = locations.filter(({ region }) => region !== 'polska');
   const cityMatches = nonPoland.filter(({ phrase }) => !regionQualifierPhrases.has(phrase));
   const qualifierMatches = nonPoland.filter(({ phrase }) => regionQualifierPhrases.has(phrase));
-  const uniqueRegions = new Set(nonPoland.map(({ region }) => region));
+  const uniqueRegions = collapseMazoviaRegions(nonPoland.map(({ region }) => region));
   const uniqueCities = new Set(cityMatches.map(({ name }) => name));
   const hasMultipleRegions = uniqueRegions.size > 1 || uniqueCities.size > 1 || comparisonLocations(n, locations, trimmed).length > 1;
   if (!hasMultipleRegions && detected.phrase && detected.index >= 0 && cityMatches.length <= 1 && qualifierMatches.length <= 1) {
@@ -2867,9 +2895,10 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
     const beforePrezydent = beforeLoc.replace(PREZYDENT_CITY_BEFORE_RX, '').trimEnd();
     return !isStatutoryDisqualified('prezydent', beforePrezydent, '', 'prezydent');
   });
+  const effectiveLocationRegions = collapseMazoviaRegions(locations.map(({ region }) => region));
   const compatibleLocations =
     detectedRegion !== null &&
-    locations.every(({ region }) => region === detectedRegion || region === 'polska');
+    (effectiveLocationRegions.size === 0 || (effectiveLocationRegions.size === 1 && effectiveLocationRegions.has(detectedRegion)));
   const resolvedUnknownPlaceSpan = explicitBroaderScope
     ? resolveUnknownPlaceSpan(query, qNorm, unknownPlaceSpans[0])
     : null;

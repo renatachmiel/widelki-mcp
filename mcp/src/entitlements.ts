@@ -15,7 +15,6 @@ import { odprawa, SENIOR_LIMIT } from '../../src/lib/odprawa.ts';
 import { odprawaZw } from '../../src/lib/zwolnienie.ts';
 import { overtime } from '../../src/lib/overtime.ts';
 import { nightRates } from '../../src/lib/night.ts';
-import { workYear } from '../../src/lib/calendar.ts';
 import { factor, LAST, SPRAWDZONE, URL_CPI } from '../../src/lib/inflacja.ts';
 import { SRC, WAGE_NOW, wages } from '../../src/lib/podwyzka.ts';
 import type { S } from '../../src/data/sources.ts';
@@ -515,6 +514,18 @@ export function calculateSeverance(args: Args): Envelope {
   });
 }
 
+type NightMonth = ReturnType<typeof nightRates>[number];
+const nightRatesCache = new Map<RatesYear, ReadonlyArray<NightMonth>>();
+
+function getNightRates(year: RatesYear): ReadonlyArray<NightMonth> {
+  let cached = nightRatesCache.get(year);
+  if (cached === undefined) {
+    cached = nightRates(year);
+    nightRatesCache.set(year, cached);
+  }
+  return cached;
+}
+
 export function calculateOvertime(args: Args): Envelope {
   assertAllowedKeys(args, ['monthlyGross', 'month', 'hours50', 'hours100', 'nightHours', 'year'], 'calculate_overtime');
   const month = parseNumber(args.month, 'month', 1, 12, true);
@@ -527,7 +538,8 @@ export function calculateOvertime(args: Args): Envelope {
   const hasOvertime = hours50 + hours100 > 0;
   if (!hasOvertime && nightHours === 0) throw new ToolInputError('Enter a number above 0 in hours50, hours100 or nightHours.');
   const gross = args.monthlyGross === undefined && !hasOvertime ? null : parsePlnAmount(args.monthlyGross, 'monthlyGross');
-  const workingHours = workYear(year).months[month - 1].hours;
+  const monthEntry = getNightRates(year)[month - 1];
+  const workingHours = monthEntry.hours;
   const label = `${MONTH_NAMES[month - 1]} ${year}`;
   const data: Record<string, unknown> = { month: `${year}-${String(month).padStart(2, '0')}`, workingHours };
   const parts: string[] = [];
@@ -543,11 +555,10 @@ export function calculateOvertime(args: Args): Envelope {
     parts.push(`In ${label} (${workingHours} working hours) overtime is worth ${fmtZl2(r.total)} gross on top of the ${fmtZlAuto(gross)} salary: ${fmtZl2(r.per50)} per hour with the 50% supplement and ${fmtZl2(r.per100)} with the 100% supplement.`);
   }
   if (nightHours > 0) {
-    const night = nightRates(year)[month - 1];
-    const total = r2(night.rate * nightHours);
+    const total = r2(monthEntry.rate * nightHours);
     extra += total;
-    data.nightWork = { nightHours, supplementPerHour: night.rate, totalGross: total };
-    parts.push(`The statutory night supplement in ${label} is ${fmtZl2(night.rate)} gross per hour, ${fmtZl2(total)} for ${plural(nightHours, 'hour')}.`);
+    data.nightWork = { nightHours, supplementPerHour: monthEntry.rate, totalGross: total };
+    parts.push(`The statutory night supplement in ${label} is ${fmtZl2(monthEntry.rate)} gross per hour, ${fmtZl2(total)} for ${plural(nightHours, 'hour')}.`);
   }
   data.totalExtraGross = r2(extra);
 
