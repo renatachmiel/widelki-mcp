@@ -39,10 +39,9 @@ export const __testInternals = {
   resetIsPolishQuestionCalls: () => { __isPolishQuestionCalls = 0; },
   isPolishQuestion,
   hasWord,
-  POLISH_PHRASES_BY_FIRST_TOKEN,
-  POLISH_PHRASE_FALLBACK,
-  LINEAR_POLISH_OCCUPATION_PHRASES: [...new Set(
-    PHRASE_CANDIDATES
+  getPolishPhraseIndex,
+  getLinearPolishOccupationPhrases: () => [...new Set(
+    getPhraseIndex().phraseCandidates
       .filter((cand) => !cand.addedEnglish
         && !cand.phrase.split(/[\\s/&-]+/).filter(Boolean).every((w) => ENGLISH_ALIAS_WORDS.has(w)))
       .map(({ phrase }) => phrase),
@@ -61,10 +60,14 @@ const {
   resetIsPolishQuestionCalls,
   isPolishQuestion,
   hasWord,
-  POLISH_PHRASES_BY_FIRST_TOKEN,
-  POLISH_PHRASE_FALLBACK,
-  LINEAR_POLISH_OCCUPATION_PHRASES,
+  getPolishPhraseIndex,
+  getLinearPolishOccupationPhrases,
 } = __testInternals;
+const {
+  byFirstToken: POLISH_PHRASES_BY_FIRST_TOKEN,
+  fallback: POLISH_PHRASE_FALLBACK,
+} = getPolishPhraseIndex();
+const LINEAR_POLISH_OCCUPATION_PHRASES = getLinearPolishOccupationPhrases();
 
 function linearIsPolishQuestion(query) {
   if (/[ąćęłńóśźż]/i.test(query)) return true;
