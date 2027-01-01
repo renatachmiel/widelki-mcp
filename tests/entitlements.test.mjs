@@ -19,6 +19,7 @@ registerHooks({
 const { default: worker } = await import('../mcp/src/index.ts');
 const { TOOLS } = await import('../mcp/src/tools.ts');
 const { ENTITLEMENT_PATHS } = await import('../mcp/src/entitlements.ts');
+const { getCurrentRatesYear } = await import('../mcp/src/envelope.ts');
 
 async function call(name, args) {
   const res = await worker.fetch(new Request('https://mcp.widelkiplacowe.pl/mcp', {
@@ -64,13 +65,23 @@ test('sick pay: base minus 13.71%, 1/30 per calendar day, 80% or 100%', async ()
 });
 
 test('maternity pay: 100%, 70% and 81.5% with the 1,000 PLN floor', async () => {
-  const { data } = await ok('calculate_maternity_pay', { monthlyGross: 6000 });
+  const regular = await ok('calculate_maternity_pay', { monthlyGross: 6000 });
+  const { data } = regular;
   // 5,177.40 − (5,177 × 12% − 300 = 321) = 4,856.40; 3,624.18 − 135 = 3,489.18; 4,219.58 − 206 = 4,013.58.
   subset(data.variant100Then70, { maternityMonthlyTakeHome: 4856.4, parentalMonthlyTakeHome: 3489.18 });
   assert.equal(data.variant81_5.monthlyTakeHome, 4013.58);
-  const small = (await ok('calculate_maternity_pay', { monthlyGross: 1000, fullTime: false })).data;
+  assert.deepEqual(regular.nextSteps[0].arguments, { amount: 6000, year: 2027 });
+  const lifted2027 = await ok('calculate_maternity_pay', { monthlyGross: 3000 });
+  assert.equal(lifted2027.data.raisedToMinimumBase, true);
+  assert.deepEqual(lifted2027.nextSteps[0].arguments, { amount: 4950, year: 2027 });
+  const lifted2026 = await ok('calculate_maternity_pay', { monthlyGross: 3000, year: 2026 });
+  assert.equal(lifted2026.data.raisedToMinimumBase, true);
+  assert.deepEqual(lifted2026.nextSteps[0].arguments, { amount: 4806, year: 2026 });
+  const smallPayload = await ok('calculate_maternity_pay', { monthlyGross: 1000, fullTime: false });
+  const small = smallPayload.data;
   assert.equal(small.toppedUpToFloor, true);
   assert.equal(small.variant100Then70.parentalMonthlyTakeHome, 1000);
+  assert.deepEqual(smallPayload.nextSteps[0].arguments, { amount: 1000, year: 2027 });
 });
 
 test('annual leave: 20 or 26 days, part time, part year and payout', async () => {
@@ -141,10 +152,16 @@ test('severance: statutory months, the cap and senior relief', async () => {
 
 test('overtime: hours of the month, 50% and 100% supplements, night supplement', async () => {
   // November 2027: 22 weekdays minus 1 and 11 November = 160 hours; 6,000 / 160 = 37.50. Night: 4,950 / 160 × 20%.
-  const { data } = await ok('calculate_overtime', { monthlyGross: 6000, month: 11, hours50: 10, hours100: 4, nightHours: 8 });
+  const inRange = await ok('calculate_overtime', { monthlyGross: 6000, month: 11, hours50: 10, hours100: 4, nightHours: 8 });
+  const { data } = inRange;
   subset(data, { month: '2027-11', workingHours: 160, totalExtraGross: 912.02 });
   subset(data.overtime, { hourlyRate: 37.5, rateWith50: 56.25, rateWith100: 75, totalGross: 862.5 });
   subset(data.nightWork, { supplementPerHour: 6.19, totalGross: 49.52 });
+  assert.deepEqual(inRange.nextSteps[0].arguments, { amount: 6912.02, year: 2027 });
+  const aboveCeiling = await ok('calculate_overtime', { monthlyGross: 1_000_000, month: 2, hours100: 10 });
+  assert.equal(aboveCeiling.nextSteps[0].tool, 'calculate_net_pay');
+  assert.equal(aboveCeiling.nextSteps[0].arguments, undefined);
+  assert.match(aboveCeiling.nextSteps[0].description, /1,000,000 PLN/);
   await ok('calculate_overtime', { month: 1, nightHours: 8 }, '/dodatek-nocny/');
   await fails('calculate_overtime', { month: 1 }, /above 0/);
   await fails('calculate_overtime', { month: 1, hours50: 2 }, /monthlyGross/);
@@ -156,10 +173,11 @@ test('inflation: chained GUS indices', async () => {
   // Independent chain: month-on-month indices only. Rounding of published indices allows a small difference.
   const start = (2020 - cpi.first) * 12;
   const chained = cpi.mom.slice(start + 1).reduce((f, m) => f * m / 100, 1);
-  const { data } = await ok('adjust_pay_for_inflation', { monthlyGross: 6000, sinceYear: 2020 });
+  const { data, nextSteps } = await ok('adjust_pay_for_inflation', { monthlyGross: 6000, sinceYear: 2020 });
   assert.ok(Math.abs(data.grossToMatchPrices / (6000 * chained) - 1) < 0.01, `${data.grossToMatchPrices} vs ${6000 * chained}`);
   assert.equal(data.raiseToMatchPrices, data.grossToMatchPrices - 6000);
   assert.equal(data.until, cpi.last);
+  assert.deepEqual(nextSteps[0].arguments, { amount: data.grossToMatchPrices, year: getCurrentRatesYear() });
   await fails('adjust_pay_for_inflation', { monthlyGross: 6000, sinceYear: 2009 }, /2010/);
   await fails('adjust_pay_for_inflation', { monthlyGross: 500, sinceYear: 2020 }, /1,000 PLN/);
 });
@@ -180,6 +198,8 @@ test('suggested follow-up calls with arguments run', async () => {
   for (const [name, args] of [
     ['calculate_sick_pay', { monthlyGross: 6000, sickDays: 3 }],
     ['calculate_maternity_pay', { monthlyGross: 6000 }],
+    ['calculate_maternity_pay', { monthlyGross: 3000 }],
+    ['calculate_overtime', { monthlyGross: 6000, month: 11, hours50: 10 }],
     ['calculate_overtime', { monthlyGross: 1_000_000, month: 2, hours100: 10 }],
     ['adjust_pay_for_inflation', { monthlyGross: 100000, sinceYear: 2010 }],
   ]) {
