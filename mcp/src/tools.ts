@@ -155,9 +155,9 @@ export const TOOLS: McpToolDefinition[] = [
   },
   {
     name: 'calculate_net_pay',
-    title: 'Calculate gross and take-home pay for Polish employment (2026 and 2027)',
+    title: 'Calculate gross and take-home pay for Polish employment (2027)',
     description:
-      'Calculates 2026 or 2027 employment pay from gross to take-home, or from January take-home pay back to gross, with the same calculator as widelkiplacowe.pl.\nPL: brutto, netto, na rękę, wypłata, kalkulator wynagrodzeń',
+      'Calculates 2027 employment pay from gross to take-home, or from January take-home pay back to gross, with the same calculator as widelkiplacowe.pl.\nPL: brutto, netto, na rękę, wypłata, kalkulator wynagrodzeń',
     inputSchema: {
       type: 'object',
       properties: {
@@ -176,7 +176,7 @@ export const TOOLS: McpToolDefinition[] = [
         year: {
           type: 'integer',
           enum: [2026, 2027],
-          description: 'Tax and contribution rate year (2026 or 2027). Defaults to 2027.',
+          description: 'Tax and contribution rate year. Defaults to 2027.',
           default: 2027,
         },
         ppk: {
@@ -199,7 +199,7 @@ export const TOOLS: McpToolDefinition[] = [
       additionalProperties: false,
     },
     annotations: {
-      title: 'Calculate gross and take-home pay for Polish employment (2026 and 2027)',
+      title: 'Calculate gross and take-home pay for Polish employment (2027)',
       ...READ_ONLY_ANNOTATIONS,
     },
   },
@@ -207,14 +207,14 @@ export const TOOLS: McpToolDefinition[] = [
     name: 'compare_contracts',
     title: 'Compare employment, B2B and mandate contracts in Poland',
     description:
-      'Compares employment, B2B and a contract of mandate using 2026 or 2027 rates.\nPL: umowa o pracę, B2B, zlecenie, UoP, na rękę, faktura',
+      'Compares employment, B2B and a contract of mandate using 2027 rates.\nPL: umowa o pracę, B2B, zlecenie, UoP, na rękę, faktura',
     inputSchema: {
       type: 'object',
       properties: {
         year: {
           type: 'integer',
           enum: [2026, 2027],
-          description: 'Tax and contribution rate year (2026 or 2027). Defaults to 2027.',
+          description: 'Tax and contribution rate year. Defaults to 2027.',
           default: 2027,
         },
         gross: {
