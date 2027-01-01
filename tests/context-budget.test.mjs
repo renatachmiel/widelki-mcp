@@ -29,8 +29,10 @@ const { default: worker } = await import('../mcp/src/index.ts');
 // do not silently bloat client context windows above the 48,000 B 4-tool target.
 const BUDGETS = {
   initialize: 6_500, // baseline ~5,234 B
-  toolsList: 10_000, // baseline ~8,202 B (4 tools)
-  maxToolCount: 6,
+  toolsList: 10_000, // baseline ~8,202 B (the 4 salary and payroll tools)
+  entitlementToolsList: 10_500, // baseline ~9,850 B (the 7 tools added in 2.0.0)
+  maxToolCount: 11,
+  maxEntitlementCallBytes: 8_500,
   maxTotalToolCallBytes: 48_000, // tightened from 50,000 B after source/prose cleanup
   toolCalls: [
     {
@@ -98,7 +100,7 @@ test('initialize payload stays within context budget', async () => {
 });
 
 test('tools/list stays within upfront context budget and tool count cap', async () => {
-  const { bytes, json } = await mcpPost({
+  const { json } = await mcpPost({
     jsonrpc: '2.0',
     id: 2,
     method: 'tools/list',
@@ -106,10 +108,17 @@ test('tools/list stays within upfront context budget and tool count cap', async 
   });
   const tools = json.result?.tools ?? [];
   assert.ok(tools.length > 0 && tools.length <= BUDGETS.maxToolCount, `unexpected tool count: ${tools.length}`);
-  assert.ok(
-    bytes <= BUDGETS.toolsList,
-    `tools/list payload ${bytes} B exceeds budget ${BUDGETS.toolsList} B`,
+  const core = new Set(BUDGETS.toolCalls.map(({ name }) => name));
+  const wireBytes = (items) => Buffer.byteLength(
+    JSON.stringify({ ...json, result: { ...json.result, tools: items } }), 'utf8',
   );
+  for (const [label, items, budget] of [
+    ['salary and payroll tools', tools.filter(({ name }) => core.has(name)), BUDGETS.toolsList],
+    ['entitlement tools', tools.filter(({ name }) => !core.has(name)), BUDGETS.entitlementToolsList],
+  ]) {
+    const bytes = wireBytes(items);
+    assert.ok(bytes <= budget, `tools/list payload for ${label} ${bytes} B exceeds budget ${budget} B`);
+  }
 });
 
 for (const tc of BUDGETS.toolCalls) {
@@ -131,6 +140,27 @@ for (const tc of BUDGETS.toolCalls) {
     assert.ok(
       bytes <= tc.maxBytes,
       `${tc.name} response ${bytes} B exceeds budget ${tc.maxBytes} B`,
+    );
+  });
+}
+
+const ENTITLEMENT_CALLS = [
+  ['calculate_sick_pay', { monthlyGross: 6000, sickDays: 10 }],
+  ['calculate_maternity_pay', { monthlyGross: 6000 }],
+  ['calculate_annual_leave', { yearsWorked: 6, education: 'general_secondary', monthlyGross: 6000, unusedDays: 10 }],
+  ['calculate_notice_period', { contract: 'permanent', startedOn: '2024-01-01', deliveredOn: '2026-12-11' }],
+  ['calculate_severance', { type: 'redundancy', monthlyGross: 8000, yearsWithEmployer: 5 }],
+  ['calculate_overtime', { monthlyGross: 6000, month: 11, hours50: 10, nightHours: 8 }],
+  ['adjust_pay_for_inflation', { monthlyGross: 6000, sinceYear: 2020 }],
+];
+
+for (const [name, args] of ENTITLEMENT_CALLS) {
+  test(`tools/call ${name} response stays within context budget`, async () => {
+    const { bytes, json } = await mcpPost({ jsonrpc: '2.0', id: 10, method: 'tools/call', params: { name, arguments: args } });
+    assert.ok(json.result && !json.result.isError, `${name} returned error`);
+    assert.ok(
+      bytes <= BUDGETS.maxEntitlementCallBytes,
+      `${name} response ${bytes} B exceeds budget ${BUDGETS.maxEntitlementCallBytes} B`,
     );
   });
 }

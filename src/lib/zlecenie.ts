@@ -59,3 +59,8 @@ export function zlecenie(gross: number, o: ZlOpts = {}, t: Rates = T) {
     zusCapMonth,
   };
 }
+export function ekwiwalent(monthly: number, days: number, fte = 1, t: Rates = T) {
+  const coef = r2(Math.round(t.workdaysUoP / 12 * 100) / 100 * fte);
+  const daily = r2(monthly / coef);
+  return { coef, daily, hourly: r2(daily / 8), total: r2(daily * days) };
+}

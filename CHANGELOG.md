@@ -4,6 +4,41 @@ This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Added
+
+- `npm run catalog` builds the Claude directory text and the ChatGPT plugin archive from `catalog/`, with the rate year, version and test-case figures filled in by the server's own code.
+- `npm run registry` publishes `server.json` to the Official MCP Registry.
+
+### Changed
+
+- Tool titles, descriptions, default years and server instructions take the year from `getCurrentRatesYear()`.
+- Server instructions describe the scope and how to cite sources. They no longer limit which sites an answer may link to.
+
+## 2.0.1 - 2027-01-01
+
+### Changed
+
+- Tool titles, descriptions and server instructions name 2027 rates only. The `year` parameter still accepts `2026`.
+
+## 2.0.0 - 2027-01-01
+
+Seven new calculators take the server from four tools to eleven. The existing tools keep their names and parameters.
+
+### Added
+
+- `calculate_sick_pay`: sick pay (*L4*) and take-home pay for a month with sick leave.
+- `calculate_maternity_pay`: maternity and parental benefit at 100% then 70%, or at 81.5%.
+- `calculate_annual_leave`: days of annual leave and the payout for unused leave.
+- `calculate_notice_period`: the notice period and the last day of employment.
+- `calculate_severance`: redundancy and retirement severance, gross and take-home.
+- `calculate_overtime`: overtime pay and the night supplement for a given month.
+- `adjust_pay_for_inflation`: what an older salary should be now to keep up with prices and average pay.
+- `initialize` returns the server icon. `/favicon.ico` and `/favicon.svg` redirect to the website icon.
+- `GET` and `HEAD /.well-known/openai-apps-challenge` return the OpenAI Apps domain-verification token from the `OPENAI_APPS_CHALLENGE` Worker secret as plain text. The path is not rate limited. Other methods return 405, and a missing secret returns 404.
+- The README links to the Glama listing and the MCP Inspector.
+- Both READMEs link to the Claude directory and ChatGPT plugin listings and suggest installing from there first.
+- `server.json` names the GitHub repository and the square site icon. `.mcp.json` and `.cursor-plugin/plugin.json` are at the repository root for a later cursor.directory scan.
+
 ### Fixed
 
 - Mandate contracts in `compare_contracts` use the 12% advance all year, as the payer does under Article 41(1) of the PIT Act. Above PLN 120,000 a year the monthly net was too low. The 32% rate is now described as part of the annual return.
@@ -14,17 +49,9 @@ This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Errors about unknown parameters name the first five and count the rest.
 - When an explicit work location cannot be resolved, `find_occupation` asks for clarification before offering pay. An unmapped Polish locality receives a scope explanation without a substitute estimate.
 - Links from occupation lookup use published titles instead of echoing the full query in the URL.
-
 - Regional wage averages link to GUS Local Data Bank figures. Aggregate median queries link to the national median section. Occupation searches flag recognised locations outside Poland and retain both places in domestic comparisons.
 - Occupation searches distinguish the whole Mazowieckie voivodeship, Warsaw and surroundings, and the area outside the capital region. Follow-up calls retain the region and experience level. Regional payroll suggestions use the estimated regional gross midpoint.
 - `compare_contracts` supports 2026 and 2027 rates and defaults to 2027. Employment calculations for 2027 include the `compare_contracts` suggestion with 2027 rates.
-
-### Added
-
-- `GET` and `HEAD /.well-known/openai-apps-challenge` return the OpenAI Apps domain-verification token from the `OPENAI_APPS_CHALLENGE` Worker secret as plain text. The path is not rate limited. Other methods return 405, and a missing secret returns 404.
-- The README links to the Glama listing and the MCP Inspector.
-- Both READMEs link to the Claude directory and ChatGPT plugin listings and suggest installing from there first.
-- `server.json` names the GitHub repository and the square site icon. `.mcp.json` and `.cursor-plugin/plugin.json` are at the repository root for a later cursor.directory scan. The server version is unchanged.
 
 ### Changed
 
