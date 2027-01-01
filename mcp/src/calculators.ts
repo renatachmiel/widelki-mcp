@@ -86,7 +86,7 @@ const B2B_SOCIAL_INSURANCE = {
 // Statutory flat-rate tax brackets for registered business revenue.
 const ALLOWED_FLAT_RATES = [0.02, 0.03, 0.055, 0.085, 0.1, 0.12, 0.125, 0.14, 0.15, 0.17] as const;
 
-const MAX_MONTHLY_GROSS = 1_000_000;
+export const MAX_MONTHLY_GROSS = 1_000_000;
 const MAX_EMPLOYMENT_NET = 610_000;
 
 const CALCULATOR_URL = withUtm('/kalkulator-wynagrodzen/');
