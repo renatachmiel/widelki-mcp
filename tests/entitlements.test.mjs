@@ -20,6 +20,8 @@ const { default: worker } = await import('../mcp/src/index.ts');
 const { TOOLS } = await import('../mcp/src/tools.ts');
 const { ENTITLEMENT_PATHS } = await import('../mcp/src/entitlements.ts');
 const { getCurrentRatesYear } = await import('../mcp/src/envelope.ts');
+const { workYear } = await import('../src/lib/calendar.ts');
+const { nightRates } = await import('../src/lib/night.ts');
 
 async function call(name, args) {
   const res = await worker.fetch(new Request('https://mcp.widelkiplacowe.pl/mcp', {
@@ -82,12 +84,49 @@ test('maternity pay: 100%, 70% and 81.5% with the 1,000 PLN floor', async () => 
   assert.equal(small.toppedUpToFloor, true);
   assert.equal(small.variant100Then70.parentalMonthlyTakeHome, 1000);
   assert.deepEqual(smallPayload.nextSteps[0].arguments, { amount: 1000, year: 2027 });
+  for (const [monthlyGross, parentalMonthlyTakeHome, toppedUpToFloor] of [
+    [1655.53, 1000, true],
+    [1655.54, 1000, false],
+    [1655.55, 1000, false],
+    [1655.56, 1000.01, false],
+  ]) {
+    const boundary = (await ok('calculate_maternity_pay', { monthlyGross, fullTime: false, year: 2027 })).data;
+    assert.equal(boundary.variant100Then70.parentalMonthlyTakeHome, parentalMonthlyTakeHome, `n70 for gross=${monthlyGross}`);
+    assert.equal(boundary.toppedUpToFloor, toppedUpToFloor, `toppedUpToFloor for gross=${monthlyGross}`);
+  }
 });
 
 test('annual leave: 20 or 26 days, part time, part year and payout', async () => {
   const days = async (args) => (await ok('calculate_annual_leave', args)).data.entitlement.daysThisYear;
   assert.equal(await days({ yearsWorked: 1, education: 'university' }), 20);
   assert.equal(await days({ yearsWorked: 2, education: 'university' }), 26);
+  // Tenure just below 10 years must not round up into the 26-day bracket (art. 154 § 1).
+  for (const args of [
+    { yearsWorked: 9.995 },
+    { yearsWorked: 9.999 },
+    { yearsWorked: 1.995, education: 'university' },
+  ]) {
+    const res = await ok('calculate_annual_leave', args);
+    subset(res.data.entitlement, {
+      serviceYearsWithEducation: 9.99,
+      fullTimeDaysPerYear: 20,
+      daysPerYear: 20,
+      daysThisYear: 20,
+      hoursThisYear: 160,
+      yearsTo26Days: 0.01,
+    });
+  }
+  for (const args of [{ yearsWorked: 10 }, { yearsWorked: 2, education: 'university' }]) {
+    const res = await ok('calculate_annual_leave', args);
+    subset(res.data.entitlement, {
+      serviceYearsWithEducation: 10,
+      fullTimeDaysPerYear: 26,
+      daysPerYear: 26,
+      daysThisYear: 26,
+      hoursThisYear: 208,
+      yearsTo26Days: 0,
+    });
+  }
   assert.equal(await days({ yearsWorked: 12, workingTime: '3/4' }), 20); // 19.5 rounded up
   assert.equal(await days({ yearsWorked: 0, monthsThisYear: 5 }), 9); // 20 × 5/12 = 8.33
   // 251 working days / 12 = 20.92; 6,000 / 20.92 = 286.81; × 10.
@@ -163,6 +202,12 @@ test('severance: statutory months, the cap and senior relief', async () => {
   const retired = async (args) => (await ok('calculate_severance', { type: 'retirement', ...args }, '/odprawa-emerytalna/')).data;
   subset(await retired({ monthlyGross: 8000 }), { months: 1, gross: 8000, takeHome: 7040 });
   subset(await retired({ monthlyGross: 20000, retirementMonths: 6, seniorRelief: true }), { gross: 120000, tax: 4137 }); // (120,000 − 85,528) × 12%
+  // Tax base rounded to full PLN before PIT (art. 63 § 1 Ordynacji podatkowej).
+  subset(await retired({ monthlyGross: 4951.56, taxRate: 32 }), { gross: 4951.56, tax: 1585, takeHome: 3366.56 });
+  subset(await retired({ monthlyGross: 4954.17, taxRate: 12 }), { gross: 4954.17, tax: 594, takeHome: 4360.17 });
+  subset(await pay({ yearsWithEmployer: 1, monthlyGross: 4951.56, taxRate: 32 }), { gross: 4951.56, tax: 1585, takeHome: 3366.56 });
+  subset(await retired({ monthlyGross: 85528, seniorRelief: true }), { gross: 85528, tax: 0, takeHome: 85528 });
+  subset(await retired({ monthlyGross: 15080.37, retirementMonths: 6, seniorRelief: true }), { gross: 90482.22, tax: 594, takeHome: 89888.22 });
   await fails('calculate_severance', { type: 'redundancy', monthlyGross: 8000 }, /yearsWithEmployer/);
   await fails('calculate_severance', { type: 'redundancy', monthlyGross: 8000, yearsWithEmployer: 3, seniorRelief: true }, /only to type "retirement"/);
   await fails('calculate_severance', { type: 'retirement', monthlyGross: 8000, retirementMonths: 4 }, /1, 2, 3 or 6/);
@@ -185,10 +230,45 @@ test('overtime: hours of the month, 50% and 100% supplements, night supplement',
   await fails('calculate_overtime', { month: 1 }, /above 0/);
   await fails('calculate_overtime', { month: 1, hours50: 2 }, /monthlyGross/);
   await fails('calculate_overtime', { month: 13, nightHours: 2 }, /1 to 12/);
+
+  const round2 = (v) => Math.round(v * 100) / 100;
+  for (const year of [2026, 2027]) {
+    const calendar = workYear(year).months;
+    const nights = nightRates(year);
+    // Run twice per year to cover both cache population and repeated cached lookups.
+    for (let pass = 0; pass < 2; pass++) {
+      for (const month of [1, 5, 11, 12]) {
+        const expectedHours = calendar[month - 1].hours;
+        const expectedRate = nights[month - 1].rate;
+        assert.equal(nights[month - 1].hours, expectedHours);
+
+        const otOnly = await ok('calculate_overtime', { monthlyGross: 7200, month, hours50: 6, hours100: 2, year });
+        assert.equal(otOnly.ratesYear, year);
+        assert.equal(otOnly.data.workingHours, expectedHours);
+        assert.equal(otOnly.data.nightWork, undefined);
+        assert.equal(otOnly.data.totalExtraGross, otOnly.data.overtime.totalGross);
+
+        const nightOnly = await ok('calculate_overtime', { month, nightHours: 12, year }, '/dodatek-nocny/');
+        assert.equal(nightOnly.ratesYear, year);
+        assert.equal(nightOnly.data.workingHours, expectedHours);
+        assert.equal(nightOnly.data.overtime, undefined);
+        subset(nightOnly.data.nightWork, { nightHours: 12, supplementPerHour: expectedRate, totalGross: round2(expectedRate * 12) });
+        assert.equal(nightOnly.data.totalExtraGross, round2(expectedRate * 12));
+
+        const combined = await ok('calculate_overtime', { monthlyGross: 7200, month, hours50: 6, hours100: 2, nightHours: 12, year });
+        assert.equal(combined.ratesYear, year);
+        assert.equal(combined.data.workingHours, expectedHours);
+        assert.deepEqual(combined.data.overtime, otOnly.data.overtime);
+        assert.deepEqual(combined.data.nightWork, nightOnly.data.nightWork);
+        assert.equal(combined.data.totalExtraGross, round2(otOnly.data.overtime.totalGross + nightOnly.data.nightWork.totalGross));
+      }
+    }
+  }
 });
 
 test('inflation: chained GUS indices', async () => {
   const cpi = JSON.parse(fs.readFileSync(new URL('../src/data/cpi.json', import.meta.url), 'utf8'));
+  const { wages } = await import('../src/lib/podwyzka.ts');
   // Independent chain: month-on-month indices only. Rounding of published indices allows a small difference.
   const start = (2020 - cpi.first) * 12;
   const chained = cpi.mom.slice(start + 1).reduce((f, m) => f * m / 100, 1);
@@ -197,6 +277,12 @@ test('inflation: chained GUS indices', async () => {
   assert.equal(data.raiseToMatchPrices, data.grossToMatchPrices - 6000);
   assert.equal(data.until, cpi.last);
   assert.deepEqual(nextSteps[0].arguments, { amount: data.grossToMatchPrices, year: getCurrentRatesYear() });
+  // Early 2010 interpolates across the 2009-2010 wage anchor rather than clamping to July 2010.
+  const y2010 = (await ok('adjust_pay_for_inflation', { monthlyGross: 6000, sinceYear: 2010 })).data;
+  const fromJuly2010Pct = Math.round((wages('2010-07', cpi.last) - 1) * 1000) / 10;
+  assert.equal(y2010.since, '2010-01');
+  assert.ok(y2010.averagePayGrowthPercent > fromJuly2010Pct, `${y2010.averagePayGrowthPercent} should exceed ${fromJuly2010Pct}`);
+  assert.equal(y2010.grossToMatchAveragePay, Math.round(6000 * wages('2010-01', cpi.last) / 10) * 10);
   await fails('adjust_pay_for_inflation', { monthlyGross: 6000, sinceYear: 2009 }, /2010/);
   await fails('adjust_pay_for_inflation', { monthlyGross: 500, sinceYear: 2020 }, /1,000 PLN/);
 });

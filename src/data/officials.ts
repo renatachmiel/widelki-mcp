@@ -4,7 +4,7 @@ export const OFFICIALS_LIVE: Uniformed[] = [
   {
     "slug": "prezydent",
     "name": "prezydent Polski",
-    "checked": "2026-11-26",
+    "checked": "2027-01-01",
     "answer": {
       "label": "Prezydent RP, miesięcznie",
       "value": "27 093,64 zł",
@@ -123,6 +123,10 @@ export const OFFICIALS_LIVE: Uniformed[] = [
       {
         "name": "Ustawa z 9 maja 1996 r. o wykonywaniu mandatu posła i senatora, tekst jednolity Dz.U. 2026 poz. 1282 (art. 25: uposażenie, art. 26: dodatki za funkcje, art. 27: uposażenie jak pensja ze stosunku pracy, art. 39: odprawa, art. 42: dieta parlamentarna)",
         "url": "https://api.sejm.gov.pl/eli/acts/DU/2026/1282/text.pdf"
+      },
+      {
+        "name": "Ustawa budżetowa na rok 2027 podpisana 23 grudnia 2026, art. 9: kwota bazowa dla osób zajmujących kierownicze stanowiska państwowe 1993,32 zł (druk sejmowy nr 3150, przed ogłoszeniem w Dz.U.)",
+        "url": "https://api.sejm.gov.pl/sejm/term10/processes/3150/attachment/3150_u.pdf"
       }
     ],
     "sourcesIntro": "Nie podajemy tu mediany jak przy innych zawodach. Pensje tych osób ustalają ustawy i rozporządzenia, więc pokazujemy kwoty wprost z przepisów i przeliczenie z kwoty bazowej na 2026 rok.",
@@ -131,7 +135,7 @@ export const OFFICIALS_LIVE: Uniformed[] = [
   {
     "slug": "posel",
     "name": "poseł",
-    "checked": "2026-11-26",
+    "checked": "2027-01-01",
     "answer": {
       "label": "Uposażenie posła, miesięcznie",
       "value": "13 872 zł",
@@ -228,6 +232,10 @@ export const OFFICIALS_LIVE: Uniformed[] = [
       {
         "name": "Ustawa o systemie ubezpieczeń społecznych, tekst jednolity Dz.U. 2026 poz. 1474 (art. 6 ust. 1 pkt 6: posłowie i senatorowie w ubezpieczeniu emerytalnym i rentowym, art. 11: bez ubezpieczenia chorobowego)",
         "url": "https://api.sejm.gov.pl/eli/acts/DU/2026/1474/text.pdf"
+      },
+      {
+        "name": "Ustawa budżetowa na rok 2027 podpisana 23 grudnia 2026, art. 9: kwota bazowa dla osób zajmujących kierownicze stanowiska państwowe 1993,32 zł (druk sejmowy nr 3150, przed ogłoszeniem w Dz.U.)",
+        "url": "https://api.sejm.gov.pl/sejm/term10/processes/3150/attachment/3150_u.pdf"
       }
     ],
     "sourcesIntro": "Nie podajemy tu mediany jak przy innych zawodach. Pensje tych osób ustalają ustawy i rozporządzenia, więc pokazujemy kwoty wprost z przepisów i przeliczenie z kwoty bazowej na 2026 rok.",
@@ -480,7 +488,7 @@ export const OFFICIALS_LIVE: Uniformed[] = [
   {
     "slug": "premier",
     "name": "premier",
-    "checked": "2026-11-22",
+    "checked": "2027-01-01",
     "answer": {
       "label": "Prezes Rady Ministrów, miesięcznie",
       "value": "22 216,90 zł",
@@ -587,6 +595,10 @@ export const OFFICIALS_LIVE: Uniformed[] = [
       {
         "name": "Ustawa z 16 września 1982 r. o pracownikach urzędów państwowych, tekst jednolity Dz.U. 2025 poz. 1459 (art. 22: dodatek za wieloletnią pracę od 5% po 5 latach do 20%)",
         "url": "https://eli.gov.pl/eli/DU/2025/1459/ogl"
+      },
+      {
+        "name": "Ustawa budżetowa na rok 2027 podpisana 23 grudnia 2026, art. 9: kwota bazowa dla osób zajmujących kierownicze stanowiska państwowe 1993,32 zł (druk sejmowy nr 3150, przed ogłoszeniem w Dz.U.)",
+        "url": "https://api.sejm.gov.pl/sejm/term10/processes/3150/attachment/3150_u.pdf"
       }
     ],
     "sourcesIntro": "Nie podajemy tu mediany jak przy innych zawodach. Pensje tych osób ustalają ustawy i rozporządzenia, więc pokazujemy kwoty wprost z przepisów i przeliczenie z kwoty bazowej na 2026 rok.",
@@ -595,7 +607,7 @@ export const OFFICIALS_LIVE: Uniformed[] = [
   {
     "slug": "minister",
     "name": "minister",
-    "checked": "2026-11-22",
+    "checked": "2027-01-01",
     "answer": {
       "label": "Minister, miesięcznie",
       "value": "19 236,60 zł",
@@ -699,6 +711,10 @@ export const OFFICIALS_LIVE: Uniformed[] = [
       {
         "name": "Ustawa z 16 września 1982 r. o pracownikach urzędów państwowych, tekst jednolity Dz.U. 2025 poz. 1459 (art. 22: dodatek za wieloletnią pracę od 5% po 5 latach do 20%)",
         "url": "https://eli.gov.pl/eli/DU/2025/1459/ogl"
+      },
+      {
+        "name": "Ustawa budżetowa na rok 2027 podpisana 23 grudnia 2026, art. 9: kwota bazowa dla osób zajmujących kierownicze stanowiska państwowe 1993,32 zł (druk sejmowy nr 3150, przed ogłoszeniem w Dz.U.)",
+        "url": "https://api.sejm.gov.pl/sejm/term10/processes/3150/attachment/3150_u.pdf"
       }
     ],
     "sourcesIntro": "Nie podajemy tu mediany jak przy innych zawodach. Pensje tych osób ustalają ustawy i rozporządzenia, więc pokazujemy kwoty wprost z przepisów i przeliczenie z kwoty bazowej na 2026 rok.",
@@ -707,7 +723,7 @@ export const OFFICIALS_LIVE: Uniformed[] = [
   {
     "slug": "senator",
     "name": "senator",
-    "checked": "2026-11-22",
+    "checked": "2027-01-01",
     "answer": {
       "label": "Uposażenie senatora, miesięcznie",
       "value": "13 872 zł",
@@ -800,6 +816,10 @@ export const OFFICIALS_LIVE: Uniformed[] = [
       {
         "name": "Ustawa o systemie ubezpieczeń społecznych, tekst jednolity Dz.U. 2026 poz. 1474 (art. 6 ust. 1 pkt 6: posłowie i senatorowie w ubezpieczeniu emerytalnym i rentowym, art. 11: bez ubezpieczenia chorobowego)",
         "url": "https://eli.gov.pl/eli/DU/2026/1474/ogl"
+      },
+      {
+        "name": "Ustawa budżetowa na rok 2027 podpisana 23 grudnia 2026, art. 9: kwota bazowa dla osób zajmujących kierownicze stanowiska państwowe 1993,32 zł (druk sejmowy nr 3150, przed ogłoszeniem w Dz.U.)",
+        "url": "https://api.sejm.gov.pl/sejm/term10/processes/3150/attachment/3150_u.pdf"
       }
     ],
     "sourcesIntro": "Nie podajemy tu mediany jak przy innych zawodach. Pensje tych osób ustalają ustawy i rozporządzenia, więc pokazujemy kwoty wprost z przepisów i przeliczenie z kwoty bazowej na 2026 rok.",
@@ -808,7 +828,7 @@ export const OFFICIALS_LIVE: Uniformed[] = [
   {
     "slug": "wojewoda",
     "name": "wojewoda",
-    "checked": "2026-11-22",
+    "checked": "2027-01-01",
     "answer": {
       "label": "Wojewoda, miesięcznie",
       "value": "15 172,60 zł",
@@ -898,6 +918,10 @@ export const OFFICIALS_LIVE: Uniformed[] = [
       {
         "name": "Rozporządzenie Rady Ministrów z 25 lutego 2026 r. zmieniające rozporządzenie w sprawie wynagradzania pracowników samorządowych (Dz.U. 2026 poz. 246), załącznik nr 1 tabela I: maksymalne kwoty od 1 stycznia 2026",
         "url": "https://eli.gov.pl/eli/DU/2026/246/ogl"
+      },
+      {
+        "name": "Ustawa budżetowa na rok 2027 podpisana 23 grudnia 2026, art. 9: kwota bazowa dla osób zajmujących kierownicze stanowiska państwowe 1993,32 zł (druk sejmowy nr 3150, przed ogłoszeniem w Dz.U.)",
+        "url": "https://api.sejm.gov.pl/sejm/term10/processes/3150/attachment/3150_u.pdf"
       }
     ],
     "sourcesIntro": "Nie podajemy tu mediany jak przy innych zawodach. Pensje tych osób ustalają ustawy i rozporządzenia, więc pokazujemy kwoty wprost z przepisów i przeliczenie z kwoty bazowej na 2026 rok.",
@@ -1126,7 +1150,7 @@ export const OFFICIALS_LIVE: Uniformed[] = [
   {
     "slug": "kurator-sadowy",
     "name": "kurator sądowy",
-    "checked": "2026-11-23",
+    "checked": "2027-01-01",
     "answer": {
       "label": "Kurator zawodowy, miesięcznie",
       "value": "8443,03 zł",
@@ -1209,6 +1233,10 @@ export const OFFICIALS_LIVE: Uniformed[] = [
       {
         "name": "Ustawa budżetowa na rok 2026 z 9 stycznia 2026, art. 13: kwota bazowa dla zawodowych kuratorów sądowych 2842,77 zł (Dz.U. 2026 poz. 62)",
         "url": "https://eli.gov.pl/eli/DU/2026/62/ogl"
+      },
+      {
+        "name": "Ustawa budżetowa na rok 2027 podpisana 23 grudnia 2026, art. 13: kwota bazowa dla zawodowych kuratorów sądowych 2928,05 zł (druk sejmowy nr 3150, przed ogłoszeniem w Dz.U.)",
+        "url": "https://api.sejm.gov.pl/sejm/term10/processes/3150/attachment/3150_u.pdf"
       }
     ],
     "sourcesIntro": "Nie podajemy tu mediany jak przy innych zawodach. Pensje sędziów, prokuratorów i kuratorów zawodowych ustalają ustawy i rozporządzenia, więc pokazujemy kwoty wprost z przepisów na 2026 rok.",
