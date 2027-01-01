@@ -776,7 +776,7 @@ test('zlecenie and compare_contracts cap voluntary sickness base at 250% of avgW
   // 2026: 250% * 9,420 = 23,550.00 PLN -> max 576.98 PLN/mo voluntary sickness (art. 20 ust. 3, Dz.U. 2026 poz. 1474)
   const z26 = zlecenie(25_000, { sick: true, pit2: false }, T);
   assert.equal(z26.social, 3_228.71);
-  assert.equal(z26.net, 16_238.54);
+  assert.equal(z26.net, 17_722.21); // 12% withheld all year, also above the 120,000 PLN threshold
   const z26NoSick = zlecenie(25_000, { sick: false, pit2: false }, T);
   assert.equal(Math.round((z26.social - z26NoSick.social) * 100) / 100, 576.98);
 
@@ -789,14 +789,14 @@ test('zlecenie and compare_contracts cap voluntary sickness base at 250% of avgW
   assertUnifiedEnvelope(cmp26);
   assert.deepEqual(cmp26.data.mandate.selected, z26);
   assert.equal(cmp26.data.mandate.selected.social, 3_228.71);
-  assert.equal(cmp26.data.mandate.selected.net, 16_238.54);
+  assert.equal(cmp26.data.mandate.selected.net, 17_722.21);
   const z26Pit2 = zlecenie(25_000, { sick: true, pit2: true }, T);
   assert.deepEqual(cmp26.data.mandate.variants.withSickAndPit2, z26Pit2);
 
   // 2027: 250% * 10,033 = 25,082.50 PLN -> max 614.52 PLN/mo voluntary sickness (M.P. 2026 poz. 1098)
   const z27 = zlecenie(30_000, { sick: true, pit2: true }, T2027);
   assert.equal(z27.social, 3_438.81);
-  assert.equal(z27.net, 19_670.85);
+  assert.equal(z27.net, 21_920.6);
   const z27NoSick = zlecenie(30_000, { sick: false, pit2: true }, T2027);
   assert.equal(Math.round((z27.social - z27NoSick.social) * 100) / 100, 614.52);
 
@@ -810,7 +810,7 @@ test('zlecenie and compare_contracts cap voluntary sickness base at 250% of avgW
   assert.deepEqual(cmp27.data.mandate.selected, z27);
   assert.deepEqual(cmp27.data.mandate.variants.withSickAndPit2, z27);
   assert.equal(cmp27.data.mandate.selected.social, 3_438.81);
-  assert.equal(cmp27.data.mandate.selected.net, 19_670.85);
+  assert.equal(cmp27.data.mandate.selected.net, 21_920.6);
 });
 
 test('Contract comparison preserves options and detects unreachable break-even', async () => {
@@ -891,7 +891,7 @@ test('Contract comparison enforces 12-month mandate annual caps (youth, 32% PIT,
   });
   assert.equal(youngPit2.data.uop.youthMonth, 11);
   assert.equal(youngPit2.data.mandate.selected.youthMonth, 11);
-  assert.match(youngPit2.data.assumptions.mandate.note, /85,528 PLN youth, 120,000 PLN PIT, 282,600 PLN ZUS/);
+  assert.match(youngPit2.data.assumptions.mandate.note, /85,528 PLN youth, 282,600 PLN ZUS\)\. The payer withholds 12% PIT all year/);
   assert.match(youngPit2.explanation, /month 11/i);
 
   const { envelope: youngPpk } = await callToolHttp('compare_contracts', {
@@ -924,7 +924,7 @@ test('Contract comparison enforces 12-month mandate annual caps (youth, 32% PIT,
 
   const { envelope: highPit } = await callToolHttp('compare_contracts', { gross: 15_000, year: 2026, mandatePit2: false });
   assert.equal(highPit.data.mandate.selected.thresholdMonth, 12);
-  assert.match(highPit.explanation, /32% PIT/i);
+  assert.match(highPit.explanation, /32% rate is settled in the annual tax return/i);
 
   const { envelope: zusCap } = await callToolHttp('compare_contracts', { gross: 25_000, year: 2026 });
   assert.equal(zusCap.data.mandate.selected.zusCapMonth, 12);
@@ -950,7 +950,13 @@ test('Contract comparison enforces 12-month mandate annual caps (youth, 32% PIT,
   const zlPitNew = zlecenie(15_000, { sick: false, pit2: false }, T2027_NEW);
   assert.equal(zlPitOld.thresholdMonth, 12);
   assert.equal(zlPitNew.thresholdMonth, null);
-  assert.ok(zlPitNew.pit < zlPitOld.pit);
+  // Withholding is the same; the brackets differ only in the annual return.
+  assert.equal(zlPitNew.pit, zlPitOld.pit);
+  assert.equal(zlPitNew.doplata, 0);
+  const { envelope: cmp15 } = await callToolHttp('compare_contracts', { gross: 15_000, year: 2027, mandatePit2: false });
+  assert.equal(cmp15.data.mandate.selected.net, 10_835.01);
+  assert.match(cmp15.explanation, /payer withholds 12% all year/);
+  assert.doesNotMatch(JSON.stringify(cmp15), /32% PIT bracket starts/);
 });
 
 test('Contract comparison normalizes statutory exemptions in assumptions and cites PPK when enabled', async () => {
@@ -1109,9 +1115,9 @@ test('Occupation search matches the website alias dictionary and prioritizes lon
 
   const { envelope: chiefAcc } = await callToolHttp('find_occupation', { query: 'główna księgowa', limit: 1 });
   assert.equal(chiefAcc.data.matches.length, 1);
-  assert.equal(chiefAcc.data.matches[0].code, '241');
+  assert.equal(chiefAcc.data.matches[0].code, '121');
   assert.equal(chiefAcc.data.matches[0].roleSlug, null);
-  assert.deepEqual(chiefAcc.nextSteps[0].arguments, { code: '241', level: 'lead' });
+  assert.deepEqual(chiefAcc.nextSteps[0].arguments, { code: '121', level: 'lead' });
 
   const { envelope: vet } = await callToolHttp('find_occupation', { query: 'lekarz weterynarii', limit: 1 });
   assert.equal(vet.data.matches.length, 1);
@@ -1294,7 +1300,7 @@ test('Codex audit regression covers all 15 prompts through MCP tools/call', asyn
     ['junior accountant in Łódź without diacritics', async () => {
       const lookup = await checkOccupation('mlodsza ksiegowa Lodz', '331', 'łódzkie', 'junior');
       assert.equal(lookup.data.matches[0].roleSlug, 'ksiegowa');
-      const alternate = lookup.nextSteps.find(({ arguments: args }) => args.code === '241');
+      const alternate = lookup.nextSteps.find(({ arguments: args }) => args.code === '121');
       assert.equal(alternate.arguments.region, 'łódzkie');
       assert.equal(alternate.arguments.level, 'junior');
     }],

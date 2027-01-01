@@ -567,7 +567,7 @@ const roleCopy: Readonly<Record<string, readonly [string, ...string[]]>> = {
     'Qualifications determine the basic pay minimum, updated each $1 July.', '$1- and $2-hour shifts, nights and public holidays.', 'Employment versus contract work; hourly rates and number of shifts matter on contracts.'],
   elektryk: ['Group $1 includes employed building electricians, electromechanics and electrical fitters; self-employment is excluded.',
     'Electrical operation and supervision (SEP) credentials and the voltage range covered.', 'Construction, industrial maintenance or power engineering; maintenance often pays more steadily.', 'Travel, including overseas assignments, and overtime.'],
-  ksiegowa: ['Group $1 covers associate finance professionals; chief accountants and controllers are in group $2.',
+  ksiegowa: ['Group $1 covers associate finance professionals; chief accountants are in group $2 and controllers in group $3.',
     'Responsibility: accounting assistant, independent accountant or chief accountant.', 'Accountancy practice versus in-house finance; large firms may require group reporting and English.', 'Accounting and audit qualifications, including ACCA.'],
   programista: ['Group $1 covers employed software developers and systems analysts; advertised B2B rates can be higher.',
     'Experience level: junior, mid, senior or lead.', 'Technology stack and industry; specialist stacks and finance or medical experience can command more.', 'GUS excludes B2B. Account for your own costs and contributions when comparing B2B offers.'],

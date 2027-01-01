@@ -618,7 +618,11 @@ export function compareContracts(rawArgs: Record<string, unknown>): McpToolEnvel
     mandateCapNotes.push(`under-26 tax relief ends in month ${mandateSelected.youthMonth} (${fmtZl0(rates.youthLimit)} annual limit)`);
   }
   if (mandateSelected.thresholdMonth) {
-    mandateCapNotes.push(`32% PIT bracket starts in month ${mandateSelected.thresholdMonth} (${fmtZl0(rates.pitThreshold)} threshold)`);
+    // The payer withholds the lowest rate all year (PIT Act, art. 41(1)), so the higher rate shows up only in the annual return.
+    mandateCapNotes.push(
+      `annual income passes the ${fmtZl0(rates.pitThreshold)} PIT threshold in month ${mandateSelected.thresholdMonth}, but the payer withholds 12% all year, so the 32% rate is settled in the annual tax return` +
+      (mandateSelected.doplata > 0 ? ` (about ${fmtZl0(mandateSelected.doplata)} to pay, not deducted from the monthly average)` : ''),
+    );
   }
   if (mandateSelected.zusCapMonth) {
     mandateCapNotes.push(`30x ZUS pension/disability cap applies from month ${mandateSelected.zusCapMonth} (${fmtZl0(rates.capER)} cap)`);
@@ -732,7 +736,7 @@ export function compareContracts(rawArgs: Record<string, unknown>): McpToolEnvel
           under26: effectiveMandateUnder26,
           note: mandateStudent
             ? `Student under 26 on a mandate contract: exempt from ZUS social and health insurance and from PIT up to the ${fmtZl0(rates.youthLimit)} annual under-26 relief limit.`
-            : `Sole ZUS mandate (20% KUP), 12-month average with annual caps (${fmtZl0(rates.youthLimit)} youth, ${fmtZl0(rates.pitThreshold)} PIT, ${fmtZl0(rates.capER)} ZUS).`,
+            : `Sole ZUS mandate (20% KUP), 12-month average with annual caps (${fmtZl0(rates.youthLimit)} youth, ${fmtZl0(rates.capER)} ZUS). The payer withholds 12% PIT all year; tax at 32% on income above ${fmtZl0(rates.pitThreshold)} is settled in the annual return.`,
           ...(mandateCapNotes.length ? { capNotes: mandateCapNotes } : {}),
         },
       },
