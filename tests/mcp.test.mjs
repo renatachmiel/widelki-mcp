@@ -1798,8 +1798,10 @@ test('MCP geography keeps foreign scopes, domestic names and explicit comparison
   for (const [region, expected] of [
     ['Warszawa i Kraków', /one region/],
     ['region warszawski stołeczny i Kraków', /one region/],
-    ['Warszawa, mazowieckie', /one region/],
-    ['Radom, mazowieckie', /one region/],
+    ['Warszawa i Radom', /one region/],
+    ['Warszawa, Radom, mazowieckie', /one region/],
+    ['Warszawa i mazowieckie', /one region/],
+    ['Radom i mazowieckie', /one region/],
     ['Gdańsk, Gdynia', /one region/],
     ['Gdańsk i Gdynia', /one region/],
     ['Kraków i małopolskie', /one region/],
@@ -4082,6 +4084,17 @@ test('Region normalization resolves spaced, en-dashed, inflected, English, and q
     ['Olsztyn, Warmia-Masuria', 'warmińsko-mazurskie'],
     ['Olsztyn, Warmia and Masuria', 'warmińsko-mazurskie'],
     ['Radom, mazowieckie-reg', 'mazowieckie-reg'],
+    ['Warszawa, mazowieckie', 'warszawa'],
+    ['Warszawa, woj. mazowieckie', 'warszawa'],
+    ['Warszawa, Mazowsze', 'warszawa'],
+    ['Warsaw, Masovia', 'warszawa'],
+    ['Piaseczno, mazowieckie', 'warszawa'],
+    ['województwo mazowieckie, Warszawa', 'warszawa'],
+    ['Radom, mazowieckie', 'mazowieckie-reg'],
+    ['Radom, woj. mazowieckie', 'mazowieckie-reg'],
+    ['Radom, Mazowsze', 'mazowieckie-reg'],
+    ['Płock, woj. mazowieckie', 'mazowieckie-reg'],
+    ['mazowieckie, Radom', 'mazowieckie-reg'],
   ]) {
     const { rawResult, envelope } = await callToolHttp('get_occupation_salary', {
       slug: 'programista',
@@ -6855,6 +6868,70 @@ test('punctuation after a city keeps one region for its voivodeship, districts, 
   for (const query of ['programista Zakopane, Kraków', 'programista w Krakowie, w Pcimiu']) {
     const { envelope } = await callToolHttp('find_occupation', { query });
     assert.equal(envelope.data.intent, 'clarify_region', query);
+  }
+});
+
+test('Mazovia city and voivodeship pairs work across regional pay, GUS code, and salary lookups without weakening guards', async () => {
+  for (const [query, expectedPath] of [
+    ['średnia pensja Warszawa, mazowieckie', '/zarobki-w-regionie/warszawa/'],
+    ['średnia pensja Warszawa, woj. mazowieckie', '/zarobki-w-regionie/warszawa/'],
+    ['średnia pensja Warszawa, Mazowsze', '/zarobki-w-regionie/warszawa/'],
+    ['average salary Warsaw, Masovia', '/zarobki-w-regionie/warszawa/'],
+    ['średnia pensja województwo mazowieckie, Warszawa', '/zarobki-w-regionie/warszawa/'],
+    ['średnia pensja Piaseczno, mazowieckie', '/zarobki-w-regionie/'],
+    ['średnia pensja Radom, mazowieckie', '/zarobki-w-regionie/'],
+    ['średnia pensja Radom, woj. mazowieckie', '/zarobki-w-regionie/'],
+    ['średnia pensja Radom, Mazowsze', '/zarobki-w-regionie/'],
+    ['średnia pensja Płock, woj. mazowieckie', '/zarobki-w-regionie/'],
+    ['średnia pensja mazowieckie, Radom', '/zarobki-w-regionie/'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, 'regional_pay', query);
+    assert.deepEqual(envelope.data.matches, [], query);
+    assert.equal(new URL(envelope.url).pathname, expectedPath, query);
+  }
+
+  for (const [query, expectedRegion] of [
+    ['251 Warszawa, mazowieckie', 'warszawa'],
+    ['251 województwo mazowieckie, Warszawa', 'warszawa'],
+    ['251 Radom, mazowieckie', 'mazowieckie-reg'],
+    ['251 mazowieckie, Radom', 'mazowieckie-reg'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, undefined, query);
+    assert.equal(envelope.data.matches[0]?.code, '251', query);
+    assert.equal(envelope.data.matches[0]?.matchQuality, 'exact', query);
+    assert.equal(envelope.data.detectedContext.region, expectedRegion, query);
+  }
+
+  for (const [query, expectedRegions] of [
+    ['programista Warszawa i mazowieckie', ['warszawa', 'mazowieckie']],
+    ['programista Radom i mazowieckie', ['mazowieckie-reg', 'mazowieckie']],
+    ['programista Warszawa i Radom', ['warszawa', 'mazowieckie-reg']],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, 'compare_locations', query);
+    assert.deepEqual(envelope.nextSteps.map(({ arguments: args }) => args.region), expectedRegions, query);
+  }
+
+  {
+    const { rawResult, envelope } = await callToolHttp('get_occupation_salary', {
+      code: '251',
+      region: 'mazowieckie bez Warszawy',
+    });
+    assert.equal(rawResult.isError, true);
+    assert.match(envelope.error, /excluding only the city of Warsaw/i);
+  }
+  {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', {
+      query: 'programista mazowieckie bez Warszawy',
+    });
+    assert.equal(rawResult.isError, undefined);
+    assert.equal(envelope.data.intent, 'clarify_region');
+    assert.match(envelope.explanation, /excluding only the city of Warsaw/i);
   }
 });
 
