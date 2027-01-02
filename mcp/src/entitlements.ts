@@ -8,6 +8,7 @@ import { ekwiwalent } from '../../src/lib/zlecenie.ts';
 import {
   calculateNotice,
   NoticeValidationError,
+  parseIsoDateUtc,
   ServiceQuestion,
   type PriorPeriod,
 } from '../../src/lib/wypowiedzenie.ts';
@@ -304,38 +305,50 @@ const NOTICE_ERRORS: Record<string, string> = {
 };
 
 function parseIsoDate(value: unknown, error: string): number {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-    throw new ToolInputError(error);
-  }
-  const parsed = Date.parse(`${value}T00:00:00Z`);
-  if (!Number.isFinite(parsed) || new Date(parsed).toISOString().slice(0, 10) !== value) {
+  const parsed = parseIsoDateUtc(value);
+  if (!Number.isFinite(parsed)) {
     throw new ToolInputError(error);
   }
   return parsed;
 }
+
+const PRIOR_PERIOD_KEYS = ['from', 'to', 'kind'] as const;
+const PRIOR_PERIOD_KINDS = ['employment', 'services'] as const;
 
 function parsePriorPeriods(value: unknown): PriorPeriod[] {
   if (value === undefined) return [];
   if (!Array.isArray(value) || value.length > MAX_PRIOR_PERIODS) {
     throw new ToolInputError(`Enter an array of up to ${MAX_PRIOR_PERIODS} periods in priorPeriods.`);
   }
-  return value.map((item, i) => {
+  const out: PriorPeriod[] = new Array(value.length);
+  for (let i = 0; i < value.length; i++) {
+    const item = value[i];
     if (!item || typeof item !== 'object' || Array.isArray(item)) {
       throw new ToolInputError(`Enter an object with from, to and kind in priorPeriods[${i}].`);
     }
     const period = item as Args;
-    assertAllowedKeys(period, ['from', 'to', 'kind'], `priorPeriods[${i}]`);
-    const from = parseIsoDate(period.from, `${NOTICE_ERRORS.priorFrom} of priorPeriods[${i}].`);
-    const to = parseIsoDate(period.to, `${NOTICE_ERRORS.priorTo} of priorPeriods[${i}].`);
-    if (from > to) {
+    for (const key in period) {
+      if (Object.hasOwn(period, key) && key !== 'from' && key !== 'to' && key !== 'kind') {
+        assertAllowedKeys(period, PRIOR_PERIOD_KEYS, `priorPeriods[${i}]`);
+      }
+    }
+    const from = parseIsoDateUtc(period.from);
+    if (!Number.isFinite(from)) {
+      throw new ToolInputError(`${NOTICE_ERRORS.priorFrom} of priorPeriods[${i}].`);
+    }
+    const to = parseIsoDateUtc(period.to);
+    if (!Number.isFinite(to) || from > to) {
       throw new ToolInputError(`${NOTICE_ERRORS.priorTo} of priorPeriods[${i}].`);
     }
-    return {
-      from: period.from as string,
-      to: period.to as string,
-      kind: parseChoice(period.kind, `priorPeriods[${i}].kind`, ['employment', 'services'] as const, 'employment'),
-    };
-  });
+    const rawKind = period.kind;
+    const kind = rawKind === undefined
+      ? 'employment'
+      : rawKind === 'employment' || rawKind === 'services'
+        ? rawKind
+        : parseChoice(rawKind, `priorPeriods[${i}].kind`, PRIOR_PERIOD_KINDS, 'employment');
+    out[i] = { from, to, kind };
+  }
+  return out;
 }
 
 const NOTICE_DATES = ['deliveredOn', 'startedOn', 'contractEndsOn', 'agreedEndOn'] as const;
@@ -389,10 +402,10 @@ export function calculateNoticePeriod(args: Args): Envelope {
   try {
     r = calculateNotice({
       contract: CONTRACTS[contract],
-      delivered: args.deliveredOn as string,
-      start: args.startedOn as string | undefined,
-      contractEnd: args.contractEndsOn as string | undefined,
-      agreedEnd: args.agreedEndOn as string | undefined,
+      delivered: parsedDates.deliveredOn as number,
+      start: parsedDates.startedOn,
+      contractEnd: parsedDates.contractEndsOn,
+      agreedEnd: parsedDates.agreedEndOn,
       trial: args.trialLength === undefined ? undefined : TRIALS[parseChoice(args.trialLength, 'trialLength', keysOf(TRIALS))],
       prior: parsePriorPeriods(args.priorPeriods),
       publicSector: parseOptionalBool(args.publicSector, false, 'publicSector'),
