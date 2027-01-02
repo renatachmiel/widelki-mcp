@@ -7342,3 +7342,129 @@ test('Warsaw Praga qualifiers and city-before-district queries resolve cleanly w
     assert.equal(envelope.data.matches[0]?.roleSlug, 'programista', query);
   }
 });
+
+test('find_occupation resolves national-scope, expanded workplace/sector contexts, and city + w/we + district queries while keeping geographic guardrails', async () => {
+  // 1. National-scope queries ("w kraju", "w całym kraju") resolve without clarify_region.
+  for (const query of [
+    'programista w kraju',
+    'programista w całym kraju',
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.notEqual(envelope.data.intent, 'clarify_region', query);
+    assert.equal(envelope.data.detectedContext.region, 'polska', query);
+    assert.ok(envelope.data.matches.length > 0, query);
+    assert.equal(envelope.data.matches[0]?.roleSlug, 'programista', query);
+  }
+
+  // National aggregate queries with "w kraju" / "w całym kraju" resolve to regional_pay / median_pay.
+  for (const query of ['średnia pensja w kraju', 'średnia pensja w całym kraju']) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, 'regional_pay', query);
+    assert.equal(new URL(envelope.url).pathname, '/srednia-krajowa/', query);
+  }
+  {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query: 'mediana pensji w kraju' });
+    assert.equal(rawResult.isError, undefined);
+    assert.equal(envelope.data.intent, 'median_pay');
+    const parsedUrl = new URL(envelope.url);
+    assert.equal(parsedUrl.pathname + parsedUrl.hash, '/srednia-krajowa/#mediana');
+  }
+
+  // 2. Polish public-sector, legal, industry, and workplace queries resolve to polska with occupation matches.
+  for (const query of [
+    'nauczyciel w budżetówce',
+    'prawnik w sądzie',
+    'prawnik w prokuraturze',
+    'urzędnik w samorządzie',
+    'sprzedawca w handlu',
+    'inżynier w przemyśle',
+    'inżynier w lotnictwie',
+    'kasjer na kasie',
+    'recepcjonista na recepcji',
+    'konsultant na infolinii',
+    'mechanik na statku',
+    'maszynista na kolei',
+    'ratownik w karetce',
+    'pielęgniarka na bloku operacyjnym',
+    'programista w chmurze',
+    'programista w zespole',
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.notEqual(envelope.data.intent, 'clarify_region', query);
+    assert.equal(envelope.data.detectedContext.region, 'polska', query);
+    assert.ok(envelope.data.matches.length > 0, query);
+    assert.ok(envelope.nextSteps.length > 0, query);
+  }
+
+  // 3. English industry and workplace queries resolve to polska with occupation matches.
+  for (const query of [
+    'accountant in retail',
+    'engineer in manufacturing',
+    'engineer in construction',
+    'manager in logistics',
+    'engineer in aviation',
+    'manager in hospitality',
+    'lawyer in court',
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.notEqual(envelope.data.intent, 'clarify_region', query);
+    assert.equal(envelope.data.detectedContext.region, 'polska', query);
+    assert.ok(envelope.data.matches.length > 0, query);
+    assert.ok(envelope.nextSteps.length > 0, query);
+  }
+
+  // 4. Unpunctuated city + w/we + district queries resolve to the parent city region.
+  for (const [query, expectedRegion] of [
+    ['programista w Warszawie w Śródmieściu', 'warszawa'],
+    ['programista w Gdańsku we Wrzeszczu', 'pomorskie'],
+    ['programista w Krakowie w Podgórzu', 'małopolskie'],
+    ['programista w Krakowie w Nowej Hucie', 'małopolskie'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, undefined, query);
+    assert.equal(envelope.data.detectedContext.region, expectedRegion, query);
+    assert.ok(envelope.data.matches.length > 0, query);
+    assert.equal(envelope.data.matches[0]?.roleSlug, 'programista', query);
+  }
+
+  // 5. Negative controls: punctuated/conjunction-separated lists, unmapped towns, and English proper place names still ask clarify_region.
+  for (const query of [
+    'programista w Krakowie, w Pcimiu',
+    'programista w Krakowie; w Pcimiu',
+    'programista w Krakowie - w Pcimiu',
+    'programista w Krakowie / w Pcimiu',
+    'programista w Krakowie i w Pcimiu',
+    'programista w Zakopanem',
+    'programista w Pcimiu',
+    'lawyer in Court Street',
+    'engineer in Aviation Park',
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, 'clarify_region', query);
+    assert.equal(envelope.data.detectedContext.region, null, query);
+    assert.deepEqual(envelope.data.matches, [], query);
+  }
+
+  // 6. Mapped city Przemyśl still resolves to podkarpackie (never swallowed by przemysle), and foreign cities return unsupported_geography.
+  {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query: 'programista w Przemyślu' });
+    assert.equal(rawResult.isError, undefined);
+    assert.equal(envelope.data.intent, undefined);
+    assert.equal(envelope.data.detectedContext.region, 'podkarpackie');
+    assert.ok(envelope.data.matches.length > 0);
+    assert.equal(envelope.data.matches[0]?.roleSlug, 'programista');
+  }
+  {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query: 'developer in Berlin' });
+    assert.equal(rawResult.isError, undefined);
+    assert.equal(envelope.data.intent, 'unsupported_geography');
+    assert.equal(envelope.data.detectedContext.region, null);
+    assert.deepEqual(envelope.data.matches, []);
+  }
+});

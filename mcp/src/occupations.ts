@@ -1595,7 +1595,7 @@ const OUTSIDE_CAPITAL = new RegExp(`\\b(?:(?:mazowieckie|mazowsz[eu]|mazovia|mas
 const OUTSIDE_WARSAW = /\b(?:poza|z wykluczeniem|bez|outside(?: of)?|excluding|except|without) (?:warszaw(?:a|ie|y)|warsaw)\b/;
 const REGIONAL_PAY_WORDS = new RegExp(`(?<!\\.)\\b(?:${[
   'jak(?:a|ie|i)?|jest|sa|ile|wynosi|wynosza|(?:sie )?zarabia(?: sie)?|w|we|na reke|na rece|na|dla|z|i|calym|calego',
-  'rok|roku|miescie|miasto|powiat\\w*|woj(?:ewodztw\\w*)?|\\d{4}|obecnie|aktualnie|dzis|krajow\\w*|ogolnopolsk\\w*|currently|today',
+  'rok|roku|miescie|miasto|powiat\\w*|woj(?:ewodztw\\w*)?|\\d{4}|obecnie|aktualnie|dzis|krajow\\w*|kraju|ogolnopolsk\\w*|currently|today',
   'sredni\\w*|przecietn\\w*|miesieczn\\w*|roczn\\w*|pensj\\w*|wynagrodzen\\w*|zarobk\\w*|plac[aeoy]|brutto|netto|median\\w*',
   'what|is|the|of|for|in|average|mean|median|monthly|annual|pay|earnings|wages?|salar(?:y|ies)|gross|net|national|nationwide|city|region|province|voivodeship',
 ].join('|')})\\b`, 'g');
@@ -1750,6 +1750,7 @@ const NON_PLACE_CONTEXT = new RegExp('^(?:' + [
   'przedszkol(?:u|e|a|ach|i)?|hotel(?:u|e|i|ach|em|arstw\\w*)?|startup(?:ie|u|y|ach|em|ow)?|software[ -]hous(?:e|ie|u|em|ach|y|ow)?|agencj(?:i|a|e|ach|ami)?|galeri(?:i|a|e|ach|ami)? handlow\\w*|aso|restauracj(?:i|a|e|ach|ami)?|zlobk(?:u|ach|i|iem|ow)?|apte(?:ce|ki|ka|k|kach|ke)|kancelari(?:i|a|e|ach|ami)?|gabine(?:cie|tu|ty|tach|tem|tow|t)|warszta(?:cie|tu|ty|tach|tem|tow|t)',
   'uczelni(?:ach|ami|om|i|a|e)?|uniwersyte(?:cie|tu|ty|tach|tem|tow|t)|liceum|technikum|podstawow(?:ce|ki|ka|k|kach|ke)|laboratori(?:um|ach|ow|ami)?|hurtowni(?:i|a|e|ach|ami)?|piekarni(?:i|a|e|ach|ami)?|cukierni(?:i|a|e|ach|ami)?|kawiarni(?:i|a|e|ach|ami)?|kuchni(?:i|a|e|ach|ami)?|salon(?:ie|u|y|ach|em|ow)?|serwis(?:ie|u|y|ach|em|ow)?|zaklad(?:zie|u|y|ach|em|ow)?|budow(?:ie|y|a|e|ach|l\\w*)?|poradni(?:i|a|e|ach|ami)?|sanatori(?:um|ach|ow|ami)?|hospicj(?:um|ach|ow|ami)?',
   '(?:od)?dzial(?:e|u|ach|y|em|ow)?|dyzur(?:ze|u|y|ach|em|ow)?|opie(?:ce|ki|ka|ke)|klini(?:ce|ki|ka|kach|ke)|przychodni(?:ach|ami|i|a|e)?|placow(?:ce|ki|ka|kach|ke)|domu|delegac\\w*|sor|icu|unit|ward',
+  'budzetow(?:ce|ki|ka|ke|k)|sad(?:zie|ach)|prokuratur(?:ze|y|a|e|ach|ami|om)?|samorzad(?:zie|u|y|ach|em|ow)?|handl(?:u|em)|przemysle|lotnictw(?:ie|a|u|em|o)|kas(?:ie|ach)|recepcj(?:i|a|e|ach|ami)?|infolini(?:i|a|e|ach|ami)?|statk(?:u|ach|iem|i|ow)|kole(?:i|jach)|karet(?:ce|ki|ka|ke|k|kach)|blok(?:u|ach)? operacyjn\\w*|chmur(?:ze|ach)|zespol(?:e|u|ach|em|y|ow)',
   'palliative care|intensive care|critical care|primary care|emergency medicine|family medicine|paediatrics|pediatrics|oncology|anaesthesia|anesthesia|surgery',
   `medycyn\\w*|budownictw\\w*|logistyc\\w*|transpor(?:cie|tu|tem|t)|produkc\\w*|jezyk\\w*|pracy|ochronie zdrowia|it|qa|hr|${SHARED_WORK_STEMS.military}(?:o|a|u|iem|ach|ami|om)?|${SHARED_WORK_STEMS.education}(?:i|a|e|ach|ami|om|yjn\\w*)?|fintech(?:u|em|y|ach|ami|om|ow\\w*)?|e[- ]?commerc(?:e|ie|u)?`,
   'finans\\w*|marketing\\w*|sprzedaz\\w*|administrac\\w*|ubezpieczen\\w*|ksiegowosci|podatk\\w*',
@@ -1767,7 +1768,7 @@ const NON_PLACE_CONTEXT = new RegExp('^(?:' + [
 const NON_PLACE_EXACT = new RegExp('^(?:' + [
   'tech|industry|sector|finance|banking|fintech|e[- ]?commerce|ai|marketing|sales|healthcare|health care|hospitals?|(?:(?:tech|software|it) )?(?:company|firm)|office|warehouse|school|clinic|english|german',
   'kindergartens?|restaurants?|nursery|preschool|bakery|cafe|kitchen|pharmacy|workshop|factory|university|college|laboratory|lab|agency|studio',
-  'remote|person|practice|cash|contractor',
+  'remote|person|practice|cash|contractor|retail|manufacturing|construction|logistics|aviation|hospitality|court',
 ].join('|') + ')$');
 
 const IT_CODES = new Set(['133', '212', '215', '216', '242', '251', '252', '351', '352']);
@@ -2871,18 +2872,33 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
     return /(?:^|\s)(?:miescie|miasto|miasta|miejscowosci|miejscowosc|wsi|wies|gminie|gminy|gmina|powiecie|powiatu|powiat|city of|the city of|the region of)\s+$/.test(beforeNorm)
       || /(?:^|[\s,(])(?:miejsce pracy|miasto|work location|city)\s*:\s*$/iu.test(beforeRaw);
   })();
-  // "na Krzykach we Wrocławiu" or "we Wrocławiu na Krzykach": a district directly paired with its city.
-  // Any other unknown place next to a known city ("w Pcimiu, pracodawca Kraków", "w Krakowie, w Pcimiu") still needs a question.
+  // "na Krzykach we Wrocławiu", "we Wrocławiu na Krzykach", or "w Warszawie w Śródmieściu": a district directly paired with its city.
+  // Any punctuated or conjunction-separated list ("w Pcimiu, pracodawca Kraków", "w Krakowie, w Pcimiu") still needs a question.
   const isDistrictOfKnownCity = (): boolean => {
-    const unknownSpan = resolveUnknownPlaceSpan(query, qNorm, unknownPlaceSpans[0]);
+    const rawUnknown = unknownPlaceSpans[0];
+    const unknownSpan = resolveUnknownPlaceSpan(query, qNorm, rawUnknown);
     // "w Pcimiu a w Krakowie" names two places, so the trailing conjunction rules out a district.
-    if (!unknownSpan || /\sa$/.test(unknownSpan.phrase)) return false;
+    if (!unknownSpan || !rawUnknown || rawUnknown.start < 0 || /\sa$/.test(unknownSpan.phrase)) return false;
+    const rawLocationSpans = rawSpansForMatches(query, qNorm, locations);
+    if (!rawLocationSpans) return false;
     const unknownEnd = unknownSpan.index + unknownSpan.phrase.length;
-    return locations.some(({ index, phrase, region }) => {
+    return locations.some(({ index, phrase, region }, locIdx) => {
       if (region === 'polska' || regionQualifierPhrases.has(phrase)) return false;
-      if (index > unknownEnd && /^\s+(?:we?|in)\s+$/.test(qNorm.slice(unknownEnd, index))) return true;
+      const rawCity = rawLocationSpans[locIdx];
+      if (!rawCity) return false;
+      if (
+        index > unknownEnd
+        && /^\s+(?:we?|in)\s+$/.test(qNorm.slice(unknownEnd, index))
+        && rawCity.start > rawUnknown.end
+        && /^\s+(?:we?|in)\s+$/iu.test(query.slice(rawUnknown.end, rawCity.start))
+      ) return true;
       const cityEnd = index + phrase.length;
-      return cityEnd < unknownSpan.index && /^\s+na\s+$/.test(qNorm.slice(cityEnd, unknownSpan.index));
+      return (
+        cityEnd < unknownSpan.index
+        && /^\s+(?:we?|na)\s+$/.test(qNorm.slice(cityEnd, unknownSpan.index))
+        && rawCity.end < rawUnknown.start
+        && /^\s+(?:we?|na)\s+$/iu.test(query.slice(rawCity.end, rawUnknown.start))
+      );
     });
   };
   const explicitBroaderScope = !hasComparisonCue && unknownPlaces.length === 1 && (
