@@ -335,333 +335,336 @@ const OFFICIAL_PHRASES: Record<string, string[]> = {
     'probation officer', 'court probation officer',
   ],
 };
-// Curated Polish genitive and feminine (or counterpart) forms for all occupation pages.
+// Curated pre-normalized Polish genitive, nominative plural, instrumental, and feminine (or counterpart) forms for all occupation pages.
 const ROLE_PHRASES: Record<string, string[]> = {
   nauczyciel: [
-    'nauczyciela', 'nauczycieli',
+    'nauczyciela', 'nauczycieli', 'nauczyciele', 'nauczycielem',
     'nauczycielka', 'nauczycielki', 'nauczycielek',
   ],
   pielegniarka: [
     'pielegniarki', 'pielegniarek',
-    'pielegniarz', 'pielegniarza', 'pielegniarzy',
+    'pielegniarz', 'pielegniarza', 'pielegniarzy', 'pielegniarze', 'pielegniarzem',
   ],
   lekarz: [
-    'lekarza', 'lekarzy',
+    'lekarza', 'lekarzy', 'lekarze', 'lekarzem',
     'lekarka', 'lekarki', 'lekarek',
   ],
   'ratownik-medyczny': [
-    'ratownika medycznego', 'ratownikow medycznych',
-    'ratowniczka medyczna', 'ratowniczki medycznej', 'ratowniczek medycznych',
+    'ratownika medycznego', 'ratownikow medycznych', 'ratownicy medyczni', 'ratownikiem medycznym',
+    'ratowniczka medyczna', 'ratowniczki medycznej', 'ratowniczek medycznych', 'ratowniczki medyczne',
   ],
   elektryk: [
-    'elektryka', 'elektrykow',
+    'elektryka', 'elektrykow', 'elektrycy', 'elektrykiem',
     'elektryczka', 'elektryczki', 'elektryczek',
   ],
   ksiegowa: [
-    'ksiegowej', 'ksiegowych',
-    'ksiegowy', 'ksiegowego',
+    'ksiegowej', 'ksiegowych', 'ksiegowe',
+    'ksiegowy', 'ksiegowego', 'ksiegowi', 'ksiegowym',
   ],
   programista: [
-    'programisty', 'programistow',
+    'programisty', 'programistow', 'programisci',
     'programistka', 'programistki', 'programistek',
   ],
   'sales-manager': [
-    'sales managera', 'sales managerow',
-    'sales menedzera', 'sales menedzerow',
+    'sales managera', 'sales managerow', 'sales managerowie', 'sales managerem',
+    'sales menedzera', 'sales menedzerow', 'sales menedzerowie', 'sales menedzerem',
     'sales managerka', 'sales managerki', 'sales managerek',
     'sales menedzerka', 'sales menedzerki', 'sales menedzerek',
   ],
   stewardessa: [
     'stewardessy', 'stewardess',
     'stewardesa', 'stewardesy', 'stewardes',
-    'steward', 'stewarda', 'stewardow',
+    'steward', 'stewarda', 'stewardow', 'stewardzi', 'stewardem',
   ],
   fizjoterapeuta: [
-    'fizjoterapeuty', 'fizjoterapeutow',
+    'fizjoterapeuty', 'fizjoterapeutow', 'fizjoterapeuci',
     'fizjoterapeutka', 'fizjoterapeutki', 'fizjoterapeutek',
   ],
   psycholog: [
-    'psychologa', 'psychologow',
+    'psychologa', 'psychologow', 'psychologowie', 'psycholodzy', 'psychologiem',
     'psycholozka', 'psycholozki', 'psycholozek',
   ],
   weterynarz: [
-    'weterynarza', 'weterynarzy',
+    'weterynarza', 'weterynarzy', 'weterynarze', 'weterynarzem',
     'weterynarka', 'weterynarki', 'weterynarek',
-    'lekarza weterynarii', 'lekarzy weterynarii',
+    'lekarza weterynarii', 'lekarzy weterynarii', 'lekarze weterynarii', 'lekarzem weterynarii',
     'lekarka weterynarii', 'lekarki weterynarii', 'lekarek weterynarii',
   ],
   prawnik: [
-    'prawnika', 'prawnikow',
+    'prawnika', 'prawnikow', 'prawnicy', 'prawnikiem',
     'prawniczka', 'prawniczki', 'prawniczek',
   ],
   'opiekun-medyczny': [
-    'opiekuna medycznego', 'opiekunow medycznych',
-    'opiekunka medyczna', 'opiekunki medycznej', 'opiekunek medycznych',
+    'opiekuna medycznego', 'opiekunow medycznych', 'opiekunowie medyczni', 'opiekunem medycznym',
+    'opiekunka medyczna', 'opiekunki medycznej', 'opiekunek medycznych', 'opiekunki medyczne',
   ],
   dentysta: [
-    'dentysty', 'dentystow',
+    'dentysty', 'dentystow', 'dentysci',
     'dentystka', 'dentystki', 'dentystek',
   ],
   farmaceuta: [
-    'farmaceuty', 'farmaceutow',
+    'farmaceuty', 'farmaceutow', 'farmaceuci',
     'farmaceutka', 'farmaceutki', 'farmaceutek',
   ],
   maszynista: [
-    'maszynisty', 'maszynistow',
+    'maszynisty', 'maszynistow', 'maszynisci',
     'maszynistka', 'maszynistki', 'maszynistek',
   ],
   'kierowca-tira': [
-    'kierowcy tira', 'kierowcow tira', 'kierowcow tirow',
+    'kierowcy tira', 'kierowcow tira', 'kierowcow tirow', 'kierowcy tirow',
     'kierowcy c+e', 'kierowcow c+e',
-    'kierowcy ciezarowki', 'kierowcow ciezarowek',
+    'kierowcy ciezarowki', 'kierowcow ciezarowek', 'kierowcy ciezarowek',
     'kierowczyni tira', 'kierowczyni c+e', 'kierowczyni ciezarowki',
+    'kierowczynie tira', 'kierowczynia tira',
   ],
   spawacz: [
-    'spawacza', 'spawaczy',
+    'spawacza', 'spawaczy', 'spawacze', 'spawaczem',
     'spawaczka', 'spawaczki', 'spawaczek',
   ],
   architekt: [
-    'architekta', 'architektow',
+    'architekta', 'architektow', 'architekci', 'architektem',
     'architektka', 'architektki', 'architektek',
   ],
   'inzynier-budownictwa': [
-    'inzyniera budownictwa', 'inzynierow budownictwa',
-    'inzyniera budowy', 'inzynierow budowy',
+    'inzyniera budownictwa', 'inzynierow budownictwa', 'inzynierowie budownictwa', 'inzynierem budownictwa',
+    'inzyniera budowy', 'inzynierow budowy', 'inzynierowie budowy', 'inzynierem budowy',
     'inzynierka budownictwa', 'inzynierki budownictwa', 'inzynierek budownictwa',
     'inzynierka budowy', 'inzynierki budowy',
   ],
   'mechanik-samochodowy': [
-    'mechanika samochodowego', 'mechanikow samochodowych',
-    'mechaniczka samochodowa', 'mechaniczki samochodowej', 'mechaniczek samochodowych',
+    'mechanika samochodowego', 'mechanikow samochodowych', 'mechanicy samochodowi', 'mechanikiem samochodowym',
+    'mechaniczka samochodowa', 'mechaniczki samochodowej', 'mechaniczek samochodowych', 'mechaniczki samochodowe',
   ],
   polozna: [
-    'poloznej', 'poloznych',
-    'polozny', 'poloznego',
+    'poloznej', 'poloznych', 'polozne',
+    'polozny', 'poloznego', 'polozni', 'poloznym',
   ],
   'operator-koparki': [
-    'operatora koparki', 'operatorow koparki', 'operatorow koparek',
+    'operatora koparki', 'operatorow koparki', 'operatorow koparek', 'operatorzy koparki', 'operatorzy koparek', 'operatorem koparki',
     'operatorka koparki', 'operatorki koparki', 'operatorek koparki', 'operatorek koparek',
   ],
   gornik: [
-    'gornika', 'gornikow',
+    'gornika', 'gornikow', 'gornicy', 'gornikiem',
     'gorniczka', 'gorniczki', 'gorniczek',
   ],
   'diagnosta-laboratoryjny': [
-    'diagnosty laboratoryjnego', 'diagnostow laboratoryjnych',
-    'diagnostka laboratoryjna', 'diagnostki laboratoryjnej', 'diagnostek laboratoryjnych',
+    'diagnosty laboratoryjnego', 'diagnostow laboratoryjnych', 'diagnosci laboratoryjni', 'diagnosta laboratoryjnym',
+    'diagnostka laboratoryjna', 'diagnostki laboratoryjnej', 'diagnostek laboratoryjnych', 'diagnostki laboratoryjne',
   ],
   dietetyk: [
-    'dietetyka', 'dietetykow',
+    'dietetyka', 'dietetykow', 'dietetycy', 'dietetykiem',
     'dietetyczka', 'dietetyczki', 'dietetyczek',
   ],
   elektroradiolog: [
-    'elektroradiologa', 'elektroradiologow',
-    'technika elektroradiologa', 'technikow elektroradiologow', 'technika elektroradiologii',
+    'elektroradiologa', 'elektroradiologow', 'elektroradiolodzy', 'elektroradiologowie', 'elektroradiologiem',
+    'technika elektroradiologa', 'technikow elektroradiologow', 'technicy elektroradiolodzy', 'technikiem elektroradiologiem',
+    'technika elektroradiologii', 'technicy elektroradiologii',
     'elektroradiolozka', 'elektroradiolozki', 'elektroradiolozek',
   ],
   logopeda: [
-    'logopedy', 'logopedow',
+    'logopedy', 'logopedow', 'logopedzi',
     'logopedka', 'logopedki', 'logopedek',
   ],
   'kierowca-autobusu': [
-    'kierowcy autobusu', 'kierowcow autobusu', 'kierowcow autobusow',
-    'kierowczyni autobusu', 'kierowczyn autobusow',
+    'kierowcy autobusu', 'kierowcow autobusu', 'kierowcow autobusow', 'kierowcy autobusow',
+    'kierowczyni autobusu', 'kierowczyn autobusow', 'kierowczynie autobusu', 'kierowczynia autobusu',
   ],
   'opiekunka-w-zlobku': [
-    'opiekunki w zlobku', 'opiekunek w zlobku', 'opiekunek w zlobkach',
-    'opiekun w zlobku', 'opiekuna w zlobku', 'opiekunow w zlobku',
+    'opiekunki w zlobku', 'opiekunek w zlobku', 'opiekunek w zlobkach', 'opiekunki w zlobkach',
+    'opiekun w zlobku', 'opiekuna w zlobku', 'opiekunow w zlobku', 'opiekunowie w zlobku', 'opiekunowie w zlobkach', 'opiekunem w zlobku',
   ],
   'opiekun-osob-starszych': [
-    'opiekuna osob starszych', 'opiekunow osob starszych',
-    'opiekuna osoby starszej', 'opiekunow osoby starszej',
+    'opiekuna osob starszych', 'opiekunow osob starszych', 'opiekunowie osob starszych', 'opiekunem osob starszych',
+    'opiekuna osoby starszej', 'opiekunow osoby starszej', 'opiekunowie osoby starszej', 'opiekunem osoby starszej',
     'opiekunka osob starszych', 'opiekunki osob starszych', 'opiekunek osob starszych',
     'opiekunka osoby starszej', 'opiekunki osoby starszej', 'opiekunek osoby starszej',
   ],
   terapeuta: [
-    'terapeuty', 'terapeutow',
-    'terapeuty zajeciowego', 'terapeutow zajeciowych',
+    'terapeuty', 'terapeutow', 'terapeuci',
+    'terapeuty zajeciowego', 'terapeutow zajeciowych', 'terapeuci zajeciowi', 'terapeuta zajeciowym',
     'terapeutka', 'terapeutki', 'terapeutek',
-    'terapeutka zajeciowa', 'terapeutki zajeciowej', 'terapeutek zajeciowych',
+    'terapeutka zajeciowa', 'terapeutki zajeciowej', 'terapeutek zajeciowych', 'terapeutki zajeciowe',
   ],
   hydraulik: [
     'zarobki hydraulika', 'pensja hydraulika', 'wynagrodzenie hydraulika',
-    'hydraulikow',
+    'hydraulikow', 'hydraulicy', 'hydraulikiem',
     'hydrauliczka', 'hydrauliczki', 'hydrauliczek',
   ],
   automatyk: [
     'zarobki automatyka', 'pensja automatyka', 'wynagrodzenie automatyka',
-    'automatykow',
+    'automatykow', 'automatycy', 'automatykiem',
     'automatyczka', 'automatyczki', 'automatyczek',
   ],
   mechatronik: [
     'zarobki mechatronika', 'pensja mechatronika', 'wynagrodzenie mechatronika',
-    'mechatronikow',
-    'montera mechatronika', 'monterow mechatronikow',
+    'mechatronikow', 'mechatronicy', 'mechatronikiem',
+    'montera mechatronika', 'monterow mechatronikow', 'monterzy mechatronicy', 'monterem mechatronikiem',
     'mechatroniczka', 'mechatroniczki', 'mechatroniczek',
   ],
   'monter-instalacji': [
-    'montera instalacji', 'monterow instalacji',
-    'montera instalacji budowlanych', 'monterow instalacji budowlanych',
+    'montera instalacji', 'monterow instalacji', 'monterzy instalacji', 'monterem instalacji',
+    'montera instalacji budowlanych', 'monterow instalacji budowlanych', 'monterzy instalacji budowlanych', 'monterem instalacji budowlanych',
     'monterka instalacji', 'monterki instalacji', 'monterek instalacji',
     'monterka instalacji budowlanych', 'monterki instalacji budowlanych',
   ],
   'pilot-samolotu': [
-    'pilota', 'pilotow',
-    'pilota samolotu', 'pilotow samolotu', 'pilotow samolotow',
+    'pilota', 'pilotow', 'piloci', 'pilotem',
+    'pilota samolotu', 'pilotow samolotu', 'pilotow samolotow', 'piloci samolotu', 'piloci samolotow', 'pilotem samolotu',
     'pilotka samolotu', 'pilotki samolotu', 'pilotek samolotu',
     'pilotka', 'pilotki',
   ],
   marynarz: [
-    'marynarza', 'marynarzy',
+    'marynarza', 'marynarzy', 'marynarze', 'marynarzem',
   ],
   'asystentka-stomatologiczna': [
-    'asystentki stomatologicznej', 'asystentek stomatologicznych',
-    'asystent stomatologiczny', 'asystenta stomatologicznego', 'asystentow stomatologicznych',
+    'asystentki stomatologicznej', 'asystentek stomatologicznych', 'asystentki stomatologiczne',
+    'asystent stomatologiczny', 'asystenta stomatologicznego', 'asystentow stomatologicznych', 'asystenci stomatologiczni', 'asystentem stomatologicznym',
   ],
   'dyrektor-szkoly': [
-    'dyrektora szkoly', 'dyrektorow szkoly', 'dyrektorow szkol',
-    'dyrektorka szkoly', 'dyrektorki szkoly', 'dyrektorek szkoly', 'dyrektorek szkol',
+    'dyrektora szkoly', 'dyrektorow szkoly', 'dyrektorow szkol', 'dyrektorzy szkoly', 'dyrektorzy szkol', 'dyrektorem szkoly',
+    'dyrektorka szkoly', 'dyrektorki szkoly', 'dyrektorek szkoly', 'dyrektorek szkol', 'dyrektorki szkol',
   ],
   informatyk: [
-    'informatyka', 'informatykow',
+    'informatyka', 'informatykow', 'informatycy', 'informatykiem',
     'informatyczka', 'informatyczki', 'informatyczek',
   ],
   kurier: [
-    'kuriera', 'kurierow',
+    'kuriera', 'kurierow', 'kurierzy', 'kurierem',
     'kurierki', 'kurierek',
   ],
   aktor: [
-    'aktora', 'aktorow',
+    'aktora', 'aktorow', 'aktorzy', 'aktorem',
     'aktorka', 'aktorki', 'aktorek',
   ],
   kominiarz: [
-    'kominiarza', 'kominiarzy',
+    'kominiarza', 'kominiarzy', 'kominiarze', 'kominiarzem',
   ],
   krupier: [
-    'krupiera', 'krupierow',
+    'krupiera', 'krupierow', 'krupierzy', 'krupierem',
     'krupierka', 'krupierki', 'krupierek',
   ],
   dziennikarz: [
-    'dziennikarza', 'dziennikarzy',
+    'dziennikarza', 'dziennikarzy', 'dziennikarze', 'dziennikarzem',
     'dziennikarka', 'dziennikarki', 'dziennikarek',
   ],
   listonosz: [
-    'listonosza', 'listonoszy', 'listonoszow',
+    'listonosza', 'listonoszy', 'listonoszow', 'listonosze', 'listonoszem',
     'listonoszka', 'listonoszki', 'listonoszek',
   ],
   'instruktor-jazdy': [
-    'instruktora jazdy', 'instruktorow jazdy',
-    'instruktora nauki jazdy', 'instruktorow nauki jazdy',
-    'instruktora prawa jazdy', 'instruktorow prawa jazdy',
+    'instruktora jazdy', 'instruktorow jazdy', 'instruktorzy jazdy', 'instruktorem jazdy',
+    'instruktora nauki jazdy', 'instruktorow nauki jazdy', 'instruktorzy nauki jazdy', 'instruktorem nauki jazdy',
+    'instruktora prawa jazdy', 'instruktorow prawa jazdy', 'instruktorzy prawa jazdy', 'instruktorem prawa jazdy',
     'instruktorka jazdy', 'instruktorki jazdy', 'instruktorek jazdy',
     'instruktorka nauki jazdy', 'instruktorki nauki jazdy', 'instruktorek nauki jazdy',
   ],
   fryzjer: [
-    'fryzjera', 'fryzjerow',
+    'fryzjera', 'fryzjerow', 'fryzjerzy', 'fryzjerem',
     'fryzjerka', 'fryzjerki', 'fryzjerek',
   ],
   'kierownik-budowy': [
-    'kierownika budowy', 'kierownikow budowy',
+    'kierownika budowy', 'kierownikow budowy', 'kierownicy budowy', 'kierownikiem budowy',
     'kierowniczka budowy', 'kierowniczki budowy', 'kierowniczek budowy',
   ],
   'agent-nieruchomosci': [
-    'agenta nieruchomosci', 'agentow nieruchomosci',
-    'posrednika nieruchomosci', 'posrednikow nieruchomosci',
+    'agenta nieruchomosci', 'agentow nieruchomosci', 'agenci nieruchomosci', 'agentem nieruchomosci',
+    'posrednika nieruchomosci', 'posrednikow nieruchomosci', 'posrednicy nieruchomosci', 'posrednikiem nieruchomosci',
     'agentka nieruchomosci', 'agentki nieruchomosci', 'agentek nieruchomosci',
     'posredniczka nieruchomosci', 'posredniczki nieruchomosci', 'posredniczek nieruchomosci',
   ],
   kucharz: [
-    'kucharza', 'kucharzy',
+    'kucharza', 'kucharzy', 'kucharze', 'kucharzem',
     'kucharka', 'kucharki', 'kucharek',
   ],
   kelner: [
-    'kelnera', 'kelnerow',
+    'kelnera', 'kelnerow', 'kelnerzy', 'kelnerem',
     'kelnerka', 'kelnerki', 'kelnerek',
   ],
   stolarz: [
-    'stolarza', 'stolarzy',
+    'stolarza', 'stolarzy', 'stolarze', 'stolarzem',
   ],
   smieciarz: [
-    'smieciarza', 'smieciarzy',
+    'smieciarza', 'smieciarzy', 'smieciarze', 'smieciarzem',
   ],
   'przedstawiciel-handlowy': [
-    'przedstawiciela handlowego', 'przedstawicieli handlowych',
-    'przedstawicielka handlowa', 'przedstawicielki handlowej', 'przedstawicielek handlowych',
+    'przedstawiciela handlowego', 'przedstawicieli handlowych', 'przedstawiciele handlowi', 'przedstawicielem handlowym',
+    'przedstawicielka handlowa', 'przedstawicielki handlowej', 'przedstawicielek handlowych', 'przedstawicielki handlowe',
   ],
   magazynier: [
-    'magazyniera', 'magazynierow',
+    'magazyniera', 'magazynierow', 'magazynierzy', 'magazynierem',
     'magazynierka', 'magazynierki', 'magazynierek',
   ],
   kasjer: [
-    'kasjera', 'kasjerow',
+    'kasjera', 'kasjerow', 'kasjerzy', 'kasjerem',
     'kasjerka', 'kasjerki', 'kasjerek',
   ],
   sprzedawca: [
     'sprzedawcy', 'sprzedawcow',
-    'sprzedawczyni', 'sprzedawczyn',
+    'sprzedawczyni', 'sprzedawczyn', 'sprzedawczynie', 'sprzedawczynia',
   ],
   lesniczy: [
-    'lesniczego', 'lesniczych',
+    'lesniczego', 'lesniczych', 'lesniczowie', 'lesniczym',
     'lesniczka', 'lesniczki', 'lesniczek',
   ],
   'trener-personalny': [
-    'trenera personalnego', 'trenerow personalnych',
-    'trenerka personalna', 'trenerki personalnej', 'trenerek personalnych',
+    'trenera personalnego', 'trenerow personalnych', 'trenerzy personalni', 'trenerem personalnym',
+    'trenerka personalna', 'trenerki personalnej', 'trenerek personalnych', 'trenerki personalne',
   ],
   spedytor: [
-    'spedytora', 'spedytorow',
+    'spedytora', 'spedytorow', 'spedytorzy', 'spedytorem',
     'spedytorka', 'spedytorki', 'spedytorek',
   ],
   fotograf: [
-    'fotografa', 'fotografow',
+    'fotografa', 'fotografow', 'fotografowie', 'fotograficy', 'fotografem',
     'fotografka', 'fotografki', 'fotografek',
   ],
   'technik-weterynarii': [
-    'technika weterynarii', 'technikow weterynarii',
+    'technika weterynarii', 'technikow weterynarii', 'technicy weterynarii', 'technikiem weterynarii',
     'techniczka weterynarii', 'techniczki weterynarii', 'techniczek weterynarii',
   ],
   cukiernik: [
-    'cukiernika', 'cukiernikow',
+    'cukiernika', 'cukiernikow', 'cukiernicy', 'cukiernikiem',
     'cukierniczka', 'cukierniczki', 'cukierniczek',
   ],
   grabarz: [
-    'grabarza', 'grabarzy',
+    'grabarza', 'grabarzy', 'grabarze', 'grabarzem',
   ],
   ochroniarz: [
-    'ochroniarza', 'ochroniarzy',
+    'ochroniarza', 'ochroniarzy', 'ochroniarze', 'ochroniarzem',
     'ochroniarka', 'ochroniarki', 'ochroniarek',
   ],
   'doradca-podatkowy': [
-    'doradcy podatkowego', 'doradcow podatkowych',
-    'doradczyni podatkowa', 'doradczyni podatkowej', 'doradczyn podatkowych',
+    'doradcy podatkowego', 'doradcow podatkowych', 'doradcy podatkowi', 'doradca podatkowym',
+    'doradczyni podatkowa', 'doradczyni podatkowej', 'doradczyn podatkowych', 'doradczynie podatkowe', 'doradczynia podatkowa',
   ],
   'operator-zurawia': [
-    'operatora zurawia', 'operatorow zurawia', 'operatorow zurawi',
-    'operatora dzwigu', 'operatorow dzwigu', 'operatorow dzwigow',
+    'operatora zurawia', 'operatorow zurawia', 'operatorow zurawi', 'operatorzy zurawia', 'operatorzy zurawi', 'operatorem zurawia',
+    'operatora dzwigu', 'operatorow dzwigu', 'operatorow dzwigow', 'operatorzy dzwigu', 'operatorzy dzwigow', 'operatorem dzwigu',
     'operatorka zurawia', 'operatorki zurawia', 'operatorek zurawia', 'operatorek zurawi',
     'operatorka dzwigu', 'operatorki dzwigu',
   ],
   'operator-wozka-widlowego': [
     'operatora wozka widlowego', 'operatorow wozka widlowego', 'operatorow wozkow widlowych',
-    'operatora wozka', 'operatorow wozkow',
-    'wozkowego', 'wozkowych',
+    'operatorzy wozka widlowego', 'operatorzy wozkow widlowych', 'operatorem wozka widlowego',
+    'operatora wozka', 'operatorow wozkow', 'operatorzy wozka', 'operatorzy wozkow', 'operatorem wozka',
+    'wozkowego', 'wozkowych', 'wozkowi', 'wozkowym',
     'operatorka wozka widlowego', 'operatorki wozka widlowego', 'operatorek wozkow widlowych',
     'operatorka wozka', 'operatorki wozka',
   ],
   'diagnosta-samochodowy': [
-    'diagnosty samochodowego', 'diagnostow samochodowych',
-    'diagnostka samochodowa', 'diagnostki samochodowej', 'diagnostek samochodowych',
+    'diagnosty samochodowego', 'diagnostow samochodowych', 'diagnosci samochodowi', 'diagnosta samochodowym',
+    'diagnostka samochodowa', 'diagnostki samochodowej', 'diagnostek samochodowych', 'diagnostki samochodowe',
   ],
   barman: [
-    'barmana', 'barmanow',
+    'barmana', 'barmanow', 'barmani', 'barmanem',
     'barmanka', 'barmanki', 'barmanek',
   ],
   'kierowca-karetki': [
-    'kierowcy karetki', 'kierowcow karetki', 'kierowcow karetek',
-    'kierowczyni karetki', 'kierowczyn karetek',
+    'kierowcy karetki', 'kierowcow karetki', 'kierowcow karetek', 'kierowcy karetek',
+    'kierowczyni karetki', 'kierowczyn karetek', 'kierowczynie karetki', 'kierowczynia karetki',
   ],
   konduktor: [
-    'konduktora', 'konduktorow',
+    'konduktora', 'konduktorow', 'konduktorzy', 'konduktorem',
     'konduktorka', 'konduktorki', 'konduktorek',
   ],
   kosmetyczka: [
@@ -671,42 +674,43 @@ const ROLE_PHRASES: Record<string, string[]> = {
     'stylistki paznokci', 'stylistek paznokci',
     'manikiurzystki', 'manikiurzystek',
     'manicurzystki', 'manicurzystek',
-    'stylista paznokci', 'stylisty paznokci', 'stylistow paznokci',
+    'stylista paznokci', 'stylisty paznokci', 'stylistow paznokci', 'stylisci paznokci',
   ],
   masazysta: [
-    'masazysty', 'masazystow',
-    'technika masazysty', 'technikow masazystow',
+    'masazysty', 'masazystow', 'masazysci',
+    'technika masazysty', 'technikow masazystow', 'technicy masazysci', 'technikiem masazysta',
     'masazystka', 'masazystki', 'masazystek',
   ],
   dekarz: [
-    'dekarza', 'dekarzy',
+    'dekarza', 'dekarzy', 'dekarze', 'dekarzem',
   ],
   brukarz: [
-    'brukarza', 'brukarzy',
+    'brukarza', 'brukarzy', 'brukarze', 'brukarzem',
   ],
   glazurnik: [
-    'glazurnika', 'glazurnikow',
+    'glazurnika', 'glazurnikow', 'glazurnicy', 'glazurnikiem',
   ],
   ciesla: [
-    'ciesli',
-    'stolarza budowlanego', 'stolarzy budowlanych',
+    'ciesli', 'ciesle',
+    'stolarza budowlanego', 'stolarzy budowlanych', 'stolarze budowlani', 'stolarzem budowlanym',
   ],
   malarz: [
-    'malarza', 'malarzy',
+    'malarza', 'malarzy', 'malarze', 'malarzem',
+    'malarze budowlani', 'malarzem budowlanym',
   ],
   tynkarz: [
-    'tynkarza', 'tynkarzy',
+    'tynkarza', 'tynkarzy', 'tynkarze', 'tynkarzem',
   ],
   zbrojarz: [
-    'zbrojarza', 'zbrojarzy',
+    'zbrojarza', 'zbrojarzy', 'zbrojarze', 'zbrojarzem',
   ],
   'monter-konstrukcji-stalowych': [
-    'montera konstrukcji stalowych', 'monterow konstrukcji stalowych',
-    'montera konstrukcji', 'monterow konstrukcji',
+    'montera konstrukcji stalowych', 'monterow konstrukcji stalowych', 'monterzy konstrukcji stalowych', 'monterem konstrukcji stalowych',
+    'montera konstrukcji', 'monterow konstrukcji', 'monterzy konstrukcji', 'monterem konstrukcji',
     'monterka konstrukcji stalowych', 'monterki konstrukcji stalowych', 'monterek konstrukcji stalowych',
   ],
   'operator-cnc': [
-    'operatora cnc', 'operatorow cnc',
+    'operatora cnc', 'operatorow cnc', 'operatorzy cnc', 'operatorem cnc',
     'operatorka cnc', 'operatorki cnc', 'operatorek cnc',
   ],
 };
@@ -855,10 +859,9 @@ function getPhraseIndex(): PhraseIndex {
         rawPhraseCandidates.push({ phrase: normalized, kind: 'gus', code: r.code, roleSlug: r.slug, priority: 2 });
       }
     }
-    for (const p of ROLE_PHRASES[r.slug] ?? []) {
-      const normalized = norm(p);
-      if (normalized) {
-        rawPhraseCandidates.push({ phrase: normalized, kind: 'gus', code: r.code, roleSlug: r.slug, priority: 2, fromRolePhrases: true });
+    for (const phrase of ROLE_PHRASES[r.slug] ?? []) {
+      if (phrase) {
+        rawPhraseCandidates.push({ phrase, kind: 'gus', code: r.code, roleSlug: r.slug, priority: 2, fromRolePhrases: true });
       }
     }
   }
@@ -1855,7 +1858,7 @@ const BARE_SPECIALISATION = new RegExp('^(?:' + [
   'math|maths|mathematics|physics|chemistry|biology|geography|history|literature|science|art|music|economics|philosophy|spanish|french|italian|polish',
   // Common Polish specialisation adjectives (all genders/cases).
   'przemyslow\\w*|budowlan\\w*|samochodow\\w*|okretow\\w*|lotnicz\\w*|medyczn\\w*|kliniczn\\w*|rodzinn\\w*',
-  'szkoln\\w*|przedszkoln\\w*|wczesnoszkoln\\w*|akademick\\w*|dzieciec\\w*|sportow\\w*|pilkars(?:k\\w*|cy)|tenisow\\w*|siatkars(?:k\\w*|cy)|koszykars(?:k\\w*|cy)|hokejow\\w*|boksers(?:k\\w*|cy)|mecz(?:u|ow)?|podatkow\\w*|finansow\\w*',
+  'szkoln\\w*|przedszkoln\\w*|wczesnoszkoln\\w*|akademic(?:k\\w*|cy)|dzieciec\\w*|sportow\\w*|pilkars(?:k\\w*|cy)|tenisow\\w*|siatkars(?:k\\w*|cy)|koszykars(?:k\\w*|cy)|hokejow\\w*|boksers(?:k\\w*|cy)|mecz(?:u|ow)?|podatkow\\w*|finansow\\w*',
   'kadrow\\w*|korporacyjn\\w*|operacyjn\\w*|zabiegow\\w*|oddzialow\\w*|srodowiskow\\w*|pediatryczn\\w*|psychiatryczn\\w*',
   'anestezjologiczn\\w*|ortopedyczn\\w*|neurologiczn\\w*|terenow\\w*|zawodow\\w*|miedzynarodow\\w*|krajow\\w*',
   'hotelow\\w*|restauracyjn\\w*|mobiln\\w*|webow\\w*|chmurow\\w*|systemow\\w*|sieciow\\w*|bazodanow\\w*',
@@ -2302,6 +2305,23 @@ function getFuzzyCandidates(): FuzzyCandidate[] {
         tokens: [cand.phrase],
         bonus: 0.75,
       });
+    } else if (
+      cand.kind === 'gus' &&
+      cand.roleSlug &&
+      cand.priority === 2 &&
+      !cand.fromRolePhrases &&
+      !cand.phrase.includes('-') &&
+      cand.code &&
+      byCode.has(cand.code)
+    ) {
+      fuzzyCandidates.push({
+        kind: 'gus',
+        key: `gus:${cand.code}`,
+        code: cand.code,
+        roleSlug: cand.roleSlug,
+        tokens: cand.phrase.split(' '),
+        bonus: 0.75,
+      });
     }
   }
   for (const x of aliasList) {
@@ -2507,9 +2527,12 @@ function isPrecededByGenitiveHeadNoun(text: string, phrase: string): boolean {
 }
 
 // Following qualifiers that change the occupation meaning of a ROLE_PHRASES entry
-// (e.g. "architekta wnętrz" is an interior designer, not the licensed building architect page).
+// (e.g. "architekta wnętrz" is an interior designer, not the licensed building architect page,
+// and "nauczyciele akademiccy" are university professors in GUS group 231, not school teachers).
 const ROLE_PHRASE_FOLLOWING_DISQUALIFIERS: Record<string, RegExp> = {
   architekt: /^wnetrz\b/,
+  nauczyciel: /^akademic(?:k\w*|cy)\b/,
+  lekarz: /^(?:weterynarii|dentyst\w*)\b/,
 };
 
 function isFollowedByRoleDisqualifier(text: string, roleSlug: string | null, phrase: string): boolean {
@@ -2620,10 +2643,17 @@ function suggestCodes(raw: string, maxCount = 5, fullNormalized?: string): Fuzzy
     const tokens = candidate.tokens;
     const tokenCount = tokens.length;
     let sc = 0;
+    let matchedWords = 0;
     let matchedFirstToken = false;
+    const isCanonicalRole = !isStatutory && candidate.roleSlug !== null;
     for (let wi = 0; wi < wordCount; wi++) {
       const w = words[wi];
       if (isStatutory && hasStatutoryDisqualifier(disqualifierText, w, candidate.roleSlug)) continue;
+      if (
+        isCanonicalRole &&
+        (isFollowedByRoleDisqualifier(disqualifierText, candidate.roleSlug, w) ||
+          isPrecededByGenitiveHeadNoun(disqualifierText, w))
+      ) continue;
       let bestWordScore = 0;
       for (let ti = 0; ti < tokenCount; ti++) {
         const s = isStatutory ? nearStatutory(w, tokens[ti]) : near(w, tokens[ti]);
@@ -2633,9 +2663,13 @@ function suggestCodes(raw: string, maxCount = 5, fullNormalized?: string): Fuzzy
           if (s === 2) break;
         }
       }
+      if (bestWordScore > 0) matchedWords++;
       sc += bestWordScore;
     }
     if (!sc) continue;
+    // Canonical role fuzzy candidates require every query word to match so multi-word
+    // non-role queries (e.g. "hydraulika siłowa", "nauczyciele akademiccy") do not promote a roleSlug.
+    if (isCanonicalRole && matchedWords < wordCount) continue;
     // Guard against multi-word subordinate aliases (e.g. "asystent nauczyciela",
     // "pomocnik kucharza") outranking a single-word primary role when the query
     // contains only the inflected role noun.
@@ -3199,15 +3233,16 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
       }
       const g = suggestion.code ? byCode.get(suggestion.code) : undefined;
       if (!g) continue;
+      const role = suggestion.roleSlug ? rolesBySlug.get(suggestion.roleSlug) ?? null : null;
       pushMatch({
         kind: 'gus',
         code: g.c,
         groupName: g.n,
-        roleSlug: null,
-        roleName: null,
-        relatedCodes: [],
+        roleSlug: role?.slug ?? null,
+        roleName: role?.name ?? null,
+        relatedCodes: role?.extra ?? [],
         matchQuality: 'fuzzy',
-        url: gusGroupUrl(g.c, g.n),
+        url: role ? `/zarobki/${role.slug}/` : gusGroupUrl(g.c, g.n),
       });
     }
   }

@@ -3714,8 +3714,11 @@ test('precomputed GUS occupation URLs match withUtm byte-for-byte across all 173
   );
 
   const fuzzyEnv = callMcpTool('find_occupation', { query: 'programistx', limit: 5 }).structuredContent;
-  const fuzzyGus = fuzzyEnv.data.matches.find((m) => m.kind === 'gus' && m.matchQuality === 'fuzzy');
-  assert.ok(fuzzyGus, 'Expected a fuzzy GUS match');
+  assert.equal(fuzzyEnv.data.matches[0]?.roleSlug, 'programista');
+  assert.equal(fuzzyEnv.data.matches[0]?.matchQuality, 'fuzzy');
+  assert.equal(fuzzyEnv.data.matches[0]?.url, withUtm('/zarobki/programista/'));
+  const fuzzyGus = fuzzyEnv.data.matches.find((m) => m.kind === 'gus' && !m.roleSlug && m.matchQuality === 'fuzzy');
+  assert.ok(fuzzyGus, 'Expected a fuzzy GUS match without roleSlug');
   const fuzzyGroup = gusJson.groups.find((g) => g.c === fuzzyGus.code);
   assert.ok(fuzzyGroup, `Missing GUS group ${fuzzyGus.code}`);
   assert.equal(
@@ -7533,5 +7536,155 @@ test('find_occupation resolves national-scope, expanded workplace/sector context
     assert.equal(envelope.data.intent, 'unsupported_geography');
     assert.equal(envelope.data.detectedContext.region, null);
     assert.deepEqual(envelope.data.matches, []);
+  }
+});
+
+test('Polish nominative plural and instrumental ROLE_PHRASES resolve canonical roles, disambiguate university professors, and preserve roleSlug in fuzzy fallback', async () => {
+  const roleBySlug = new Map(ROLES.map((r) => [r.slug, r]));
+
+  // 1. All 3 plural teacher queries resolve directly to nauczyciel (GUS 234), not university professors (231).
+  for (const query of [
+    'ile zarabiają nauczyciele',
+    'ile zarabiają nauczyciele w Polsce',
+    'nauczyciele',
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, undefined, query);
+    const top = envelope.data.matches[0];
+    assert.ok(top, `${query}: expected a match`);
+    assert.equal(top.code, '234', query);
+    assert.equal(top.roleSlug, 'nauczyciel', query);
+    assert.equal(top.roleName, 'nauczyciel', query);
+    assert.notEqual(top.matchQuality, 'fuzzy', `${query}: expected non-fuzzy matchQuality`);
+    assert.equal(top.url, withUtm('/zarobki/nauczyciel/'), query);
+  }
+
+  // 2. University professor queries stay routed to GUS group 231 without hijacking to roleSlug "nauczyciel".
+  for (const query of [
+    'nauczyciele akademiccy',
+    'ile zarabiają nauczyciele akademiccy',
+    'nauczycielami akademickimi',
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, undefined, `${query}: must not trigger clarify_region`);
+    assert.equal(envelope.data.matches[0]?.code, '231', query);
+    assert.equal(
+      envelope.data.matches.some((m) => m.roleSlug === 'nauczyciel'),
+      false,
+      `${query}: must not return roleSlug "nauczyciel"`,
+    );
+  }
+
+  // 3. Representative Polish nominative plural and instrumental queries across canonical roles.
+  const pluralAndInstrumentalCases = [
+    ['ile zarabiają programiści w Warszawie', 'programista', 'warszawa'],
+    ['nauczycielem', 'nauczyciel', 'polska'],
+    ['lekarze', 'lekarz', 'polska'],
+    ['lekarzem', 'lekarz', 'polska'],
+    ['elektrycy', 'elektryk', 'polska'],
+    ['elektrykiem', 'elektryk', 'polska'],
+    ['pielęgniarki', 'pielegniarka', 'polska'],
+    ['pielęgniarze', 'pielegniarka', 'polska'],
+    ['pielęgniarzem', 'pielegniarka', 'polska'],
+    ['ratownicy medyczni', 'ratownik-medyczny', 'polska'],
+    ['ratownikiem medycznym', 'ratownik-medyczny', 'polska'],
+    ['księgowe', 'ksiegowa', 'polska'],
+    ['księgowi', 'ksiegowa', 'polska'],
+    ['księgowym', 'ksiegowa', 'polska'],
+    ['fizjoterapeuci', 'fizjoterapeuta', 'polska'],
+    ['psycholodzy', 'psycholog', 'polska'],
+    ['psychologowie', 'psycholog', 'polska'],
+    ['psychologiem', 'psycholog', 'polska'],
+    ['weterynarze', 'weterynarz', 'polska'],
+    ['lekarze weterynarii', 'weterynarz', 'polska'],
+    ['lekarzem weterynarii', 'weterynarz', 'polska'],
+    ['prawnicy', 'prawnik', 'polska'],
+    ['prawnikiem', 'prawnik', 'polska'],
+    ['dentyści', 'dentysta', 'polska'],
+    ['farmaceuci', 'farmaceuta', 'polska'],
+    ['maszyniści', 'maszynista', 'polska'],
+    ['kierowcy tira', 'kierowca-tira', 'polska'],
+    ['spawacze', 'spawacz', 'polska'],
+    ['spawaczem', 'spawacz', 'polska'],
+    ['architekci', 'architekt', 'polska'],
+    ['architektem', 'architekt', 'polska'],
+    ['inżynierowie budownictwa', 'inzynier-budownictwa', 'polska'],
+    ['inżynierem budownictwa', 'inzynier-budownictwa', 'polska'],
+    ['mechanicy samochodowi', 'mechanik-samochodowy', 'polska'],
+    ['mechanikiem samochodowym', 'mechanik-samochodowy', 'polska'],
+    ['położne', 'polozna', 'polska'],
+    ['górnicy', 'gornik', 'polska'],
+    ['diagności laboratoryjni', 'diagnosta-laboratoryjny', 'polska'],
+    ['diagnostą laboratoryjnym', 'diagnosta-laboratoryjny', 'polska'],
+    ['dietetycy', 'dietetyk', 'polska'],
+    ['kierowcy autobusów', 'kierowca-autobusu', 'polska'],
+    ['hydraulicy', 'hydraulik', 'polska'],
+    ['hydraulikiem', 'hydraulik', 'polska'],
+    ['automatycy', 'automatyk', 'polska'],
+    ['mechatronicy', 'mechatronik', 'polska'],
+    ['piloci samolotu', 'pilot-samolotu', 'polska'],
+    ['marynarze', 'marynarz', 'polska'],
+    ['informatycy', 'informatyk', 'polska'],
+    ['kurierzy', 'kurier', 'polska'],
+    ['aktorzy', 'aktor', 'polska'],
+    ['dziennikarze', 'dziennikarz', 'polska'],
+    ['fryzjerzy', 'fryzjer', 'polska'],
+    ['kucharze', 'kucharz', 'polska'],
+    ['kucharzem', 'kucharz', 'polska'],
+    ['kelnerzy', 'kelner', 'polska'],
+    ['stolarze', 'stolarz', 'polska'],
+    ['przedstawiciele handlowi', 'przedstawiciel-handlowy', 'polska'],
+    ['magazynierzy', 'magazynier', 'polska'],
+    ['kasjerzy', 'kasjer', 'polska'],
+    ['sprzedawcy', 'sprzedawca', 'polska'],
+    ['doradcy podatkowi', 'doradca-podatkowy', 'polska'],
+    ['doradcą podatkowym', 'doradca-podatkowy', 'polska'],
+    ['barmani', 'barman', 'polska'],
+    ['dekarze', 'dekarz', 'polska'],
+    ['operatorzy CNC', 'operator-cnc', 'polska'],
+    ['operatorem CNC', 'operator-cnc', 'polska'],
+  ];
+
+  for (const [query, expectedSlug, expectedRegion] of pluralAndInstrumentalCases) {
+    const role = roleBySlug.get(expectedSlug);
+    assert.ok(role, `Missing role ${expectedSlug}`);
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, undefined, query);
+    assert.equal(envelope.data.detectedContext.region, expectedRegion, query);
+    const top = envelope.data.matches[0];
+    assert.ok(top, `${query}: expected a match`);
+    assert.equal(top.roleSlug, role.slug, query);
+    assert.equal(top.code, role.code, query);
+    assert.notEqual(top.matchQuality, 'fuzzy', `${query}: expected non-fuzzy matchQuality`);
+    assert.equal(top.url, withUtm(`/zarobki/${role.slug}/`), query);
+  }
+
+  // 4. Fuzzy fallback for uncurated inflections and typos preserves roleSlug, roleName, relatedCodes,
+  // and canonical /zarobki/<slug>/ URL while keeping matchQuality: "fuzzy" and ambiguous: true.
+  for (const [query, expectedSlug] of [
+    ['nauczycielami', 'nauczyciel'],
+    ['nauczycielowi', 'nauczyciel'],
+    ['programistami', 'programista'],
+    ['programistx', 'programista'],
+    ['elektrykx', 'elektryk'],
+    ['ratownikami medycznymi', 'ratownik-medyczny'],
+  ]) {
+    const role = roleBySlug.get(expectedSlug);
+    assert.ok(role, `Missing role ${expectedSlug}`);
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, undefined, query);
+    assert.equal(envelope.data.ambiguous, true, `${query}: fuzzy match must remain ambiguous`);
+    const top = envelope.data.matches[0];
+    assert.ok(top, `${query}: expected a fuzzy match`);
+    assert.equal(top.matchQuality, 'fuzzy', query);
+    assert.equal(top.code, role.code, query);
+    assert.equal(top.roleSlug, role.slug, query);
+    assert.equal(top.roleName, role.name, query);
+    assert.deepEqual(top.relatedCodes, role.extra ?? [], query);
+    assert.equal(top.url, withUtm(`/zarobki/${role.slug}/`), query);
   }
 });
