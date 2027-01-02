@@ -7363,6 +7363,14 @@ test('find_occupation disambiguates Polish average abbreviations śr. and pay-co
     assert.equal(envelope.data.matches[0]?.roleSlug, expectedRoleSlug, query);
   }
 
+  // Skrót śr./sr. nie może zgubić porównania dwóch miast.
+  for (const query of ['śr. pensja programisty Warszawa, Kraków', 'sr. pensja programisty Warszawa, Kraków']) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, 'compare_locations', query);
+    assert.equal(envelope.data.ambiguous, false, query);
+  }
+
   // 2. National and regional average queries with śr. or pay-context sr. route to regional_pay.
   for (const [query, expectedPath] of [
     ['śr. wynagrodzenie w Polsce', '/srednia-krajowa/'],
@@ -7509,6 +7517,7 @@ test('find_occupation resolves national-scope, expanded workplace/sector context
     'programista w Krakowie - w Pcimiu',
     'programista w Krakowie / w Pcimiu',
     'programista w Krakowie i w Pcimiu',
+    'Programista w Warszawie w Pcimiu',
     'programista w Zakopanem',
     'programista w Pcimiu',
     'lawyer in Court Street',

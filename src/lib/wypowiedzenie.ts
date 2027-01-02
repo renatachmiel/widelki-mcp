@@ -52,6 +52,16 @@ function isLeapYear(year: number): boolean {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }
 
+// Date.UTC przesuwa lata 0–99 o 1900; parseIsoDateUtc już tego unika przez setUTCFullYear.
+function utcFromParts(year: number, monthIndex: number, day: number) {
+  if (year >= 0 && year < 100) {
+    const d = new Date(0);
+    d.setUTCFullYear(year, monthIndex, day);
+    return d.getTime();
+  }
+  return Date.UTC(year, monthIndex, day);
+}
+
 export function parseIsoDateUtc(value: unknown): number {
   if (typeof value !== 'string' || value.length !== 10) return Number.NaN;
   if (value.charCodeAt(4) !== 45 || value.charCodeAt(7) !== 45) return Number.NaN;
@@ -96,7 +106,7 @@ function date(value: NoticeDate | undefined, error: string, fields: readonly Not
 // Gdy brakuje odpowiadającego dnia (np. 31 lutego), bierzemy ostatni dzień miesiąca.
 function serviceMilestoneParts(year: number, month: number, day: number, months: number) {
   const targetMonth = month + months;
-  return Math.min(Date.UTC(year, targetMonth, day - 1), Date.UTC(year, targetMonth + 1, 0));
+  return Math.min(utcFromParts(year, targetMonth, day - 1), utcFromParts(year, targetMonth + 1, 0));
 }
 
 function serviceMilestone(start: number, months: number) {

@@ -1574,6 +1574,16 @@ function rawSpansForMatches(
   };
 
   for (let i = 0; i < rawQuery.length; i++) {
+    const rest = rawQuery.slice(i);
+    const avg = rest.match(/^(?:ś|s\u0301|Ś|S\u0301)r\.(?=\s|$|[^\p{L}\p{N}])/u)
+      ?? ((i === 0 || !/[A-Za-z0-9.]/.test(rawQuery[i - 1]))
+        ? rest.match(/^sr\.(?=\s+(?:pensj|zarobk|wynagrodzen|plac|stawk|krajow)[a-z]*\b)/i)
+        : null);
+    if (avg) {
+      for (const ch of 'srednia') pushNormalizedCode(ch.charCodeAt(0), i, i + avg[0].length);
+      i += avg[0].length - 1;
+      continue;
+    }
     const code = rawQuery.charCodeAt(i);
     if (code < 128) {
       pushNormalizedCode(code >= 65 && code <= 90 ? code + 32 : code, i, i + 1);
@@ -2858,7 +2868,7 @@ function suggestCodes(raw: string, maxCount = 5, fullNormalized?: string): Fuzzy
     if (!sc) continue;
     // Canonical role fuzzy candidates require every query word to match so multi-word
     // non-role queries (e.g. "hydraulika siłowa", "nauczyciele akademiccy") do not promote a roleSlug.
-    if (isCanonicalRole && matchedWords < wordCount) continue;
+    if (isCanonicalRole && (matchedWords < wordCount || matchedWords < tokenCount)) continue;
     // Guard against multi-word subordinate aliases (e.g. "asystent nauczyciela",
     // "pomocnik kucharza") outranking a single-word primary role when the query
     // contains only the inflected role noun.
@@ -3131,12 +3141,14 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
         && /^\s+(?:we?|in)\s+$/iu.test(query.slice(rawUnknown.end, rawCity.start))
       ) return true;
       const cityEnd = index + phrase.length;
-      return (
-        cityEnd < unknownSpan.index
-        && /^\s+(?:we?|na)\s+$/.test(qNorm.slice(cityEnd, unknownSpan.index))
-        && rawCity.end < rawUnknown.start
-        && /^\s+(?:we?|na)\s+$/iu.test(query.slice(rawCity.end, rawUnknown.start))
-      );
+      const gapNorm = qNorm.slice(cityEnd, unknownSpan.index);
+      const gapRaw = query.slice(rawCity.end, rawUnknown.start);
+      if (!(cityEnd < unknownSpan.index && rawCity.end < rawUnknown.start)) return false;
+      if (/^\s+na\s+$/.test(gapNorm) && /^\s+na\s+$/iu.test(gapRaw)) return true;
+      // "w Warszawie w Śródmieściu" jest dzielnicą; "w Warszawie w Pcimiu" zostaje pytaniem o miejsce.
+      return /^\s+(?:we?)\s+$/.test(gapNorm)
+        && /^\s+(?:we?)\s+$/iu.test(gapRaw)
+        && /^(?:mokotow|krzyk|srodmiesc|prag|wol[aeiy]|ochot|zoliborz|ursynow|bemow|bialolek|targowk|rembertow|wilanow|ursus|wloch|wrzeszcz|podgorz|nowej? huc|nowa huta)/.test(unknownSpan.phrase);
     });
   };
   const explicitBroaderScope = !hasComparisonCue && unknownPlaces.length === 1 && (

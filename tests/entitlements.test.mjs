@@ -168,6 +168,17 @@ test('notice period: service thresholds, trial contracts, agreement and shorteni
   const gaps = { ...permanent, startedOn: '2026-12-01', deliveredOn: '2027-01-02', priorPeriods: [{ from: '2026-01-01', to: '2026-05-15' }] };
   await fails('calculate_notice_period', gaps, /true or false in servedSixMonths/);
   assert.equal((await notice({ ...gaps, servedSixMonths: false })).noticePeriod, '2 weeks');
+  // Lata 0–99 nie mogą przejść przez Date.UTC: staż 0099-01-01–0099-06-30 ma dać ten sam okres co 2026.
+  const year99 = await notice({
+    ...permanent, startedOn: '2027-01-02', deliveredOn: '2027-01-02',
+    priorPeriods: [{ from: '0099-01-01', to: '0099-06-30', kind: 'employment' }],
+  });
+  const year2026 = await notice({
+    ...permanent, startedOn: '2027-01-02', deliveredOn: '2027-01-02',
+    priorPeriods: [{ from: '2026-01-01', to: '2026-06-30', kind: 'employment' }],
+  });
+  assert.equal(year99.noticePeriod, year2026.noticePeriod);
+  assert.equal(year99.noticePeriod, '1 month');
   await fails('calculate_notice_period', { ...permanent, deliveredOn: '2027-01-02' }, /startedOn/);
   await fails('calculate_notice_period', { ...permanent, deliveredOn: '2027-02-30', startedOn: '2026-01-01' }, /valid date from 2025/);
   await fails('calculate_notice_period', { ...gaps, priorPeriods: [{ from: 'x', to: '2026-01-01' }] }, /from of priorPeriods\[0\]/);
