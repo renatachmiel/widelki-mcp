@@ -984,13 +984,13 @@ function endsWithPhraseCodes(text: string): Set<string> {
   return codes;
 }
 
-function matchesMultiWordPhraseEndingWith(text: string, suffix: string): boolean {
+function matchesMultiWordPhraseEndingWith(text: string, suffix: string, normalizedText?: string): boolean {
   if (!suffix) return false;
   const lastSpace = suffix.lastIndexOf(' ');
   const tailKey = lastSpace < 0 ? suffix : suffix.slice(lastSpace + 1);
   const candidates = getPhraseIndex().multiWordPhrasesByLastWord.get(tailKey);
   if (!candidates) return false;
-  const normalized = norm(text);
+  const normalized = normalizedText ?? norm(text);
   const tailWithSpace = ' ' + suffix;
   const queryPrefixWords = normalized.endsWith(tailWithSpace)
     ? normalized.slice(0, -tailWithSpace.length).split(' ')
@@ -1467,57 +1467,145 @@ function rawSpansForMatches(
   normQuery: string,
   matches: ReturnType<typeof matchedLocations>,
 ): { start: number; end: number }[] | null {
+  if (matches.length === 0) return [];
   if (!rawQuery) return null;
-  const chars: { ch: string; start: number; end: number }[] = [];
-  for (let i = 0; i < rawQuery.length; i++) {
-    const stripped = rawQuery[i]
-      .toLowerCase()
-      .replace(/ł/g, 'l')
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '');
-    if (!stripped) {
-      if (chars.length) chars[chars.length - 1].end = i + 1;
-      continue;
-    }
-    for (let k = 0; k < stripped.length; k++) {
-      chars.push({ ch: stripped[k], start: i, end: i + 1 });
-    }
-  }
-  for (let i = 0; i < chars.length; i++) {
-    if (/[\u2010-\u2015\u2212]/.test(chars[i].ch)) {
-      const prevAlnum = i > 0 && /[a-z0-9]/.test(chars[i - 1].ch);
-      const nextAlnum = i + 1 < chars.length && /[a-z0-9]/.test(chars[i + 1].ch);
-      chars[i].ch = prevAlnum && nextAlnum ? '-' : ' ';
-    } else if (/[^a-z0-9+#.&/ -]/.test(chars[i].ch)) {
-      chars[i].ch = ' ';
-    }
-  }
   let out = '';
   const normStarts: number[] = [];
   const normEnds: number[] = [];
+  let prevAlnum = false;
   let pendingSpace = false;
   let pendingSpaceStart = 0;
   let pendingSpaceEnd = 0;
-  for (let i = 0; i < chars.length; i++) {
-    const { ch, start, end } = chars[i];
-    if (ch === '.' && (i + 1 === chars.length || /\s/.test(chars[i + 1].ch))) continue;
-    if (/\s/.test(ch)) {
-      if (out.length > 0) {
-        if (!pendingSpace) pendingSpaceStart = start;
-        pendingSpace = true;
-        pendingSpaceEnd = end;
-      }
-      continue;
-    }
+  let pendingDot = false;
+  let pendingDotStart = 0;
+  let pendingDotEnd = 0;
+  let pendingDash = false;
+  let pendingDashStart = 0;
+  let pendingDashEnd = 0;
+
+  const extendLast = (end: number) => {
+    if (pendingDash) pendingDashEnd = end;
+    else if (pendingDot) pendingDotEnd = end;
+    else if (pendingSpace) pendingSpaceEnd = end;
+    else if (normEnds.length > 0) normEnds[normEnds.length - 1] = end;
+  };
+
+  const flushSpace = () => {
     if (pendingSpace) {
       out += ' ';
       normStarts.push(pendingSpaceStart);
       normEnds.push(pendingSpaceEnd);
       pendingSpace = false;
     }
-    out += ch;
-    normStarts.push(start);
-    normEnds.push(end);
+  };
+
+  const flushDot = () => {
+    if (pendingDot) {
+      flushSpace();
+      out += '.';
+      normStarts.push(pendingDotStart);
+      normEnds.push(pendingDotEnd);
+      pendingDot = false;
+    }
+  };
+
+  const pushSpace = (start: number, end: number) => {
+    pendingDot = false;
+    if (out.length > 0) {
+      if (!pendingSpace) pendingSpaceStart = start;
+      pendingSpace = true;
+      pendingSpaceEnd = end;
+    }
+    prevAlnum = false;
+  };
+
+  const pushNormalizedCode = (code: number, start: number, end: number) => {
+    const isAlnum = (code >= 97 && code <= 122) || (code >= 48 && code <= 57);
+    if (pendingDash) {
+      const dashStart = pendingDashStart;
+      const dashEnd = pendingDashEnd;
+      pendingDash = false;
+      if (isAlnum) {
+        out += '-';
+        normStarts.push(dashStart);
+        normEnds.push(dashEnd);
+      } else {
+        pushSpace(dashStart, dashEnd);
+      }
+    }
+    if ((code >= 0x2010 && code <= 0x2015) || code === 0x2212) {
+      if (prevAlnum) {
+        pendingDash = true;
+        pendingDashStart = start;
+        pendingDashEnd = end;
+        prevAlnum = false;
+      } else {
+        pushSpace(start, end);
+      }
+      return;
+    }
+    if (code === 46) {
+      flushDot();
+      pendingDot = true;
+      pendingDotStart = start;
+      pendingDotEnd = end;
+      prevAlnum = false;
+      return;
+    }
+    if (isAlnum || code === 43 || code === 35 || code === 38 || code === 47 || code === 45) {
+      flushDot();
+      flushSpace();
+      out += String.fromCharCode(code);
+      normStarts.push(start);
+      normEnds.push(end);
+      prevAlnum = isAlnum;
+      return;
+    }
+    pushSpace(start, end);
+  };
+
+  for (let i = 0; i < rawQuery.length; i++) {
+    const code = rawQuery.charCodeAt(i);
+    if (code < 128) {
+      pushNormalizedCode(code >= 65 && code <= 90 ? code + 32 : code, i, i + 1);
+      continue;
+    }
+    if (code >= 0x0300 && code <= 0x036f) {
+      extendLast(i + 1);
+      continue;
+    }
+    if ((code >= 0x2010 && code <= 0x2015) || code === 0x2212) {
+      pushNormalizedCode(code, i, i + 1);
+      continue;
+    }
+    let mapped = 0;
+    switch (code) {
+      case 0x0104: case 0x0105: mapped = 97; break;  // Ą, ą -> a
+      case 0x0106: case 0x0107: mapped = 99; break;  // Ć, ć -> c
+      case 0x0118: case 0x0119: mapped = 101; break; // Ę, ę -> e
+      case 0x0141: case 0x0142: mapped = 108; break; // Ł, ł -> l
+      case 0x0143: case 0x0144: mapped = 110; break; // Ń, ń -> n
+      case 0x00d3: case 0x00f3: mapped = 111; break; // Ó, ó -> o
+      case 0x015a: case 0x015b: mapped = 115; break; // Ś, ś -> s
+      case 0x0179: case 0x017a:
+      case 0x017b: case 0x017c: mapped = 122; break; // Ź, ź, Ż, ż -> z
+    }
+    if (mapped) {
+      pushNormalizedCode(mapped, i, i + 1);
+      continue;
+    }
+    const stripped = rawQuery[i]
+      .toLowerCase()
+      .replace(/ł/g, 'l')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '');
+    if (!stripped) {
+      extendLast(i + 1);
+      continue;
+    }
+    for (let k = 0; k < stripped.length; k++) {
+      pushNormalizedCode(stripped.charCodeAt(k), i, i + 1);
+    }
   }
   if (out !== normQuery) return null;
   return matches.map(({ index, phrase }) => ({
@@ -1541,7 +1629,12 @@ function collapseMazoviaRegions(regions: Iterable<string>): Set<string> {
   return nonPoland;
 }
 
-function comparisonLocations(query: string, matches: ReturnType<typeof matchedLocations>, rawQuery?: string) {
+function comparisonLocations(
+  query: string,
+  matches: ReturnType<typeof matchedLocations>,
+  rawQuery?: string,
+  onRawSpans?: (spans: { start: number; end: number }[] | null) => void,
+) {
   if (matches.length < 2) return [];
   const separator = /^\s*(?:(?:i|oraz|czy|lub|vs|versus|a|albo|kontra|w porownaniu z|and|or)(?:\s+(?:we?|in|na|z|ze))?\s*|\/\s*)$/;
   const leadingGap = /^\s+(?:(?:we?|in|na|z|ze)\s+)?$/;
@@ -1565,6 +1658,7 @@ function comparisonLocations(query: string, matches: ReturnType<typeof matchedLo
   let punctuationConnected = false;
   if (!explicitConnected && !explicit && rawQuery) {
     const spans = rawSpansForMatches(rawQuery, query, matches);
+    onRawSpans?.(spans);
     if (spans) {
       punctuationConnected = matches.slice(1).every(({ index }, i) => {
         const previous = matches[i];
@@ -1977,21 +2071,32 @@ function isCueInsideRegisteredPhrase(
   return false;
 }
 
-function unresolvedWorkPlaceSpans(query: string, includePunctuationComparison = false): UnresolvedWorkPlaceSpan[] {
+interface UnresolvedWorkPlaceContext {
+  fullNorm?: string;
+  locations?: ReturnType<typeof matchedLocations>;
+  matchedLocationSpans?: { start: number; end: number }[] | null;
+}
+
+function unresolvedWorkPlaceSpans(
+  query: string,
+  includePunctuationComparison = false,
+  context?: UnresolvedWorkPlaceContext,
+): UnresolvedWorkPlaceSpan[] {
   if (!query) return [];
   if (query.length > MAX_QUERY_LENGTH) {
     throw new ToolInputError(`Input must be at most ${MAX_QUERY_LENGTH} characters.`);
   }
-  const fullNorm = norm(query);
+  const fullNorm = context?.fullNorm ?? norm(query);
   let fullPhraseCandidates: PhraseCandidate[] | undefined;
   const getFullPhraseCandidates = (): PhraseCandidate[] =>
     (fullPhraseCandidates ??= matchingPhraseCandidates(fullNorm));
   const hints: UnresolvedWorkPlaceSpan[] = [];
+  const hintNormKeys = new Set<string>();
   const comparisons = [...query.matchAll(includePunctuationComparison ? PLACE_COMPARISON_PUNCT : PLACE_COMPARISON)];
   function inspect(
     cue: RegExpMatchArray,
     fromComparison = false,
-    precomputed?: { label: string; prefix: string; prefixEndsWithLoc: boolean },
+    precomputed?: { label: string; labelNorm?: string; prefix: string; prefixEndsWithLoc: boolean },
   ) {
     const start = cue.index + cue[0].length;
     const rawTail = query.slice(start);
@@ -2004,7 +2109,7 @@ function unresolvedWorkPlaceSpans(query: string, includePunctuationComparison = 
     const hasGeoQualifier = /^[\p{L}\p{M} -]+,\s*[A-Z]{2}(?=\s|[.,;?!]|$)/u.test(rawTail);
     const explicitLocation = EXPLICIT_LOCATION_CUE.test(cue[0]) || EXPLICIT_LOCATION_PREFIX.test(rawTail) || hasGeoQualifier;
     const label = precomputed ? precomputed.label : workPlacePhrase(rawTail);
-    const labelNorm = norm(label);
+    const labelNorm = precomputed ? (precomputed.labelNorm ??= norm(label)) : norm(label);
     const key = labelNorm.replace(/^(?:calym|calej|calego|caly|the) /, '');
     const prefix = precomputed ? precomputed.prefix : norm(query.slice(0, cue.index));
     const roleCodes = !explicitLocation ? matchedOccupationCodes(prefix) : null;
@@ -2033,14 +2138,23 @@ function unresolvedWorkPlaceSpans(query: string, includePunctuationComparison = 
     ).replace(/^(?:calym|calej|calego|caly|the) /, '');
     if (tailKey !== key && startsWithLocation(tailKey)) return;
     const labelIndex = query.indexOf(label, start);
-    if (!hints.some((hint) => norm(hint.label) === key)) {
+    if (!hintNormKeys.has(key)) {
+      hintNormKeys.add(labelNorm);
       hints.push({ label, start: labelIndex, end: labelIndex >= 0 ? labelIndex + label.length : start });
     }
   }
   for (const cue of query.matchAll(PLACE_CUE)) inspect(cue);
-  const matchedLocationSpans = comparisons.length
-    ? (rawSpansForMatches(query, fullNorm, matchedLocations(fullNorm)) ?? [])
-    : [];
+  let matchedLocationSpans: { start: number; end: number }[] = [];
+  if (comparisons.length) {
+    if (context?.matchedLocationSpans !== undefined) {
+      matchedLocationSpans = context.matchedLocationSpans ?? [];
+    } else {
+      const locations = context?.locations ?? matchedLocations(fullNorm);
+      matchedLocationSpans = locations.length
+        ? (rawSpansForMatches(query, fullNorm, locations) ?? [])
+        : [];
+    }
+  }
   for (const cue of comparisons) {
     const cueStart = cue.index;
     const cueEnd = cueStart + cue[0].length;
@@ -2050,11 +2164,16 @@ function unresolvedWorkPlaceSpans(query: string, includePunctuationComparison = 
     const left = query.slice(0, cue.index).trimEnd();
     const prefix = norm(left);
     const prefixEndsWithLoc = endsWithLocation(prefix);
-    inspect(cue, true, { label, prefix, prefixEndsWithLoc });
+    const precomputed: { label: string; labelNorm?: string; prefix: string; prefixEndsWithLoc: boolean } = {
+      label,
+      prefix,
+      prefixEndsWithLoc,
+    };
+    inspect(cue, true, precomputed);
     // A bare proper name on the left of a comparison can inherit the location cue.
     const barePlace = /(?:^|\s)(\p{L}[\p{L}\p{M}]+(?:-\p{L}[\p{L}\p{M}]+)?)$/u.exec(left)?.[1];
     if (!barePlace || prefixEndsWithLoc) continue;
-    const right = norm(label);
+    const right = precomputed.labelNorm ?? norm(label);
     if (!startsWithLocation(right)
       || isEmployerPlace(employerTail(left, left.length - barePlace.length))) continue;
     const key = norm(barePlace);
@@ -2064,7 +2183,8 @@ function unresolvedWorkPlaceSpans(query: string, includePunctuationComparison = 
     if ((roleBefore || /^\p{Lu}/u.test(barePlace)) && !isNonPlaceContext(key, barePlace) && !isPayOrQueryWord(key)
       && !isLevelOrTitleWord(key)
       && !endsWithPhrase(prefix)
-      && !hints.some(({ label }) => norm(label) === key)) {
+      && !hintNormKeys.has(key)) {
+      hintNormKeys.add(key);
       hints.push({ label: barePlace, start: left.length - barePlace.length, end: left.length });
     }
   }
@@ -2092,8 +2212,9 @@ function unresolvedWorkPlaceSpans(query: string, includePunctuationComparison = 
         && !startsWithPhrase(key)
         && !sharesRoleCode
         && !isEmployerPlace(employerTail(query, paren.index))
-        && !hints.some((hint) => norm(hint.label) === key)) {
+        && !hintNormKeys.has(key)) {
         const labelIndex = query.indexOf(label, paren.index);
+        hintNormKeys.add(key);
         hints.push({
           label,
           start: labelIndex,
@@ -2105,6 +2226,7 @@ function unresolvedWorkPlaceSpans(query: string, includePunctuationComparison = 
   if (!hints.length) {
     // A standalone name after or before a known job title can be a place in a terse query.
     const shortQuery = query.split(/[,;]\s*(?=(?:firma|pracodawca|klient|siedziba|company|employer|client|headquarters)\b)/iu, 1)[0].replace(/[?!.\s]+$/u, '');
+    const shortNormValue = shortQuery === query ? fullNorm : undefined;
     const tail = /(?:^|\s)(\p{L}[\p{L}\p{M}]+(?:-\p{L}[\p{L}\p{M}]+)?)$/u.exec(shortQuery)?.[1];
     if (tail) {
       const prefix = norm(shortQuery.slice(0, -tail.length));
@@ -2123,7 +2245,7 @@ function unresolvedWorkPlaceSpans(query: string, includePunctuationComparison = 
           && !matchedLocations(key).length
           && !isLevelOrTitleWord(key)
           && !isKnownRoleToken
-          && !matchesMultiWordPhraseEndingWith(shortQuery, key)) {
+          && !matchesMultiWordPhraseEndingWith(shortQuery, key, shortNormValue)) {
           hints.push({ label: tail, start: shortQuery.length - tail.length, end: shortQuery.length });
         }
       }
@@ -2131,7 +2253,7 @@ function unresolvedWorkPlaceSpans(query: string, includePunctuationComparison = 
     if (!hints.length) {
       // Sentence-initial capitalization is not a proper-noun signal, so a leading token before
       // a role only counts as an unresolved place when it matches a positive known-place signal.
-      const shortNorm = norm(shortQuery);
+      const shortNorm = shortNormValue ?? norm(shortQuery);
       if (!startsWithPhrase(shortNorm)) {
         const leadingCandidates = [
           /^(\p{L}[\p{L}\p{M}]+(?:-\p{L}[\p{L}\p{M}]+)?\s+\p{L}[\p{L}\p{M}]+(?:-\p{L}[\p{L}\p{M}]+)?)\s+(.+)$/u.exec(shortQuery),
@@ -2157,8 +2279,8 @@ function unresolvedWorkPlaceSpans(query: string, includePunctuationComparison = 
   return hints;
 }
 
-function unresolvedWorkPlaces(query: string): string[] {
-  return unresolvedWorkPlaceSpans(query).map(({ label }) => label);
+function unresolvedWorkPlaces(query: string, context?: UnresolvedWorkPlaceContext): string[] {
+  return unresolvedWorkPlaceSpans(query, false, context).map(({ label }) => label);
 }
 
 // English/international alias tokens present in ALIASES/UNIFORMED_PHRASES/OFFICIAL_PHRASES
@@ -2694,7 +2816,11 @@ function resolveRegionSlug(input: unknown): string {
   const qualifierMatches = nonPoland.filter(({ phrase }) => regionQualifierPhrases.has(phrase));
   const uniqueRegions = collapseMazoviaRegions(nonPoland.map(({ region }) => region));
   const uniqueCities = new Set(cityMatches.map(({ name }) => name));
-  const hasMultipleRegions = uniqueRegions.size > 1 || uniqueCities.size > 1 || comparisonLocations(n, locations, trimmed).length > 1;
+  let matchedLocationSpans: { start: number; end: number }[] | null | undefined;
+  const hasMultipleRegions = uniqueRegions.size > 1 || uniqueCities.size > 1
+    || comparisonLocations(n, locations, trimmed, (spans) => {
+      matchedLocationSpans = spans;
+    }).length > 1;
   if (!hasMultipleRegions && detected.phrase && detected.index >= 0 && cityMatches.length <= 1 && qualifierMatches.length <= 1) {
     const kept = nonPoland.length
       ? nonPoland
@@ -2721,7 +2847,7 @@ function resolveRegionSlug(input: unknown): string {
       }
     }
   }
-  if (unresolvedWorkPlaces(trimmed).length) {
+  if (unresolvedWorkPlaces(trimmed, { fullNorm: n, locations, matchedLocationSpans }).length) {
     throw new ToolInputError('Could not resolve every work location. Use find_occupation to clarify the place before requesting pay.');
   }
   if (hasMultipleRegions) {
@@ -2846,8 +2972,17 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
   if (declaredCountry && !['polska', 'poland', 'nie wiem', 'brak', 'unknown'].includes(norm(declaredCountry)) && !foreignPlaces.length) {
     foreignPlaces.push(declaredCountry);
   }
-  const compared = comparisonLocations(qNorm, locations, query);
-  const unknownPlaceSpans = foreignPlaces.length || detectedRegion === null ? [] : unresolvedWorkPlaceSpans(query, true);
+  let matchedLocationSpans: { start: number; end: number }[] | null | undefined;
+  const compared = comparisonLocations(qNorm, locations, query, (spans) => {
+    matchedLocationSpans = spans;
+  });
+  const unknownPlaceSpans = foreignPlaces.length || detectedRegion === null
+    ? []
+    : unresolvedWorkPlaceSpans(query, true, {
+        fullNorm: qNorm,
+        locations,
+        matchedLocationSpans,
+      });
   const unknownPlaces = unknownPlaceSpans.map(({ label }) => label);
   const { regionQualifierPhrases, regionAliases } = getRegionIndex();
   const hasComparisonCue = compared.length > 1 || [...query.matchAll(PLACE_COMPARISON_PUNCT)].some((cue) => {
