@@ -1575,9 +1575,9 @@ function rawSpansForMatches(
 
   for (let i = 0; i < rawQuery.length; i++) {
     const rest = rawQuery.slice(i);
-    const avg = rest.match(/^(?:ś|s\u0301|Ś|S\u0301)r\.(?=\s|$|[^\p{L}\p{N}])/u)
+    const avg = rest.match(/^(?:ś|s\u0301)r\.(?=\s|$|[^\p{L}\p{N}])/iu)
       ?? ((i === 0 || !/[A-Za-z0-9.]/.test(rawQuery[i - 1]))
-        ? rest.match(/^sr\.(?=\s+(?:pensj|zarobk|wynagrodzen|plac|stawk|krajow)[a-z]*\b)/i)
+        ? rest.match(/^sr\.(?=\s+(?:pensj|zarobk|wynagrodzen|p[lł]ac|stawk|krajow)[a-ząćęłńóśźż]*\b)/i)
         : null);
     if (avg) {
       for (const ch of 'srednia') pushNormalizedCode(ch.charCodeAt(0), i, i + avg[0].length);
@@ -2844,6 +2844,7 @@ function suggestCodes(raw: string, maxCount = 5, fullNormalized?: string): Fuzzy
     let sc = 0;
     let matchedWords = 0;
     let matchedFirstToken = false;
+    const matchedTokenIds = new Set();
     const isCanonicalRole = !isStatutory && candidate.roleSlug !== null;
     for (let wi = 0; wi < wordCount; wi++) {
       const w = words[wi];
@@ -2854,21 +2855,26 @@ function suggestCodes(raw: string, maxCount = 5, fullNormalized?: string): Fuzzy
           isPrecededByGenitiveHeadNoun(disqualifierText, w))
       ) continue;
       let bestWordScore = 0;
+      let bestToken = -1;
       for (let ti = 0; ti < tokenCount; ti++) {
         const s = isStatutory ? nearStatutory(w, tokens[ti]) : near(w, tokens[ti]);
         if (s > 0 && ti === 0) matchedFirstToken = true;
         if (s > bestWordScore) {
           bestWordScore = s;
+          bestToken = ti;
           if (s === 2) break;
         }
       }
-      if (bestWordScore > 0) matchedWords++;
+      if (bestWordScore > 0) {
+        matchedWords++;
+        matchedTokenIds.add(bestToken);
+      }
       sc += bestWordScore;
     }
     if (!sc) continue;
     // Canonical role fuzzy candidates require every query word to match so multi-word
     // non-role queries (e.g. "hydraulika siłowa", "nauczyciele akademiccy") do not promote a roleSlug.
-    if (isCanonicalRole && (matchedWords < wordCount || matchedWords < tokenCount)) continue;
+    if (isCanonicalRole && (matchedWords < wordCount || matchedTokenIds.size < tokenCount)) continue;
     // Guard against multi-word subordinate aliases (e.g. "asystent nauczyciela",
     // "pomocnik kucharza") outranking a single-word primary role when the query
     // contains only the inflected role noun.
@@ -3148,7 +3154,7 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
       // "w Warszawie w Śródmieściu" jest dzielnicą; "w Warszawie w Pcimiu" zostaje pytaniem o miejsce.
       return /^\s+(?:we?)\s+$/.test(gapNorm)
         && /^\s+(?:we?)\s+$/iu.test(gapRaw)
-        && /^(?:mokotow|krzyk|srodmiesc|prag|wol[aeiy]|ochot|zoliborz|ursynow|bemow|bialolek|targowk|rembertow|wilanow|ursus|wloch|wrzeszcz|podgorz|nowej? huc|nowa huta)/.test(unknownSpan.phrase);
+        && /^(?:mokotow|krzyk|srodmiesc|prag|wol[aeiy]|ochoci|ochot[aey]|zoliborz|ursynow|bemow|bialolek|targowk|rembertow|wilanow|ursus|wloch|wrzeszcz|podgorz|nowej? huc|nowa huta)/.test(unknownSpan.phrase);
     });
   };
   const explicitBroaderScope = !hasComparisonCue && unknownPlaces.length === 1 && (

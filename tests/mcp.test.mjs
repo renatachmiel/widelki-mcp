@@ -7364,7 +7364,7 @@ test('find_occupation disambiguates Polish average abbreviations śr. and pay-co
   }
 
   // Skrót śr./sr. nie może zgubić porównania dwóch miast.
-  for (const query of ['śr. pensja programisty Warszawa, Kraków', 'sr. pensja programisty Warszawa, Kraków']) {
+  for (const query of ['śr. pensja programisty Warszawa, Kraków', 'sr. pensja programisty Warszawa, Kraków', 'ŚR. pensja programisty Warszawa, Kraków', 'sr. płaca programisty Warszawa, Kraków']) {
     const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
     assert.equal(rawResult.isError, undefined, query);
     assert.equal(envelope.data.intent, 'compare_locations', query);
@@ -7501,6 +7501,7 @@ test('find_occupation resolves national-scope, expanded workplace/sector context
     ['programista w Gdańsku we Wrzeszczu', 'pomorskie'],
     ['programista w Krakowie w Podgórzu', 'małopolskie'],
     ['programista w Krakowie w Nowej Hucie', 'małopolskie'],
+    ['programista w Warszawie w Ochocie', 'warszawa'],
   ]) {
     const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
     assert.equal(rawResult.isError, undefined, query);
@@ -7518,6 +7519,7 @@ test('find_occupation resolves national-scope, expanded workplace/sector context
     'programista w Krakowie / w Pcimiu',
     'programista w Krakowie i w Pcimiu',
     'Programista w Warszawie w Pcimiu',
+    'programista w Warszawie w Ochotnicy Dolnej',
     'programista w Zakopanem',
     'programista w Pcimiu',
     'lawyer in Court Street',
@@ -7546,6 +7548,16 @@ test('find_occupation resolves national-scope, expanded workplace/sector context
     assert.equal(envelope.data.detectedContext.region, null);
     assert.deepEqual(envelope.data.matches, []);
   }
+});
+
+test('find_occupation does not promote dyrektor-szkoly for a bare or repeated dyrektor query', async () => {
+  for (const query of ['dyrektor', 'dyrektor dyrektor']) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.notEqual(envelope.data.matches[0]?.roleSlug, 'dyrektor-szkoly', query);
+  }
+  const school = await callToolHttp('find_occupation', { query: 'dyrektor szkoły' });
+  assert.equal(school.envelope.data.matches[0]?.roleSlug, 'dyrektor-szkoly');
 });
 
 test('Polish nominative plural and instrumental ROLE_PHRASES resolve canonical roles, disambiguate university professors, and preserve roleSlug in fuzzy fallback', async () => {
