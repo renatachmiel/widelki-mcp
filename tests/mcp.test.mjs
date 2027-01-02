@@ -3714,8 +3714,11 @@ test('precomputed GUS occupation URLs match withUtm byte-for-byte across all 173
   );
 
   const fuzzyEnv = callMcpTool('find_occupation', { query: 'programistx', limit: 5 }).structuredContent;
-  const fuzzyGus = fuzzyEnv.data.matches.find((m) => m.kind === 'gus' && m.matchQuality === 'fuzzy');
-  assert.ok(fuzzyGus, 'Expected a fuzzy GUS match');
+  assert.equal(fuzzyEnv.data.matches[0]?.roleSlug, 'programista');
+  assert.equal(fuzzyEnv.data.matches[0]?.matchQuality, 'fuzzy');
+  assert.equal(fuzzyEnv.data.matches[0]?.url, withUtm('/zarobki/programista/'));
+  const fuzzyGus = fuzzyEnv.data.matches.find((m) => m.kind === 'gus' && !m.roleSlug && m.matchQuality === 'fuzzy');
+  assert.ok(fuzzyGus, 'Expected a fuzzy GUS match without roleSlug');
   const fuzzyGroup = gusJson.groups.find((g) => g.c === fuzzyGus.code);
   assert.ok(fuzzyGroup, `Missing GUS group ${fuzzyGus.code}`);
   assert.equal(
@@ -7342,3 +7345,504 @@ test('Warsaw Praga qualifiers and city-before-district queries resolve cleanly w
     assert.equal(envelope.data.matches[0]?.roleSlug, 'programista', query);
   }
 });
+
+test('find_occupation disambiguates Polish average abbreviations śr. and pay-context sr. from English senior sr', async () => {
+  // 1. Polish occupation queries with śr. or pay-context sr. keep level: "typical".
+  for (const [query, expectedRoleSlug] of [
+    ['śr. pensja programisty', 'programista'],
+    ['sr. pensja nauczyciela', 'nauczyciel'],
+    ['śr. wynagrodzenie lekarza', 'lekarz'],
+    ['Śr. stawka programisty', 'programista'],
+    ['sr. zarobki lekarza', 'lekarz'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, undefined, query);
+    assert.equal(envelope.data.detectedContext.level, 'typical', query);
+    assert.ok(envelope.data.matches.length > 0, query);
+    assert.equal(envelope.data.matches[0]?.roleSlug, expectedRoleSlug, query);
+  }
+
+  // Skrót śr./sr. nie może zgubić porównania dwóch miast.
+  for (const query of ['śr. pensja programisty Warszawa, Kraków', 'sr. pensja programisty Warszawa, Kraków', 'ŚR. pensja programisty Warszawa, Kraków', 'sr. płaca programisty Warszawa, Kraków']) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, 'compare_locations', query);
+    assert.equal(envelope.data.ambiguous, false, query);
+  }
+
+  // 2. National and regional average queries with śr. or pay-context sr. route to regional_pay.
+  for (const [query, expectedPath] of [
+    ['śr. wynagrodzenie w Polsce', '/srednia-krajowa/'],
+    ['śr. pensja w Warszawie', '/zarobki-w-regionie/warszawa/'],
+    ['śr. płaca w Krakowie', '/zarobki-w-regionie/krakow/'],
+    ['sr. wynagrodzenie w Polsce', '/srednia-krajowa/'],
+    ['sr. krajowa', '/srednia-krajowa/'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, 'regional_pay', query);
+    assert.equal(envelope.data.detectedContext.level, 'typical', query);
+    assert.equal(envelope.data.ambiguous, false, query);
+    const parsedUrl = new URL(envelope.url);
+    assert.equal(parsedUrl.pathname + parsedUrl.hash, expectedPath, query);
+  }
+
+  // 3. English seniority controls keep level: "senior".
+  for (const [query, expectedRegion, expectedMatch] of [
+    ['sr software engineer', 'polska', { roleSlug: 'programista' }],
+    ['sr. java developer', 'polska', { code: '251' }],
+    ['sr developer Warszawa', 'warszawa', { roleSlug: 'programista' }],
+    ['sr. developer pensja', 'polska', { roleSlug: 'programista' }],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, undefined, query);
+    assert.equal(envelope.data.detectedContext.level, 'senior', query);
+    assert.equal(envelope.data.detectedContext.region, expectedRegion, query);
+    assert.ok(envelope.data.matches.length > 0, query);
+    if (expectedMatch.roleSlug) {
+      assert.equal(envelope.data.matches[0]?.roleSlug, expectedMatch.roleSlug, query);
+    } else {
+      assert.equal(envelope.data.matches[0]?.code, expectedMatch.code, query);
+    }
+  }
+
+  // 4. Token boundaries keep Polish place names like Środa Śląska unaffected.
+  {
+    const query = 'programista Środa Śląska';
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, undefined, query);
+    assert.equal(envelope.data.detectedContext.level, 'typical', query);
+    assert.equal(envelope.data.detectedContext.region, 'dolnośląskie', query);
+    assert.ok(envelope.data.matches.length > 0, query);
+    assert.equal(envelope.data.matches[0]?.roleSlug, 'programista', query);
+  }
+});
+
+test('find_occupation resolves national-scope, expanded workplace/sector contexts, and city + w/we + district queries while keeping geographic guardrails', async () => {
+  // 1. National-scope queries ("w kraju", "w całym kraju") resolve without clarify_region.
+  for (const query of [
+    'programista w kraju',
+    'programista w całym kraju',
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.notEqual(envelope.data.intent, 'clarify_region', query);
+    assert.equal(envelope.data.detectedContext.region, 'polska', query);
+    assert.ok(envelope.data.matches.length > 0, query);
+    assert.equal(envelope.data.matches[0]?.roleSlug, 'programista', query);
+  }
+
+  // National aggregate queries with "w kraju" / "w całym kraju" resolve to regional_pay / median_pay.
+  for (const query of ['średnia pensja w kraju', 'średnia pensja w całym kraju']) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, 'regional_pay', query);
+    assert.equal(new URL(envelope.url).pathname, '/srednia-krajowa/', query);
+  }
+  {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query: 'mediana pensji w kraju' });
+    assert.equal(rawResult.isError, undefined);
+    assert.equal(envelope.data.intent, 'median_pay');
+    const parsedUrl = new URL(envelope.url);
+    assert.equal(parsedUrl.pathname + parsedUrl.hash, '/srednia-krajowa/#mediana');
+  }
+
+  // 2. Polish public-sector, legal, industry, and workplace queries resolve to polska with occupation matches.
+  for (const query of [
+    'nauczyciel w budżetówce',
+    'prawnik w sądzie',
+    'prawnik w prokuraturze',
+    'urzędnik w samorządzie',
+    'sprzedawca w handlu',
+    'inżynier w przemyśle',
+    'inżynier w lotnictwie',
+    'kasjer na kasie',
+    'recepcjonista na recepcji',
+    'konsultant na infolinii',
+    'mechanik na statku',
+    'maszynista na kolei',
+    'ratownik w karetce',
+    'pielęgniarka na bloku operacyjnym',
+    'programista w chmurze',
+    'programista w zespole',
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.notEqual(envelope.data.intent, 'clarify_region', query);
+    assert.equal(envelope.data.detectedContext.region, 'polska', query);
+    assert.ok(envelope.data.matches.length > 0, query);
+    assert.ok(envelope.nextSteps.length > 0, query);
+  }
+
+  // 3. English industry and workplace queries resolve to polska with occupation matches.
+  for (const query of [
+    'accountant in retail',
+    'engineer in manufacturing',
+    'engineer in construction',
+    'manager in logistics',
+    'engineer in aviation',
+    'manager in hospitality',
+    'lawyer in court',
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.notEqual(envelope.data.intent, 'clarify_region', query);
+    assert.equal(envelope.data.detectedContext.region, 'polska', query);
+    assert.ok(envelope.data.matches.length > 0, query);
+    assert.ok(envelope.nextSteps.length > 0, query);
+  }
+
+  // 4. Unpunctuated city + w/we + district queries resolve to the parent city region.
+  for (const [query, expectedRegion] of [
+    ['programista w Warszawie w Śródmieściu', 'warszawa'],
+    ['programista w Gdańsku we Wrzeszczu', 'pomorskie'],
+    ['programista w Krakowie w Podgórzu', 'małopolskie'],
+    ['programista w Krakowie w Nowej Hucie', 'małopolskie'],
+    ['programista w Warszawie w Ochocie', 'warszawa'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, undefined, query);
+    assert.equal(envelope.data.detectedContext.region, expectedRegion, query);
+    assert.ok(envelope.data.matches.length > 0, query);
+    assert.equal(envelope.data.matches[0]?.roleSlug, 'programista', query);
+  }
+
+  // 5. Negative controls: punctuated/conjunction-separated lists, unmapped towns, and English proper place names still ask clarify_region.
+  for (const query of [
+    'programista w Krakowie, w Pcimiu',
+    'programista w Krakowie; w Pcimiu',
+    'programista w Krakowie - w Pcimiu',
+    'programista w Krakowie / w Pcimiu',
+    'programista w Krakowie i w Pcimiu',
+    'Programista w Warszawie w Pcimiu',
+    'programista w Warszawie w Ochotnicy Dolnej',
+    'programista w Zakopanem',
+    'programista w Pcimiu',
+    'lawyer in Court Street',
+    'engineer in Aviation Park',
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, 'clarify_region', query);
+    assert.equal(envelope.data.detectedContext.region, null, query);
+    assert.deepEqual(envelope.data.matches, [], query);
+  }
+
+  // 6. Mapped city Przemyśl still resolves to podkarpackie (never swallowed by przemysle), and foreign cities return unsupported_geography.
+  {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query: 'programista w Przemyślu' });
+    assert.equal(rawResult.isError, undefined);
+    assert.equal(envelope.data.intent, undefined);
+    assert.equal(envelope.data.detectedContext.region, 'podkarpackie');
+    assert.ok(envelope.data.matches.length > 0);
+    assert.equal(envelope.data.matches[0]?.roleSlug, 'programista');
+  }
+  {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query: 'developer in Berlin' });
+    assert.equal(rawResult.isError, undefined);
+    assert.equal(envelope.data.intent, 'unsupported_geography');
+    assert.equal(envelope.data.detectedContext.region, null);
+    assert.deepEqual(envelope.data.matches, []);
+  }
+});
+
+test('find_occupation does not promote dyrektor-szkoly for a bare or repeated dyrektor query', async () => {
+  for (const query of ['dyrektor', 'dyrektor dyrektor']) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.notEqual(envelope.data.matches[0]?.roleSlug, 'dyrektor-szkoly', query);
+  }
+  const school = await callToolHttp('find_occupation', { query: 'dyrektor szkoły' });
+  assert.equal(school.envelope.data.matches[0]?.roleSlug, 'dyrektor-szkoly');
+});
+
+test('Polish nominative plural and instrumental ROLE_PHRASES resolve canonical roles, disambiguate university professors, and preserve roleSlug in fuzzy fallback', async () => {
+  const roleBySlug = new Map(ROLES.map((r) => [r.slug, r]));
+
+  // 1. All 3 plural teacher queries resolve directly to nauczyciel (GUS 234), not university professors (231).
+  for (const query of [
+    'ile zarabiają nauczyciele',
+    'ile zarabiają nauczyciele w Polsce',
+    'nauczyciele',
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, undefined, query);
+    const top = envelope.data.matches[0];
+    assert.ok(top, `${query}: expected a match`);
+    assert.equal(top.code, '234', query);
+    assert.equal(top.roleSlug, 'nauczyciel', query);
+    assert.equal(top.roleName, 'nauczyciel', query);
+    assert.notEqual(top.matchQuality, 'fuzzy', `${query}: expected non-fuzzy matchQuality`);
+    assert.equal(top.url, withUtm('/zarobki/nauczyciel/'), query);
+  }
+
+  // 2. University professor queries stay routed to GUS group 231 without hijacking to roleSlug "nauczyciel".
+  for (const query of [
+    'nauczyciele akademiccy',
+    'ile zarabiają nauczyciele akademiccy',
+    'nauczycielami akademickimi',
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, undefined, `${query}: must not trigger clarify_region`);
+    assert.equal(envelope.data.matches[0]?.code, '231', query);
+    assert.equal(
+      envelope.data.matches.some((m) => m.roleSlug === 'nauczyciel'),
+      false,
+      `${query}: must not return roleSlug "nauczyciel"`,
+    );
+  }
+
+  // 3. Representative Polish nominative plural and instrumental queries across canonical roles.
+  const pluralAndInstrumentalCases = [
+    ['ile zarabiają programiści w Warszawie', 'programista', 'warszawa'],
+    ['nauczycielem', 'nauczyciel', 'polska'],
+    ['lekarze', 'lekarz', 'polska'],
+    ['lekarzem', 'lekarz', 'polska'],
+    ['elektrycy', 'elektryk', 'polska'],
+    ['elektrykiem', 'elektryk', 'polska'],
+    ['pielęgniarki', 'pielegniarka', 'polska'],
+    ['pielęgniarze', 'pielegniarka', 'polska'],
+    ['pielęgniarzem', 'pielegniarka', 'polska'],
+    ['ratownicy medyczni', 'ratownik-medyczny', 'polska'],
+    ['ratownikiem medycznym', 'ratownik-medyczny', 'polska'],
+    ['księgowe', 'ksiegowa', 'polska'],
+    ['księgowi', 'ksiegowa', 'polska'],
+    ['księgowym', 'ksiegowa', 'polska'],
+    ['fizjoterapeuci', 'fizjoterapeuta', 'polska'],
+    ['psycholodzy', 'psycholog', 'polska'],
+    ['psychologowie', 'psycholog', 'polska'],
+    ['psychologiem', 'psycholog', 'polska'],
+    ['weterynarze', 'weterynarz', 'polska'],
+    ['lekarze weterynarii', 'weterynarz', 'polska'],
+    ['lekarzem weterynarii', 'weterynarz', 'polska'],
+    ['prawnicy', 'prawnik', 'polska'],
+    ['prawnikiem', 'prawnik', 'polska'],
+    ['dentyści', 'dentysta', 'polska'],
+    ['farmaceuci', 'farmaceuta', 'polska'],
+    ['maszyniści', 'maszynista', 'polska'],
+    ['kierowcy tira', 'kierowca-tira', 'polska'],
+    ['spawacze', 'spawacz', 'polska'],
+    ['spawaczem', 'spawacz', 'polska'],
+    ['architekci', 'architekt', 'polska'],
+    ['architektem', 'architekt', 'polska'],
+    ['inżynierowie budownictwa', 'inzynier-budownictwa', 'polska'],
+    ['inżynierem budownictwa', 'inzynier-budownictwa', 'polska'],
+    ['mechanicy samochodowi', 'mechanik-samochodowy', 'polska'],
+    ['mechanikiem samochodowym', 'mechanik-samochodowy', 'polska'],
+    ['położne', 'polozna', 'polska'],
+    ['górnicy', 'gornik', 'polska'],
+    ['diagności laboratoryjni', 'diagnosta-laboratoryjny', 'polska'],
+    ['diagnostą laboratoryjnym', 'diagnosta-laboratoryjny', 'polska'],
+    ['dietetycy', 'dietetyk', 'polska'],
+    ['kierowcy autobusów', 'kierowca-autobusu', 'polska'],
+    ['hydraulicy', 'hydraulik', 'polska'],
+    ['hydraulikiem', 'hydraulik', 'polska'],
+    ['automatycy', 'automatyk', 'polska'],
+    ['mechatronicy', 'mechatronik', 'polska'],
+    ['piloci samolotu', 'pilot-samolotu', 'polska'],
+    ['marynarze', 'marynarz', 'polska'],
+    ['informatycy', 'informatyk', 'polska'],
+    ['kurierzy', 'kurier', 'polska'],
+    ['aktorzy', 'aktor', 'polska'],
+    ['dziennikarze', 'dziennikarz', 'polska'],
+    ['fryzjerzy', 'fryzjer', 'polska'],
+    ['kucharze', 'kucharz', 'polska'],
+    ['kucharzem', 'kucharz', 'polska'],
+    ['kelnerzy', 'kelner', 'polska'],
+    ['stolarze', 'stolarz', 'polska'],
+    ['przedstawiciele handlowi', 'przedstawiciel-handlowy', 'polska'],
+    ['magazynierzy', 'magazynier', 'polska'],
+    ['kasjerzy', 'kasjer', 'polska'],
+    ['sprzedawcy', 'sprzedawca', 'polska'],
+    ['doradcy podatkowi', 'doradca-podatkowy', 'polska'],
+    ['doradcą podatkowym', 'doradca-podatkowy', 'polska'],
+    ['barmani', 'barman', 'polska'],
+    ['dekarze', 'dekarz', 'polska'],
+    ['operatorzy CNC', 'operator-cnc', 'polska'],
+    ['operatorem CNC', 'operator-cnc', 'polska'],
+  ];
+
+  for (const [query, expectedSlug, expectedRegion] of pluralAndInstrumentalCases) {
+    const role = roleBySlug.get(expectedSlug);
+    assert.ok(role, `Missing role ${expectedSlug}`);
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, undefined, query);
+    assert.equal(envelope.data.detectedContext.region, expectedRegion, query);
+    const top = envelope.data.matches[0];
+    assert.ok(top, `${query}: expected a match`);
+    assert.equal(top.roleSlug, role.slug, query);
+    assert.equal(top.code, role.code, query);
+    assert.notEqual(top.matchQuality, 'fuzzy', `${query}: expected non-fuzzy matchQuality`);
+    assert.equal(top.url, withUtm(`/zarobki/${role.slug}/`), query);
+  }
+
+  // 4. Fuzzy fallback for uncurated inflections and typos preserves roleSlug, roleName, relatedCodes,
+  // and canonical /zarobki/<slug>/ URL while keeping matchQuality: "fuzzy" and ambiguous: true.
+  for (const [query, expectedSlug] of [
+    ['nauczycielami', 'nauczyciel'],
+    ['nauczycielowi', 'nauczyciel'],
+    ['programistami', 'programista'],
+    ['programistx', 'programista'],
+    ['elektrykx', 'elektryk'],
+    ['ratownikami medycznymi', 'ratownik-medyczny'],
+  ]) {
+    const role = roleBySlug.get(expectedSlug);
+    assert.ok(role, `Missing role ${expectedSlug}`);
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, undefined, query);
+    assert.equal(envelope.data.ambiguous, true, `${query}: fuzzy match must remain ambiguous`);
+    const top = envelope.data.matches[0];
+    assert.ok(top, `${query}: expected a fuzzy match`);
+    assert.equal(top.matchQuality, 'fuzzy', query);
+    assert.equal(top.code, role.code, query);
+    assert.equal(top.roleSlug, role.slug, query);
+    assert.equal(top.roleName, role.name, query);
+    assert.deepEqual(top.relatedCodes, role.extra ?? [], query);
+    assert.equal(top.url, withUtm(`/zarobki/${role.slug}/`), query);
+  }
+});
+
+test('find_occupation masks voivodeship tokens inside unmapped multi-word cities and extracts trailing, leading, and comparison spans', async () => {
+  // 1. Trailing 2-word and 3-word unmapped Polish cities after a role return clarify_region with no spurious voivodeship.
+  for (const [query, expectedLabel] of [
+    ['programista Stalowa Wola', 'Stalowa Wola'],
+    ['programista stalowa wola', 'stalowa wola'],
+    ['programista Nowy Targ', 'Nowy Targ'],
+    ['programista Dąbrowa Górnicza', 'Dąbrowa Górnicza'],
+    ['programista Szklarska Poręba', 'Szklarska Poręba'],
+    ['programista Nowa Sól', 'Nowa Sól'],
+    ['programista Zduńska Wola', 'Zduńska Wola'],
+    ['programista Tarnowskie Góry', 'Tarnowskie Góry'],
+    ['programista Starogard Gdański', 'Starogard Gdański'],
+    ['programista Ruda Śląska', 'Ruda Śląska'],
+    ['programista Siemianowice Śląskie', 'Siemianowice Śląskie'],
+    ['programista Biała Podlaska', 'Biała Podlaska'],
+    ['programista Tomaszów Mazowiecki', 'Tomaszów Mazowiecki'],
+    ['programista Ostrowiec Świętokrzyski', 'Ostrowiec Świętokrzyski'],
+    ['programista Mińsk Mazowiecki', 'Mińsk Mazowiecki'],
+    ['programista Ostrów Wielkopolski', 'Ostrów Wielkopolski'],
+    ['programista Nowy Dwór Mazowiecki', 'Nowy Dwór Mazowiecki'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, 'clarify_region', query);
+    assert.equal(envelope.data.detectedContext.region, null, query);
+    assert.equal(envelope.data.ambiguous, true, query);
+    assert.equal(envelope.data.locations, undefined, query);
+    assert.deepEqual(envelope.data.matches, [], query);
+    assert.deepEqual(envelope.nextSteps, [], query);
+    assert.ok(envelope.explanation.includes(expectedLabel), query);
+  }
+
+  // 2. Leading 3-word and 2-word unmapped Polish cities (including voivodeship-adjective cities) return clarify_region.
+  for (const [query, expectedLabel] of [
+    ['Nowy Dwór Mazowiecki programista', 'Nowy Dwór Mazowiecki'],
+    ['Ostrów Wielkopolski programista', 'Ostrów Wielkopolski'],
+    ['Tomaszów Mazowiecki programista', 'Tomaszów Mazowiecki'],
+    ['Mińsk Mazowiecki programista', 'Mińsk Mazowiecki'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, 'clarify_region', query);
+    assert.equal(envelope.data.detectedContext.region, null, query);
+    assert.equal(envelope.data.ambiguous, true, query);
+    assert.equal(envelope.data.locations, undefined, query);
+    assert.deepEqual(envelope.data.matches, [], query);
+    assert.deepEqual(envelope.nextSteps, [], query);
+    assert.ok(envelope.explanation.includes(expectedLabel), query);
+  }
+
+  // 3. Voivodeship-adjective unmapped cities in prepositional, z-prefixed, and parenthesized forms produce zero spurious voivodeships.
+  for (const [query, expectedLabel] of [
+    ['programista w Tomaszowie Mazowieckim', 'Tomaszowie Mazowieckim'],
+    ['programista w Ostrowcu Świętokrzyskim', 'Ostrowcu Świętokrzyskim'],
+    ['programista w Mińsku Mazowieckim', 'Mińsku Mazowieckim'],
+    ['programista w Ostrowie Wielkopolskim', 'Ostrowie Wielkopolskim'],
+    ['programista w Nowym Dworze Mazowieckim', 'Nowym Dworze Mazowieckim'],
+    ['programista w Rudzie Śląskiej', 'Rudzie Śląskiej'],
+    ['programista w Białej Podlaskiej', 'Białej Podlaskiej'],
+    ['programista w Starogardzie Gdańskim', 'Starogardzie Gdańskim'],
+    ['programista z Tomaszowa Mazowieckiego', 'Tomaszowa Mazowieckiego'],
+    ['programista (Ostrów Wielkopolski)', 'Ostrów Wielkopolski'],
+    ['programista (Tomaszów Mazowiecki)', 'Tomaszów Mazowiecki'],
+    ['programista (Nowy Dwór Mazowiecki)', 'Nowy Dwór Mazowiecki'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, 'clarify_region', query);
+    assert.equal(envelope.data.detectedContext.region, null, query);
+    assert.equal(envelope.data.ambiguous, true, query);
+    assert.equal(envelope.data.locations, undefined, query);
+    assert.deepEqual(envelope.data.matches, [], query);
+    assert.deepEqual(envelope.nextSteps, [], query);
+    assert.ok(envelope.explanation.includes(expectedLabel), query);
+  }
+
+  // 4. Comparison queries pairing a multi-word unmapped city with a mapped city return clarify_region with only the mapped city in locations.
+  for (const [query, expectedLabel] of [
+    ['programista Ostrów Wielkopolski vs Warszawa', 'Ostrów Wielkopolski'],
+    ['programista Nowy Dwór Mazowiecki vs Warszawa', 'Nowy Dwór Mazowiecki'],
+    ['programista Warszawa vs Ostrów Wielkopolski', 'Ostrów Wielkopolski'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, 'clarify_region', query);
+    assert.equal(envelope.data.detectedContext.region, null, query);
+    assert.equal(envelope.data.ambiguous, true, query);
+    assert.deepEqual(envelope.data.locations, [{ name: 'Warszawa', region: 'warszawa' }], query);
+    assert.deepEqual(envelope.data.matches, [], query);
+    assert.deepEqual(envelope.nextSteps, [], query);
+    assert.ok(envelope.explanation.includes(expectedLabel), query);
+  }
+
+  // 5. Explicit voivodeship alongside a voivodeship-adjective unmapped city resolves to the explicit voivodeship.
+  {
+    const query = 'programista w Tomaszowie Mazowieckim, woj. łódzkie';
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, undefined, query);
+    assert.equal(envelope.data.detectedContext.region, 'łódzkie', query);
+    assert.equal(envelope.data.matches[0]?.roleSlug, 'programista', query);
+  }
+
+  // 6. Negative controls: standalone voivodeships, mapped cities, non-place qualifiers, multi-word roles, and foreign cities.
+  for (const [query, expectedRegion] of [
+    ['programista mazowieckie', 'mazowieckie'],
+    ['programista wielkopolskie', 'wielkopolskie'],
+    ['programista w wielkopolskim', 'wielkopolskie'],
+    ['programista świętokrzyskie', 'świętokrzyskie'],
+    ['programista Warszawa', 'warszawa'],
+    ['Dobra księgowa', 'polska'],
+    ['kierownik projektu IT', 'polska'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, undefined, query);
+    assert.equal(envelope.data.detectedContext.region, expectedRegion, query);
+    assert.ok(envelope.data.matches.length > 0, query);
+    assert.ok(envelope.nextSteps.length > 0, query);
+  }
+  {
+    const query = 'software engineer New York';
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, 'unsupported_geography', query);
+    assert.equal(envelope.data.detectedContext.region, null, query);
+    assert.ok(envelope.data.foreignPlaces?.includes('New York'), query);
+  }
+  {
+    const query = 'software engineer San Francisco';
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.notEqual(envelope.data.intent, 'clarify_region', query);
+  }
+});
+

@@ -15,7 +15,16 @@ export function easter(y: number) {
 
 export interface Holiday { date: string; name: string; dow: number }
 
-export function holidays(y: number): Holiday[] {
+const HOLIDAY_CACHE_MIN_YEAR = 2025;
+const HOLIDAY_CACHE_MAX_YEAR = 2100;
+const holidaysCache = new Map<number, readonly Readonly<Holiday>[]>();
+const holidayDatesCache = new Map<number, ReadonlySet<string>>();
+
+function isCachedHolidayYear(y: number): boolean {
+  return Number.isInteger(y) && y >= HOLIDAY_CACHE_MIN_YEAR && y <= HOLIDAY_CACHE_MAX_YEAR;
+}
+
+function computeHolidays(y: number): readonly Readonly<Holiday>[] {
   const e = easter(y);
   const list: [Date, string][] = [
     [day(y, 1, 1), 'Nowy Rok'], [day(y, 1, 6), 'Trzech Króli'],
@@ -27,8 +36,36 @@ export function holidays(y: number): Holiday[] {
     [day(y, 12, 24), 'Wigilia'], [day(y, 12, 25), 'Boże Narodzenie, pierwszy dzień'], [day(y, 12, 26), 'Boże Narodzenie, drugi dzień'],
   ];
   // Trzech Króli wolne od 2011 r., Wigilia od 2025 r. (wcześniejsze lata liczymy bez nich)
-  return list.filter(([d]) => !(iso(d).endsWith('-01-06') && y < 2011) && !(iso(d).endsWith('-12-24') && y < 2025))
-    .map(([d, name]) => ({ date: iso(d), name, dow: d.getUTCDay() })).sort((a, b) => a.date.localeCompare(b.date));
+  return Object.freeze(
+    list
+      .filter(([d]) => !(iso(d).endsWith('-01-06') && y < 2011) && !(iso(d).endsWith('-12-24') && y < 2025))
+      .map(([d, name]) => Object.freeze({ date: iso(d), name, dow: d.getUTCDay() }))
+      .sort((a, b) => a.date.localeCompare(b.date)),
+  );
+}
+
+function cachedHolidays(y: number): readonly Readonly<Holiday>[] {
+  if (!isCachedHolidayYear(y)) return computeHolidays(y);
+  let cached = holidaysCache.get(y);
+  if (cached === undefined) {
+    cached = computeHolidays(y);
+    holidaysCache.set(y, cached);
+  }
+  return cached;
+}
+
+export function holidays(y: number): Holiday[] {
+  return cachedHolidays(y).map(h => ({ date: h.date, name: h.name, dow: h.dow }));
+}
+
+export function holidayDates(y: number): ReadonlySet<string> {
+  if (!isCachedHolidayYear(y)) return new Set(computeHolidays(y).map(h => h.date));
+  let cached = holidayDatesCache.get(y);
+  if (cached === undefined) {
+    cached = new Set(cachedHolidays(y).map(h => h.date));
+    holidayDatesCache.set(y, cached);
+  }
+  return cached;
 }
 
 export const MONTHS = ['styczeń', 'luty', 'marzec', 'kwiecień', 'maj', 'czerwiec', 'lipiec', 'sierpień', 'wrzesień', 'październik', 'listopad', 'grudzień'];

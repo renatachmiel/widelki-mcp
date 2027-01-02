@@ -87,11 +87,13 @@ const OFFICIAL_GUS_HINTS: Record<string, string> = {
 export function norm(raw: string): string {
   return String(raw || '')
     .toLowerCase()
+    .replace(/(?<![\p{L}\p{N}])(?:ś|s\u0301)r\.(?=\s|$|[^\p{L}\p{N}])/gu, 'srednia')
     .replace(/ł/g, 'l')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/(?<=[a-z0-9])[\u2010-\u2015\u2212](?=[a-z0-9])/g, '-')
     .replace(/[^a-z0-9+#.&/ -]+/g, ' ')
+    .replace(/(?<![a-z0-9.])sr\.(?=\s+(?:pensj|zarobk|wynagrodzen|plac|stawk|krajow)[a-z]*\b)/g, 'srednia')
     .replace(/\.(?=\s|$)/g, '')
     .replace(/\s+/g, ' ')
     .trim();
@@ -333,333 +335,336 @@ const OFFICIAL_PHRASES: Record<string, string[]> = {
     'probation officer', 'court probation officer',
   ],
 };
-// Curated Polish genitive and feminine (or counterpart) forms for all occupation pages.
+// Curated pre-normalized Polish genitive, nominative plural, instrumental, and feminine (or counterpart) forms for all occupation pages.
 const ROLE_PHRASES: Record<string, string[]> = {
   nauczyciel: [
-    'nauczyciela', 'nauczycieli',
+    'nauczyciela', 'nauczycieli', 'nauczyciele', 'nauczycielem',
     'nauczycielka', 'nauczycielki', 'nauczycielek',
   ],
   pielegniarka: [
     'pielegniarki', 'pielegniarek',
-    'pielegniarz', 'pielegniarza', 'pielegniarzy',
+    'pielegniarz', 'pielegniarza', 'pielegniarzy', 'pielegniarze', 'pielegniarzem',
   ],
   lekarz: [
-    'lekarza', 'lekarzy',
+    'lekarza', 'lekarzy', 'lekarze', 'lekarzem',
     'lekarka', 'lekarki', 'lekarek',
   ],
   'ratownik-medyczny': [
-    'ratownika medycznego', 'ratownikow medycznych',
-    'ratowniczka medyczna', 'ratowniczki medycznej', 'ratowniczek medycznych',
+    'ratownika medycznego', 'ratownikow medycznych', 'ratownicy medyczni', 'ratownikiem medycznym',
+    'ratowniczka medyczna', 'ratowniczki medycznej', 'ratowniczek medycznych', 'ratowniczki medyczne',
   ],
   elektryk: [
-    'elektryka', 'elektrykow',
+    'elektryka', 'elektrykow', 'elektrycy', 'elektrykiem',
     'elektryczka', 'elektryczki', 'elektryczek',
   ],
   ksiegowa: [
-    'ksiegowej', 'ksiegowych',
-    'ksiegowy', 'ksiegowego',
+    'ksiegowej', 'ksiegowych', 'ksiegowe',
+    'ksiegowy', 'ksiegowego', 'ksiegowi', 'ksiegowym',
   ],
   programista: [
-    'programisty', 'programistow',
+    'programisty', 'programistow', 'programisci',
     'programistka', 'programistki', 'programistek',
   ],
   'sales-manager': [
-    'sales managera', 'sales managerow',
-    'sales menedzera', 'sales menedzerow',
+    'sales managera', 'sales managerow', 'sales managerowie', 'sales managerem',
+    'sales menedzera', 'sales menedzerow', 'sales menedzerowie', 'sales menedzerem',
     'sales managerka', 'sales managerki', 'sales managerek',
     'sales menedzerka', 'sales menedzerki', 'sales menedzerek',
   ],
   stewardessa: [
     'stewardessy', 'stewardess',
     'stewardesa', 'stewardesy', 'stewardes',
-    'steward', 'stewarda', 'stewardow',
+    'steward', 'stewarda', 'stewardow', 'stewardzi', 'stewardem',
   ],
   fizjoterapeuta: [
-    'fizjoterapeuty', 'fizjoterapeutow',
+    'fizjoterapeuty', 'fizjoterapeutow', 'fizjoterapeuci',
     'fizjoterapeutka', 'fizjoterapeutki', 'fizjoterapeutek',
   ],
   psycholog: [
-    'psychologa', 'psychologow',
+    'psychologa', 'psychologow', 'psychologowie', 'psycholodzy', 'psychologiem',
     'psycholozka', 'psycholozki', 'psycholozek',
   ],
   weterynarz: [
-    'weterynarza', 'weterynarzy',
+    'weterynarza', 'weterynarzy', 'weterynarze', 'weterynarzem',
     'weterynarka', 'weterynarki', 'weterynarek',
-    'lekarza weterynarii', 'lekarzy weterynarii',
+    'lekarza weterynarii', 'lekarzy weterynarii', 'lekarze weterynarii', 'lekarzem weterynarii',
     'lekarka weterynarii', 'lekarki weterynarii', 'lekarek weterynarii',
   ],
   prawnik: [
-    'prawnika', 'prawnikow',
+    'prawnika', 'prawnikow', 'prawnicy', 'prawnikiem',
     'prawniczka', 'prawniczki', 'prawniczek',
   ],
   'opiekun-medyczny': [
-    'opiekuna medycznego', 'opiekunow medycznych',
-    'opiekunka medyczna', 'opiekunki medycznej', 'opiekunek medycznych',
+    'opiekuna medycznego', 'opiekunow medycznych', 'opiekunowie medyczni', 'opiekunem medycznym',
+    'opiekunka medyczna', 'opiekunki medycznej', 'opiekunek medycznych', 'opiekunki medyczne',
   ],
   dentysta: [
-    'dentysty', 'dentystow',
+    'dentysty', 'dentystow', 'dentysci',
     'dentystka', 'dentystki', 'dentystek',
   ],
   farmaceuta: [
-    'farmaceuty', 'farmaceutow',
+    'farmaceuty', 'farmaceutow', 'farmaceuci',
     'farmaceutka', 'farmaceutki', 'farmaceutek',
   ],
   maszynista: [
-    'maszynisty', 'maszynistow',
+    'maszynisty', 'maszynistow', 'maszynisci',
     'maszynistka', 'maszynistki', 'maszynistek',
   ],
   'kierowca-tira': [
-    'kierowcy tira', 'kierowcow tira', 'kierowcow tirow',
+    'kierowcy tira', 'kierowcow tira', 'kierowcow tirow', 'kierowcy tirow',
     'kierowcy c+e', 'kierowcow c+e',
-    'kierowcy ciezarowki', 'kierowcow ciezarowek',
+    'kierowcy ciezarowki', 'kierowcow ciezarowek', 'kierowcy ciezarowek',
     'kierowczyni tira', 'kierowczyni c+e', 'kierowczyni ciezarowki',
+    'kierowczynie tira', 'kierowczynia tira',
   ],
   spawacz: [
-    'spawacza', 'spawaczy',
+    'spawacza', 'spawaczy', 'spawacze', 'spawaczem',
     'spawaczka', 'spawaczki', 'spawaczek',
   ],
   architekt: [
-    'architekta', 'architektow',
+    'architekta', 'architektow', 'architekci', 'architektem',
     'architektka', 'architektki', 'architektek',
   ],
   'inzynier-budownictwa': [
-    'inzyniera budownictwa', 'inzynierow budownictwa',
-    'inzyniera budowy', 'inzynierow budowy',
+    'inzyniera budownictwa', 'inzynierow budownictwa', 'inzynierowie budownictwa', 'inzynierem budownictwa',
+    'inzyniera budowy', 'inzynierow budowy', 'inzynierowie budowy', 'inzynierem budowy',
     'inzynierka budownictwa', 'inzynierki budownictwa', 'inzynierek budownictwa',
     'inzynierka budowy', 'inzynierki budowy',
   ],
   'mechanik-samochodowy': [
-    'mechanika samochodowego', 'mechanikow samochodowych',
-    'mechaniczka samochodowa', 'mechaniczki samochodowej', 'mechaniczek samochodowych',
+    'mechanika samochodowego', 'mechanikow samochodowych', 'mechanicy samochodowi', 'mechanikiem samochodowym',
+    'mechaniczka samochodowa', 'mechaniczki samochodowej', 'mechaniczek samochodowych', 'mechaniczki samochodowe',
   ],
   polozna: [
-    'poloznej', 'poloznych',
-    'polozny', 'poloznego',
+    'poloznej', 'poloznych', 'polozne',
+    'polozny', 'poloznego', 'polozni', 'poloznym',
   ],
   'operator-koparki': [
-    'operatora koparki', 'operatorow koparki', 'operatorow koparek',
+    'operatora koparki', 'operatorow koparki', 'operatorow koparek', 'operatorzy koparki', 'operatorzy koparek', 'operatorem koparki',
     'operatorka koparki', 'operatorki koparki', 'operatorek koparki', 'operatorek koparek',
   ],
   gornik: [
-    'gornika', 'gornikow',
+    'gornika', 'gornikow', 'gornicy', 'gornikiem',
     'gorniczka', 'gorniczki', 'gorniczek',
   ],
   'diagnosta-laboratoryjny': [
-    'diagnosty laboratoryjnego', 'diagnostow laboratoryjnych',
-    'diagnostka laboratoryjna', 'diagnostki laboratoryjnej', 'diagnostek laboratoryjnych',
+    'diagnosty laboratoryjnego', 'diagnostow laboratoryjnych', 'diagnosci laboratoryjni', 'diagnosta laboratoryjnym',
+    'diagnostka laboratoryjna', 'diagnostki laboratoryjnej', 'diagnostek laboratoryjnych', 'diagnostki laboratoryjne',
   ],
   dietetyk: [
-    'dietetyka', 'dietetykow',
+    'dietetyka', 'dietetykow', 'dietetycy', 'dietetykiem',
     'dietetyczka', 'dietetyczki', 'dietetyczek',
   ],
   elektroradiolog: [
-    'elektroradiologa', 'elektroradiologow',
-    'technika elektroradiologa', 'technikow elektroradiologow', 'technika elektroradiologii',
+    'elektroradiologa', 'elektroradiologow', 'elektroradiolodzy', 'elektroradiologowie', 'elektroradiologiem',
+    'technika elektroradiologa', 'technikow elektroradiologow', 'technicy elektroradiolodzy', 'technikiem elektroradiologiem',
+    'technika elektroradiologii', 'technicy elektroradiologii',
     'elektroradiolozka', 'elektroradiolozki', 'elektroradiolozek',
   ],
   logopeda: [
-    'logopedy', 'logopedow',
+    'logopedy', 'logopedow', 'logopedzi',
     'logopedka', 'logopedki', 'logopedek',
   ],
   'kierowca-autobusu': [
-    'kierowcy autobusu', 'kierowcow autobusu', 'kierowcow autobusow',
-    'kierowczyni autobusu', 'kierowczyn autobusow',
+    'kierowcy autobusu', 'kierowcow autobusu', 'kierowcow autobusow', 'kierowcy autobusow',
+    'kierowczyni autobusu', 'kierowczyn autobusow', 'kierowczynie autobusu', 'kierowczynia autobusu',
   ],
   'opiekunka-w-zlobku': [
-    'opiekunki w zlobku', 'opiekunek w zlobku', 'opiekunek w zlobkach',
-    'opiekun w zlobku', 'opiekuna w zlobku', 'opiekunow w zlobku',
+    'opiekunki w zlobku', 'opiekunek w zlobku', 'opiekunek w zlobkach', 'opiekunki w zlobkach',
+    'opiekun w zlobku', 'opiekuna w zlobku', 'opiekunow w zlobku', 'opiekunowie w zlobku', 'opiekunowie w zlobkach', 'opiekunem w zlobku',
   ],
   'opiekun-osob-starszych': [
-    'opiekuna osob starszych', 'opiekunow osob starszych',
-    'opiekuna osoby starszej', 'opiekunow osoby starszej',
+    'opiekuna osob starszych', 'opiekunow osob starszych', 'opiekunowie osob starszych', 'opiekunem osob starszych',
+    'opiekuna osoby starszej', 'opiekunow osoby starszej', 'opiekunowie osoby starszej', 'opiekunem osoby starszej',
     'opiekunka osob starszych', 'opiekunki osob starszych', 'opiekunek osob starszych',
     'opiekunka osoby starszej', 'opiekunki osoby starszej', 'opiekunek osoby starszej',
   ],
   terapeuta: [
-    'terapeuty', 'terapeutow',
-    'terapeuty zajeciowego', 'terapeutow zajeciowych',
+    'terapeuty', 'terapeutow', 'terapeuci',
+    'terapeuty zajeciowego', 'terapeutow zajeciowych', 'terapeuci zajeciowi', 'terapeuta zajeciowym',
     'terapeutka', 'terapeutki', 'terapeutek',
-    'terapeutka zajeciowa', 'terapeutki zajeciowej', 'terapeutek zajeciowych',
+    'terapeutka zajeciowa', 'terapeutki zajeciowej', 'terapeutek zajeciowych', 'terapeutki zajeciowe',
   ],
   hydraulik: [
     'zarobki hydraulika', 'pensja hydraulika', 'wynagrodzenie hydraulika',
-    'hydraulikow',
+    'hydraulikow', 'hydraulicy', 'hydraulikiem',
     'hydrauliczka', 'hydrauliczki', 'hydrauliczek',
   ],
   automatyk: [
     'zarobki automatyka', 'pensja automatyka', 'wynagrodzenie automatyka',
-    'automatykow',
+    'automatykow', 'automatycy', 'automatykiem',
     'automatyczka', 'automatyczki', 'automatyczek',
   ],
   mechatronik: [
     'zarobki mechatronika', 'pensja mechatronika', 'wynagrodzenie mechatronika',
-    'mechatronikow',
-    'montera mechatronika', 'monterow mechatronikow',
+    'mechatronikow', 'mechatronicy', 'mechatronikiem',
+    'montera mechatronika', 'monterow mechatronikow', 'monterzy mechatronicy', 'monterem mechatronikiem',
     'mechatroniczka', 'mechatroniczki', 'mechatroniczek',
   ],
   'monter-instalacji': [
-    'montera instalacji', 'monterow instalacji',
-    'montera instalacji budowlanych', 'monterow instalacji budowlanych',
+    'montera instalacji', 'monterow instalacji', 'monterzy instalacji', 'monterem instalacji',
+    'montera instalacji budowlanych', 'monterow instalacji budowlanych', 'monterzy instalacji budowlanych', 'monterem instalacji budowlanych',
     'monterka instalacji', 'monterki instalacji', 'monterek instalacji',
     'monterka instalacji budowlanych', 'monterki instalacji budowlanych',
   ],
   'pilot-samolotu': [
-    'pilota', 'pilotow',
-    'pilota samolotu', 'pilotow samolotu', 'pilotow samolotow',
+    'pilota', 'pilotow', 'piloci', 'pilotem',
+    'pilota samolotu', 'pilotow samolotu', 'pilotow samolotow', 'piloci samolotu', 'piloci samolotow', 'pilotem samolotu',
     'pilotka samolotu', 'pilotki samolotu', 'pilotek samolotu',
     'pilotka', 'pilotki',
   ],
   marynarz: [
-    'marynarza', 'marynarzy',
+    'marynarza', 'marynarzy', 'marynarze', 'marynarzem',
   ],
   'asystentka-stomatologiczna': [
-    'asystentki stomatologicznej', 'asystentek stomatologicznych',
-    'asystent stomatologiczny', 'asystenta stomatologicznego', 'asystentow stomatologicznych',
+    'asystentki stomatologicznej', 'asystentek stomatologicznych', 'asystentki stomatologiczne',
+    'asystent stomatologiczny', 'asystenta stomatologicznego', 'asystentow stomatologicznych', 'asystenci stomatologiczni', 'asystentem stomatologicznym',
   ],
   'dyrektor-szkoly': [
-    'dyrektora szkoly', 'dyrektorow szkoly', 'dyrektorow szkol',
-    'dyrektorka szkoly', 'dyrektorki szkoly', 'dyrektorek szkoly', 'dyrektorek szkol',
+    'dyrektora szkoly', 'dyrektorow szkoly', 'dyrektorow szkol', 'dyrektorzy szkoly', 'dyrektorzy szkol', 'dyrektorem szkoly',
+    'dyrektorka szkoly', 'dyrektorki szkoly', 'dyrektorek szkoly', 'dyrektorek szkol', 'dyrektorki szkol',
   ],
   informatyk: [
-    'informatyka', 'informatykow',
+    'informatyka', 'informatykow', 'informatycy', 'informatykiem',
     'informatyczka', 'informatyczki', 'informatyczek',
   ],
   kurier: [
-    'kuriera', 'kurierow',
+    'kuriera', 'kurierow', 'kurierzy', 'kurierem',
     'kurierki', 'kurierek',
   ],
   aktor: [
-    'aktora', 'aktorow',
+    'aktora', 'aktorow', 'aktorzy', 'aktorem',
     'aktorka', 'aktorki', 'aktorek',
   ],
   kominiarz: [
-    'kominiarza', 'kominiarzy',
+    'kominiarza', 'kominiarzy', 'kominiarze', 'kominiarzem',
   ],
   krupier: [
-    'krupiera', 'krupierow',
+    'krupiera', 'krupierow', 'krupierzy', 'krupierem',
     'krupierka', 'krupierki', 'krupierek',
   ],
   dziennikarz: [
-    'dziennikarza', 'dziennikarzy',
+    'dziennikarza', 'dziennikarzy', 'dziennikarze', 'dziennikarzem',
     'dziennikarka', 'dziennikarki', 'dziennikarek',
   ],
   listonosz: [
-    'listonosza', 'listonoszy', 'listonoszow',
+    'listonosza', 'listonoszy', 'listonoszow', 'listonosze', 'listonoszem',
     'listonoszka', 'listonoszki', 'listonoszek',
   ],
   'instruktor-jazdy': [
-    'instruktora jazdy', 'instruktorow jazdy',
-    'instruktora nauki jazdy', 'instruktorow nauki jazdy',
-    'instruktora prawa jazdy', 'instruktorow prawa jazdy',
+    'instruktora jazdy', 'instruktorow jazdy', 'instruktorzy jazdy', 'instruktorem jazdy',
+    'instruktora nauki jazdy', 'instruktorow nauki jazdy', 'instruktorzy nauki jazdy', 'instruktorem nauki jazdy',
+    'instruktora prawa jazdy', 'instruktorow prawa jazdy', 'instruktorzy prawa jazdy', 'instruktorem prawa jazdy',
     'instruktorka jazdy', 'instruktorki jazdy', 'instruktorek jazdy',
     'instruktorka nauki jazdy', 'instruktorki nauki jazdy', 'instruktorek nauki jazdy',
   ],
   fryzjer: [
-    'fryzjera', 'fryzjerow',
+    'fryzjera', 'fryzjerow', 'fryzjerzy', 'fryzjerem',
     'fryzjerka', 'fryzjerki', 'fryzjerek',
   ],
   'kierownik-budowy': [
-    'kierownika budowy', 'kierownikow budowy',
+    'kierownika budowy', 'kierownikow budowy', 'kierownicy budowy', 'kierownikiem budowy',
     'kierowniczka budowy', 'kierowniczki budowy', 'kierowniczek budowy',
   ],
   'agent-nieruchomosci': [
-    'agenta nieruchomosci', 'agentow nieruchomosci',
-    'posrednika nieruchomosci', 'posrednikow nieruchomosci',
+    'agenta nieruchomosci', 'agentow nieruchomosci', 'agenci nieruchomosci', 'agentem nieruchomosci',
+    'posrednika nieruchomosci', 'posrednikow nieruchomosci', 'posrednicy nieruchomosci', 'posrednikiem nieruchomosci',
     'agentka nieruchomosci', 'agentki nieruchomosci', 'agentek nieruchomosci',
     'posredniczka nieruchomosci', 'posredniczki nieruchomosci', 'posredniczek nieruchomosci',
   ],
   kucharz: [
-    'kucharza', 'kucharzy',
+    'kucharza', 'kucharzy', 'kucharze', 'kucharzem',
     'kucharka', 'kucharki', 'kucharek',
   ],
   kelner: [
-    'kelnera', 'kelnerow',
+    'kelnera', 'kelnerow', 'kelnerzy', 'kelnerem',
     'kelnerka', 'kelnerki', 'kelnerek',
   ],
   stolarz: [
-    'stolarza', 'stolarzy',
+    'stolarza', 'stolarzy', 'stolarze', 'stolarzem',
   ],
   smieciarz: [
-    'smieciarza', 'smieciarzy',
+    'smieciarza', 'smieciarzy', 'smieciarze', 'smieciarzem',
   ],
   'przedstawiciel-handlowy': [
-    'przedstawiciela handlowego', 'przedstawicieli handlowych',
-    'przedstawicielka handlowa', 'przedstawicielki handlowej', 'przedstawicielek handlowych',
+    'przedstawiciela handlowego', 'przedstawicieli handlowych', 'przedstawiciele handlowi', 'przedstawicielem handlowym',
+    'przedstawicielka handlowa', 'przedstawicielki handlowej', 'przedstawicielek handlowych', 'przedstawicielki handlowe',
   ],
   magazynier: [
-    'magazyniera', 'magazynierow',
+    'magazyniera', 'magazynierow', 'magazynierzy', 'magazynierem',
     'magazynierka', 'magazynierki', 'magazynierek',
   ],
   kasjer: [
-    'kasjera', 'kasjerow',
+    'kasjera', 'kasjerow', 'kasjerzy', 'kasjerem',
     'kasjerka', 'kasjerki', 'kasjerek',
   ],
   sprzedawca: [
     'sprzedawcy', 'sprzedawcow',
-    'sprzedawczyni', 'sprzedawczyn',
+    'sprzedawczyni', 'sprzedawczyn', 'sprzedawczynie', 'sprzedawczynia',
   ],
   lesniczy: [
-    'lesniczego', 'lesniczych',
+    'lesniczego', 'lesniczych', 'lesniczowie', 'lesniczym',
     'lesniczka', 'lesniczki', 'lesniczek',
   ],
   'trener-personalny': [
-    'trenera personalnego', 'trenerow personalnych',
-    'trenerka personalna', 'trenerki personalnej', 'trenerek personalnych',
+    'trenera personalnego', 'trenerow personalnych', 'trenerzy personalni', 'trenerem personalnym',
+    'trenerka personalna', 'trenerki personalnej', 'trenerek personalnych', 'trenerki personalne',
   ],
   spedytor: [
-    'spedytora', 'spedytorow',
+    'spedytora', 'spedytorow', 'spedytorzy', 'spedytorem',
     'spedytorka', 'spedytorki', 'spedytorek',
   ],
   fotograf: [
-    'fotografa', 'fotografow',
+    'fotografa', 'fotografow', 'fotografowie', 'fotograficy', 'fotografem',
     'fotografka', 'fotografki', 'fotografek',
   ],
   'technik-weterynarii': [
-    'technika weterynarii', 'technikow weterynarii',
+    'technika weterynarii', 'technikow weterynarii', 'technicy weterynarii', 'technikiem weterynarii',
     'techniczka weterynarii', 'techniczki weterynarii', 'techniczek weterynarii',
   ],
   cukiernik: [
-    'cukiernika', 'cukiernikow',
+    'cukiernika', 'cukiernikow', 'cukiernicy', 'cukiernikiem',
     'cukierniczka', 'cukierniczki', 'cukierniczek',
   ],
   grabarz: [
-    'grabarza', 'grabarzy',
+    'grabarza', 'grabarzy', 'grabarze', 'grabarzem',
   ],
   ochroniarz: [
-    'ochroniarza', 'ochroniarzy',
+    'ochroniarza', 'ochroniarzy', 'ochroniarze', 'ochroniarzem',
     'ochroniarka', 'ochroniarki', 'ochroniarek',
   ],
   'doradca-podatkowy': [
-    'doradcy podatkowego', 'doradcow podatkowych',
-    'doradczyni podatkowa', 'doradczyni podatkowej', 'doradczyn podatkowych',
+    'doradcy podatkowego', 'doradcow podatkowych', 'doradcy podatkowi', 'doradca podatkowym',
+    'doradczyni podatkowa', 'doradczyni podatkowej', 'doradczyn podatkowych', 'doradczynie podatkowe', 'doradczynia podatkowa',
   ],
   'operator-zurawia': [
-    'operatora zurawia', 'operatorow zurawia', 'operatorow zurawi',
-    'operatora dzwigu', 'operatorow dzwigu', 'operatorow dzwigow',
+    'operatora zurawia', 'operatorow zurawia', 'operatorow zurawi', 'operatorzy zurawia', 'operatorzy zurawi', 'operatorem zurawia',
+    'operatora dzwigu', 'operatorow dzwigu', 'operatorow dzwigow', 'operatorzy dzwigu', 'operatorzy dzwigow', 'operatorem dzwigu',
     'operatorka zurawia', 'operatorki zurawia', 'operatorek zurawia', 'operatorek zurawi',
     'operatorka dzwigu', 'operatorki dzwigu',
   ],
   'operator-wozka-widlowego': [
     'operatora wozka widlowego', 'operatorow wozka widlowego', 'operatorow wozkow widlowych',
-    'operatora wozka', 'operatorow wozkow',
-    'wozkowego', 'wozkowych',
+    'operatorzy wozka widlowego', 'operatorzy wozkow widlowych', 'operatorem wozka widlowego',
+    'operatora wozka', 'operatorow wozkow', 'operatorzy wozka', 'operatorzy wozkow', 'operatorem wozka',
+    'wozkowego', 'wozkowych', 'wozkowi', 'wozkowym',
     'operatorka wozka widlowego', 'operatorki wozka widlowego', 'operatorek wozkow widlowych',
     'operatorka wozka', 'operatorki wozka',
   ],
   'diagnosta-samochodowy': [
-    'diagnosty samochodowego', 'diagnostow samochodowych',
-    'diagnostka samochodowa', 'diagnostki samochodowej', 'diagnostek samochodowych',
+    'diagnosty samochodowego', 'diagnostow samochodowych', 'diagnosci samochodowi', 'diagnosta samochodowym',
+    'diagnostka samochodowa', 'diagnostki samochodowej', 'diagnostek samochodowych', 'diagnostki samochodowe',
   ],
   barman: [
-    'barmana', 'barmanow',
+    'barmana', 'barmanow', 'barmani', 'barmanem',
     'barmanka', 'barmanki', 'barmanek',
   ],
   'kierowca-karetki': [
-    'kierowcy karetki', 'kierowcow karetki', 'kierowcow karetek',
-    'kierowczyni karetki', 'kierowczyn karetek',
+    'kierowcy karetki', 'kierowcow karetki', 'kierowcow karetek', 'kierowcy karetek',
+    'kierowczyni karetki', 'kierowczyn karetek', 'kierowczynie karetki', 'kierowczynia karetki',
   ],
   konduktor: [
-    'konduktora', 'konduktorow',
+    'konduktora', 'konduktorow', 'konduktorzy', 'konduktorem',
     'konduktorka', 'konduktorki', 'konduktorek',
   ],
   kosmetyczka: [
@@ -669,42 +674,43 @@ const ROLE_PHRASES: Record<string, string[]> = {
     'stylistki paznokci', 'stylistek paznokci',
     'manikiurzystki', 'manikiurzystek',
     'manicurzystki', 'manicurzystek',
-    'stylista paznokci', 'stylisty paznokci', 'stylistow paznokci',
+    'stylista paznokci', 'stylisty paznokci', 'stylistow paznokci', 'stylisci paznokci',
   ],
   masazysta: [
-    'masazysty', 'masazystow',
-    'technika masazysty', 'technikow masazystow',
+    'masazysty', 'masazystow', 'masazysci',
+    'technika masazysty', 'technikow masazystow', 'technicy masazysci', 'technikiem masazysta',
     'masazystka', 'masazystki', 'masazystek',
   ],
   dekarz: [
-    'dekarza', 'dekarzy',
+    'dekarza', 'dekarzy', 'dekarze', 'dekarzem',
   ],
   brukarz: [
-    'brukarza', 'brukarzy',
+    'brukarza', 'brukarzy', 'brukarze', 'brukarzem',
   ],
   glazurnik: [
-    'glazurnika', 'glazurnikow',
+    'glazurnika', 'glazurnikow', 'glazurnicy', 'glazurnikiem',
   ],
   ciesla: [
-    'ciesli',
-    'stolarza budowlanego', 'stolarzy budowlanych',
+    'ciesli', 'ciesle',
+    'stolarza budowlanego', 'stolarzy budowlanych', 'stolarze budowlani', 'stolarzem budowlanym',
   ],
   malarz: [
-    'malarza', 'malarzy',
+    'malarza', 'malarzy', 'malarze', 'malarzem',
+    'malarze budowlani', 'malarzem budowlanym',
   ],
   tynkarz: [
-    'tynkarza', 'tynkarzy',
+    'tynkarza', 'tynkarzy', 'tynkarze', 'tynkarzem',
   ],
   zbrojarz: [
-    'zbrojarza', 'zbrojarzy',
+    'zbrojarza', 'zbrojarzy', 'zbrojarze', 'zbrojarzem',
   ],
   'monter-konstrukcji-stalowych': [
-    'montera konstrukcji stalowych', 'monterow konstrukcji stalowych',
-    'montera konstrukcji', 'monterow konstrukcji',
+    'montera konstrukcji stalowych', 'monterow konstrukcji stalowych', 'monterzy konstrukcji stalowych', 'monterem konstrukcji stalowych',
+    'montera konstrukcji', 'monterow konstrukcji', 'monterzy konstrukcji', 'monterem konstrukcji',
     'monterka konstrukcji stalowych', 'monterki konstrukcji stalowych', 'monterek konstrukcji stalowych',
   ],
   'operator-cnc': [
-    'operatora cnc', 'operatorow cnc',
+    'operatora cnc', 'operatorow cnc', 'operatorzy cnc', 'operatorem cnc',
     'operatorka cnc', 'operatorki cnc', 'operatorek cnc',
   ],
 };
@@ -853,10 +859,9 @@ function getPhraseIndex(): PhraseIndex {
         rawPhraseCandidates.push({ phrase: normalized, kind: 'gus', code: r.code, roleSlug: r.slug, priority: 2 });
       }
     }
-    for (const p of ROLE_PHRASES[r.slug] ?? []) {
-      const normalized = norm(p);
-      if (normalized) {
-        rawPhraseCandidates.push({ phrase: normalized, kind: 'gus', code: r.code, roleSlug: r.slug, priority: 2, fromRolePhrases: true });
+    for (const phrase of ROLE_PHRASES[r.slug] ?? []) {
+      if (phrase) {
+        rawPhraseCandidates.push({ phrase, kind: 'gus', code: r.code, roleSlug: r.slug, priority: 2, fromRolePhrases: true });
       }
     }
   }
@@ -984,13 +989,13 @@ function endsWithPhraseCodes(text: string): Set<string> {
   return codes;
 }
 
-function matchesMultiWordPhraseEndingWith(text: string, suffix: string): boolean {
+function matchesMultiWordPhraseEndingWith(text: string, suffix: string, normalizedText?: string): boolean {
   if (!suffix) return false;
   const lastSpace = suffix.lastIndexOf(' ');
   const tailKey = lastSpace < 0 ? suffix : suffix.slice(lastSpace + 1);
   const candidates = getPhraseIndex().multiWordPhrasesByLastWord.get(tailKey);
   if (!candidates) return false;
-  const normalized = norm(text);
+  const normalized = normalizedText ?? norm(text);
   const tailWithSpace = ' ' + suffix;
   const queryPrefixWords = normalized.endsWith(tailWithSpace)
     ? normalized.slice(0, -tailWithSpace.length).split(' ')
@@ -1371,6 +1376,7 @@ function matchedLocations(query: string) {
   const scope = matchMazoviaScope(query);
   const scopeStart = scope?.match.index ?? -1;
   const scopeEnd = scopeStart + (scope?.match[0].length ?? 0);
+  const unmappedSpans = unmappedMultiwordPlaceSpans(query);
   const locations: { name: string; region: string; phrase: string; index: number }[] = [];
   let cursor = 0;
   REGION_TOKEN_G.lastIndex = 0;
@@ -1388,7 +1394,8 @@ function matchedLocations(query: string) {
       if (end < query.length && WORD_CHAR.test(query[end])) continue;
       if ((phrase === 'pile' || phrase === 'krosnie') && /(?:^|\s)(?:na|przy)\s$/.test(query.slice(0, index))) continue;
       cursor = end;
-      if ((end <= scopeStart || index >= scopeEnd) && !isEmployerPlace(query.slice(0, index))) {
+      const inUnmapped = unmappedSpans.some(({ start, end: spanEnd }) => index < spanEnd && end > start);
+      if (!inUnmapped && (end <= scopeStart || index >= scopeEnd) && !isEmployerPlace(query.slice(0, index))) {
         locations.push({
           name: locationNames.get(phrase) ?? phrase,
           region: regionAliases.get(phrase)!,
@@ -1408,6 +1415,7 @@ function matchedLocations(query: string) {
 
 function startsWithLocation(key: string): boolean {
   if (!key) return false;
+  if (unmappedMultiwordPlaceSpans(key).some(({ start }) => start === 0)) return false;
   const { regionAliases, maxRegionWords } = getRegionIndex();
   if (regionAliases.has(key)) return true;
   const scope = matchMazoviaScope(key);
@@ -1430,6 +1438,7 @@ function startsWithLocation(key: string): boolean {
 
 function endsWithLocation(prefix: string): boolean {
   if (!prefix) return false;
+  if (unmappedMultiwordPlaceSpans(prefix).some(({ end }) => end === prefix.length)) return false;
   const { regionAliases, maxRegionWords } = getRegionIndex();
   const scope = matchMazoviaScope(prefix);
   if (scope) {
@@ -1467,57 +1476,155 @@ function rawSpansForMatches(
   normQuery: string,
   matches: ReturnType<typeof matchedLocations>,
 ): { start: number; end: number }[] | null {
+  if (matches.length === 0) return [];
   if (!rawQuery) return null;
-  const chars: { ch: string; start: number; end: number }[] = [];
-  for (let i = 0; i < rawQuery.length; i++) {
-    const stripped = rawQuery[i]
-      .toLowerCase()
-      .replace(/ł/g, 'l')
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '');
-    if (!stripped) {
-      if (chars.length) chars[chars.length - 1].end = i + 1;
-      continue;
-    }
-    for (let k = 0; k < stripped.length; k++) {
-      chars.push({ ch: stripped[k], start: i, end: i + 1 });
-    }
-  }
-  for (let i = 0; i < chars.length; i++) {
-    if (/[\u2010-\u2015\u2212]/.test(chars[i].ch)) {
-      const prevAlnum = i > 0 && /[a-z0-9]/.test(chars[i - 1].ch);
-      const nextAlnum = i + 1 < chars.length && /[a-z0-9]/.test(chars[i + 1].ch);
-      chars[i].ch = prevAlnum && nextAlnum ? '-' : ' ';
-    } else if (/[^a-z0-9+#.&/ -]/.test(chars[i].ch)) {
-      chars[i].ch = ' ';
-    }
-  }
   let out = '';
   const normStarts: number[] = [];
   const normEnds: number[] = [];
+  let prevAlnum = false;
   let pendingSpace = false;
   let pendingSpaceStart = 0;
   let pendingSpaceEnd = 0;
-  for (let i = 0; i < chars.length; i++) {
-    const { ch, start, end } = chars[i];
-    if (ch === '.' && (i + 1 === chars.length || /\s/.test(chars[i + 1].ch))) continue;
-    if (/\s/.test(ch)) {
-      if (out.length > 0) {
-        if (!pendingSpace) pendingSpaceStart = start;
-        pendingSpace = true;
-        pendingSpaceEnd = end;
-      }
-      continue;
-    }
+  let pendingDot = false;
+  let pendingDotStart = 0;
+  let pendingDotEnd = 0;
+  let pendingDash = false;
+  let pendingDashStart = 0;
+  let pendingDashEnd = 0;
+
+  const extendLast = (end: number) => {
+    if (pendingDash) pendingDashEnd = end;
+    else if (pendingDot) pendingDotEnd = end;
+    else if (pendingSpace) pendingSpaceEnd = end;
+    else if (normEnds.length > 0) normEnds[normEnds.length - 1] = end;
+  };
+
+  const flushSpace = () => {
     if (pendingSpace) {
       out += ' ';
       normStarts.push(pendingSpaceStart);
       normEnds.push(pendingSpaceEnd);
       pendingSpace = false;
     }
-    out += ch;
-    normStarts.push(start);
-    normEnds.push(end);
+  };
+
+  const flushDot = () => {
+    if (pendingDot) {
+      flushSpace();
+      out += '.';
+      normStarts.push(pendingDotStart);
+      normEnds.push(pendingDotEnd);
+      pendingDot = false;
+    }
+  };
+
+  const pushSpace = (start: number, end: number) => {
+    pendingDot = false;
+    if (out.length > 0) {
+      if (!pendingSpace) pendingSpaceStart = start;
+      pendingSpace = true;
+      pendingSpaceEnd = end;
+    }
+    prevAlnum = false;
+  };
+
+  const pushNormalizedCode = (code: number, start: number, end: number) => {
+    const isAlnum = (code >= 97 && code <= 122) || (code >= 48 && code <= 57);
+    if (pendingDash) {
+      const dashStart = pendingDashStart;
+      const dashEnd = pendingDashEnd;
+      pendingDash = false;
+      if (isAlnum) {
+        out += '-';
+        normStarts.push(dashStart);
+        normEnds.push(dashEnd);
+      } else {
+        pushSpace(dashStart, dashEnd);
+      }
+    }
+    if ((code >= 0x2010 && code <= 0x2015) || code === 0x2212) {
+      if (prevAlnum) {
+        pendingDash = true;
+        pendingDashStart = start;
+        pendingDashEnd = end;
+        prevAlnum = false;
+      } else {
+        pushSpace(start, end);
+      }
+      return;
+    }
+    if (code === 46) {
+      flushDot();
+      pendingDot = true;
+      pendingDotStart = start;
+      pendingDotEnd = end;
+      prevAlnum = false;
+      return;
+    }
+    if (isAlnum || code === 43 || code === 35 || code === 38 || code === 47 || code === 45) {
+      flushDot();
+      flushSpace();
+      out += String.fromCharCode(code);
+      normStarts.push(start);
+      normEnds.push(end);
+      prevAlnum = isAlnum;
+      return;
+    }
+    pushSpace(start, end);
+  };
+
+  for (let i = 0; i < rawQuery.length; i++) {
+    const rest = rawQuery.slice(i);
+    const avg = rest.match(/^(?:ś|s\u0301)r\.(?=\s|$|[^\p{L}\p{N}])/iu)
+      ?? ((i === 0 || !/[A-Za-z0-9.]/.test(rawQuery[i - 1]))
+        ? rest.match(/^sr\.(?=\s+(?:pensj|zarobk|wynagrodzen|p[lł]ac|stawk|krajow)[a-ząćęłńóśźż]*\b)/i)
+        : null);
+    if (avg) {
+      for (const ch of 'srednia') pushNormalizedCode(ch.charCodeAt(0), i, i + avg[0].length);
+      i += avg[0].length - 1;
+      continue;
+    }
+    const code = rawQuery.charCodeAt(i);
+    if (code < 128) {
+      pushNormalizedCode(code >= 65 && code <= 90 ? code + 32 : code, i, i + 1);
+      continue;
+    }
+    if (code >= 0x0300 && code <= 0x036f) {
+      extendLast(i + 1);
+      continue;
+    }
+    if ((code >= 0x2010 && code <= 0x2015) || code === 0x2212) {
+      pushNormalizedCode(code, i, i + 1);
+      continue;
+    }
+    let mapped = 0;
+    switch (code) {
+      case 0x0104: case 0x0105: mapped = 97; break;  // Ą, ą -> a
+      case 0x0106: case 0x0107: mapped = 99; break;  // Ć, ć -> c
+      case 0x0118: case 0x0119: mapped = 101; break; // Ę, ę -> e
+      case 0x0141: case 0x0142: mapped = 108; break; // Ł, ł -> l
+      case 0x0143: case 0x0144: mapped = 110; break; // Ń, ń -> n
+      case 0x00d3: case 0x00f3: mapped = 111; break; // Ó, ó -> o
+      case 0x015a: case 0x015b: mapped = 115; break; // Ś, ś -> s
+      case 0x0179: case 0x017a:
+      case 0x017b: case 0x017c: mapped = 122; break; // Ź, ź, Ż, ż -> z
+    }
+    if (mapped) {
+      pushNormalizedCode(mapped, i, i + 1);
+      continue;
+    }
+    const stripped = rawQuery[i]
+      .toLowerCase()
+      .replace(/ł/g, 'l')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '');
+    if (!stripped) {
+      extendLast(i + 1);
+      continue;
+    }
+    for (let k = 0; k < stripped.length; k++) {
+      pushNormalizedCode(stripped.charCodeAt(k), i, i + 1);
+    }
   }
   if (out !== normQuery) return null;
   return matches.map(({ index, phrase }) => ({
@@ -1541,7 +1648,12 @@ function collapseMazoviaRegions(regions: Iterable<string>): Set<string> {
   return nonPoland;
 }
 
-function comparisonLocations(query: string, matches: ReturnType<typeof matchedLocations>, rawQuery?: string) {
+function comparisonLocations(
+  query: string,
+  matches: ReturnType<typeof matchedLocations>,
+  rawQuery?: string,
+  onRawSpans?: (spans: { start: number; end: number }[] | null) => void,
+) {
   if (matches.length < 2) return [];
   const separator = /^\s*(?:(?:i|oraz|czy|lub|vs|versus|a|albo|kontra|w porownaniu z|and|or)(?:\s+(?:we?|in|na|z|ze))?\s*|\/\s*)$/;
   const leadingGap = /^\s+(?:(?:we?|in|na|z|ze)\s+)?$/;
@@ -1565,6 +1677,7 @@ function comparisonLocations(query: string, matches: ReturnType<typeof matchedLo
   let punctuationConnected = false;
   if (!explicitConnected && !explicit && rawQuery) {
     const spans = rawSpansForMatches(rawQuery, query, matches);
+    onRawSpans?.(spans);
     if (spans) {
       punctuationConnected = matches.slice(1).every(({ index }, i) => {
         const previous = matches[i];
@@ -1595,7 +1708,7 @@ const OUTSIDE_CAPITAL = new RegExp(`\\b(?:(?:mazowieckie|mazowsz[eu]|mazovia|mas
 const OUTSIDE_WARSAW = /\b(?:poza|z wykluczeniem|bez|outside(?: of)?|excluding|except|without) (?:warszaw(?:a|ie|y)|warsaw)\b/;
 const REGIONAL_PAY_WORDS = new RegExp(`(?<!\\.)\\b(?:${[
   'jak(?:a|ie|i)?|jest|sa|ile|wynosi|wynosza|(?:sie )?zarabia(?: sie)?|w|we|na reke|na rece|na|dla|z|i|calym|calego',
-  'rok|roku|miescie|miasto|powiat\\w*|woj(?:ewodztw\\w*)?|\\d{4}|obecnie|aktualnie|dzis|krajow\\w*|ogolnopolsk\\w*|currently|today',
+  'rok|roku|miescie|miasto|powiat\\w*|woj(?:ewodztw\\w*)?|\\d{4}|obecnie|aktualnie|dzis|krajow\\w*|kraju|ogolnopolsk\\w*|currently|today',
   'sredni\\w*|przecietn\\w*|miesieczn\\w*|roczn\\w*|pensj\\w*|wynagrodzen\\w*|zarobk\\w*|plac[aeoy]|brutto|netto|median\\w*',
   'what|is|the|of|for|in|average|mean|median|monthly|annual|pay|earnings|wages?|salar(?:y|ies)|gross|net|national|nationwide|city|region|province|voivodeship',
 ].join('|')})\\b`, 'g');
@@ -1714,7 +1827,7 @@ const EXPLICIT_LOCATION_CUE = /^(?:miejsce pracy|miasto|work location|city)\s*:/
 const EXPLICIT_LOCATION_PREFIX = /^(?:(?:w|we|in|na|z|ze|from)\s+)?(?:(?:mieście|miescie|miasto|miasta|miejscowości|miejscowosci|wsi|gminie|gminy|powiecie|powiatu|woj\.?|województw(?:o|ie|a)|wojewodztw(?:o|ie|a)|city of|the city of|the region of)\s+)/iu;
 // Positive place-name signals for leading, parenthesized, and z/ze/from cues so ordinary qualifiers
 // ("Dobra księgowa", "lekarz (rezydent)", "kierowca z kat. C") are not treated as places.
-const UNMAPPED_POLISH_PLACES = new RegExp('^(?:' + [
+const UNMAPPED_POLISH_PLACE_LINES = [
   'zakopan(?:e|ego|em|emu)|kolobrzeg(?:u|iem|owi)?|czechowic(?:e|ach)?-dziedzic(?:e|ach)?|swinoujsci(?:e|a|u)',
   'sandomierz(?:a|u|em)?|now(?:y|ego|ym) targ(?:u|iem)?|karpacz(?:a|u|em)?|szklarsk(?:a|iej) poreb(?:a|y|ie)',
   'krynic(?:a|y|e)-zdroj(?:u)?|mikolaj(?:ki|ek|kach)|gizyck(?:o|a|u)|mragow(?:o|a|ie)|elk(?:u|iem)?|augustow(?:a|ie|em)?',
@@ -1735,7 +1848,63 @@ const UNMAPPED_POLISH_PLACES = new RegExp('^(?:' + [
   'sochaczew(?:a|ie|em)?|now(?:y|ego|ym) dwor(?:u|ze)? mazowieck(?:i|iego|im)|ostrow(?:a|ie)? wielkopolsk(?:i|iego|im)',
   'srem(?:u|ie|em)?|jarocin(?:a|ie|em)?|swarzedz(?:a|u|em)?|ostrod(?:a|y|zie)|ilaw(?:a|y|ie)|brodnic(?:a|y|e)|chelmn(?:o|a|ie)',
   'limanow(?:a|ej|y)|dabrow(?:a|y|ie)|wloszczow(?:a|ej|y)|ostrow(?:a|ie|u)?|kolbuszow(?:a|ej|y)',
-].join('|') + ')$');
+];
+const UNMAPPED_POLISH_PLACES = new RegExp('^(?:' + UNMAPPED_POLISH_PLACE_LINES.join('|') + ')$');
+
+function splitTopLevelAlternatives(pattern: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < pattern.length; i++) {
+    const ch = pattern[i];
+    if (ch === '\\') {
+      i++;
+      continue;
+    }
+    if (ch === '(') depth++;
+    else if (ch === ')') depth--;
+    else if (ch === '|' && depth === 0) {
+      parts.push(pattern.slice(start, i));
+      start = i + 1;
+    }
+  }
+  parts.push(pattern.slice(start));
+  return parts;
+}
+
+const UNMAPPED_MULTIWORD_PLACE_SPANS = new RegExp(
+  '(?<![a-z0-9_])(?:'
+  + UNMAPPED_POLISH_PLACE_LINES
+    .flatMap(splitTopLevelAlternatives)
+    .filter((entry) => entry.includes(' '))
+    .join('|')
+  + ')(?![a-z0-9_])',
+  'g',
+);
+
+function unmappedMultiwordPlaceSpans(query: string): { start: number; end: number }[] {
+  if (!query.includes(' ')) return [];
+  const spans: { start: number; end: number }[] = [];
+  UNMAPPED_MULTIWORD_PLACE_SPANS.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = UNMAPPED_MULTIWORD_PLACE_SPANS.exec(query)) !== null) {
+    spans.push({ start: match.index, end: match.index + match[0].length });
+  }
+  return spans;
+}
+
+const PLACE_WORD = '\\p{L}[\\p{L}\\p{M}]+(?:-\\p{L}[\\p{L}\\p{M}]+)?';
+const TRAILING_PLACE_RXS: readonly [RegExp, boolean][] = [
+  [new RegExp(`(?:^|\\s)(${PLACE_WORD}\\s+${PLACE_WORD}\\s+${PLACE_WORD})$`, 'u'), true],
+  [new RegExp(`(?:^|\\s)(${PLACE_WORD}\\s+${PLACE_WORD})$`, 'u'), true],
+  [new RegExp(`(?:^|\\s)(${PLACE_WORD})$`, 'u'), false],
+];
+const LEADING_PLACE_RXS: readonly RegExp[] = [
+  new RegExp(`^(${PLACE_WORD}\\s+${PLACE_WORD}\\s+${PLACE_WORD})\\s+(.+)$`, 'u'),
+  new RegExp(`^(${PLACE_WORD}\\s+${PLACE_WORD})\\s+(.+)$`, 'u'),
+  new RegExp(`^(${PLACE_WORD})\\s+(.+)$`, 'u'),
+];
+
 function isKnownUnmappedPlace(key: string): boolean {
   return UNMAPPED_POLISH_PLACES.test(key);
 }
@@ -1750,6 +1919,7 @@ const NON_PLACE_CONTEXT = new RegExp('^(?:' + [
   'przedszkol(?:u|e|a|ach|i)?|hotel(?:u|e|i|ach|em|arstw\\w*)?|startup(?:ie|u|y|ach|em|ow)?|software[ -]hous(?:e|ie|u|em|ach|y|ow)?|agencj(?:i|a|e|ach|ami)?|galeri(?:i|a|e|ach|ami)? handlow\\w*|aso|restauracj(?:i|a|e|ach|ami)?|zlobk(?:u|ach|i|iem|ow)?|apte(?:ce|ki|ka|k|kach|ke)|kancelari(?:i|a|e|ach|ami)?|gabine(?:cie|tu|ty|tach|tem|tow|t)|warszta(?:cie|tu|ty|tach|tem|tow|t)',
   'uczelni(?:ach|ami|om|i|a|e)?|uniwersyte(?:cie|tu|ty|tach|tem|tow|t)|liceum|technikum|podstawow(?:ce|ki|ka|k|kach|ke)|laboratori(?:um|ach|ow|ami)?|hurtowni(?:i|a|e|ach|ami)?|piekarni(?:i|a|e|ach|ami)?|cukierni(?:i|a|e|ach|ami)?|kawiarni(?:i|a|e|ach|ami)?|kuchni(?:i|a|e|ach|ami)?|salon(?:ie|u|y|ach|em|ow)?|serwis(?:ie|u|y|ach|em|ow)?|zaklad(?:zie|u|y|ach|em|ow)?|budow(?:ie|y|a|e|ach|l\\w*)?|poradni(?:i|a|e|ach|ami)?|sanatori(?:um|ach|ow|ami)?|hospicj(?:um|ach|ow|ami)?',
   '(?:od)?dzial(?:e|u|ach|y|em|ow)?|dyzur(?:ze|u|y|ach|em|ow)?|opie(?:ce|ki|ka|ke)|klini(?:ce|ki|ka|kach|ke)|przychodni(?:ach|ami|i|a|e)?|placow(?:ce|ki|ka|kach|ke)|domu|delegac\\w*|sor|icu|unit|ward',
+  'budzetow(?:ce|ki|ka|ke|k)|sad(?:zie|ach)|prokuratur(?:ze|y|a|e|ach|ami|om)?|samorzad(?:zie|u|y|ach|em|ow)?|handl(?:u|em)|przemysle|lotnictw(?:ie|a|u|em|o)|kas(?:ie|ach)|recepcj(?:i|a|e|ach|ami)?|infolini(?:i|a|e|ach|ami)?|statk(?:u|ach|iem|i|ow)|kole(?:i|jach)|karet(?:ce|ki|ka|ke|k|kach)|blok(?:u|ach)? operacyjn\\w*|chmur(?:ze|ach)|zespol(?:e|u|ach|em|y|ow)',
   'palliative care|intensive care|critical care|primary care|emergency medicine|family medicine|paediatrics|pediatrics|oncology|anaesthesia|anesthesia|surgery',
   `medycyn\\w*|budownictw\\w*|logistyc\\w*|transpor(?:cie|tu|tem|t)|produkc\\w*|jezyk\\w*|pracy|ochronie zdrowia|it|qa|hr|${SHARED_WORK_STEMS.military}(?:o|a|u|iem|ach|ami|om)?|${SHARED_WORK_STEMS.education}(?:i|a|e|ach|ami|om|yjn\\w*)?|fintech(?:u|em|y|ach|ami|om|ow\\w*)?|e[- ]?commerc(?:e|ie|u)?`,
   'finans\\w*|marketing\\w*|sprzedaz\\w*|administrac\\w*|ubezpieczen\\w*|ksiegowosci|podatk\\w*',
@@ -1767,7 +1937,7 @@ const NON_PLACE_CONTEXT = new RegExp('^(?:' + [
 const NON_PLACE_EXACT = new RegExp('^(?:' + [
   'tech|industry|sector|finance|banking|fintech|e[- ]?commerce|ai|marketing|sales|healthcare|health care|hospitals?|(?:(?:tech|software|it) )?(?:company|firm)|office|warehouse|school|clinic|english|german',
   'kindergartens?|restaurants?|nursery|preschool|bakery|cafe|kitchen|pharmacy|workshop|factory|university|college|laboratory|lab|agency|studio',
-  'remote|person|practice|cash|contractor',
+  'remote|person|practice|cash|contractor|retail|manufacturing|construction|logistics|aviation|hospitality|court',
 ].join('|') + ')$');
 
 const IT_CODES = new Set(['133', '212', '215', '216', '242', '251', '252', '351', '352']);
@@ -1852,7 +2022,7 @@ const BARE_SPECIALISATION = new RegExp('^(?:' + [
   'math|maths|mathematics|physics|chemistry|biology|geography|history|literature|science|art|music|economics|philosophy|spanish|french|italian|polish',
   // Common Polish specialisation adjectives (all genders/cases).
   'przemyslow\\w*|budowlan\\w*|samochodow\\w*|okretow\\w*|lotnicz\\w*|medyczn\\w*|kliniczn\\w*|rodzinn\\w*',
-  'szkoln\\w*|przedszkoln\\w*|wczesnoszkoln\\w*|akademick\\w*|dzieciec\\w*|sportow\\w*|pilkars(?:k\\w*|cy)|tenisow\\w*|siatkars(?:k\\w*|cy)|koszykars(?:k\\w*|cy)|hokejow\\w*|boksers(?:k\\w*|cy)|mecz(?:u|ow)?|podatkow\\w*|finansow\\w*',
+  'szkoln\\w*|przedszkoln\\w*|wczesnoszkoln\\w*|akademic(?:k\\w*|cy)|dzieciec\\w*|sportow\\w*|pilkars(?:k\\w*|cy)|tenisow\\w*|siatkars(?:k\\w*|cy)|koszykars(?:k\\w*|cy)|hokejow\\w*|boksers(?:k\\w*|cy)|mecz(?:u|ow)?|podatkow\\w*|finansow\\w*',
   'kadrow\\w*|korporacyjn\\w*|operacyjn\\w*|zabiegow\\w*|oddzialow\\w*|srodowiskow\\w*|pediatryczn\\w*|psychiatryczn\\w*',
   'anestezjologiczn\\w*|ortopedyczn\\w*|neurologiczn\\w*|terenow\\w*|zawodow\\w*|miedzynarodow\\w*|krajow\\w*',
   'hotelow\\w*|restauracyjn\\w*|mobiln\\w*|webow\\w*|chmurow\\w*|systemow\\w*|sieciow\\w*|bazodanow\\w*',
@@ -1977,21 +2147,32 @@ function isCueInsideRegisteredPhrase(
   return false;
 }
 
-function unresolvedWorkPlaceSpans(query: string, includePunctuationComparison = false): UnresolvedWorkPlaceSpan[] {
+interface UnresolvedWorkPlaceContext {
+  fullNorm?: string;
+  locations?: ReturnType<typeof matchedLocations>;
+  matchedLocationSpans?: { start: number; end: number }[] | null;
+}
+
+function unresolvedWorkPlaceSpans(
+  query: string,
+  includePunctuationComparison = false,
+  context?: UnresolvedWorkPlaceContext,
+): UnresolvedWorkPlaceSpan[] {
   if (!query) return [];
   if (query.length > MAX_QUERY_LENGTH) {
     throw new ToolInputError(`Input must be at most ${MAX_QUERY_LENGTH} characters.`);
   }
-  const fullNorm = norm(query);
+  const fullNorm = context?.fullNorm ?? norm(query);
   let fullPhraseCandidates: PhraseCandidate[] | undefined;
   const getFullPhraseCandidates = (): PhraseCandidate[] =>
     (fullPhraseCandidates ??= matchingPhraseCandidates(fullNorm));
   const hints: UnresolvedWorkPlaceSpan[] = [];
+  const hintNormKeys = new Set<string>();
   const comparisons = [...query.matchAll(includePunctuationComparison ? PLACE_COMPARISON_PUNCT : PLACE_COMPARISON)];
   function inspect(
     cue: RegExpMatchArray,
     fromComparison = false,
-    precomputed?: { label: string; prefix: string; prefixEndsWithLoc: boolean },
+    precomputed?: { label: string; labelNorm?: string; prefix: string; prefixEndsWithLoc: boolean },
   ) {
     const start = cue.index + cue[0].length;
     const rawTail = query.slice(start);
@@ -2004,7 +2185,7 @@ function unresolvedWorkPlaceSpans(query: string, includePunctuationComparison = 
     const hasGeoQualifier = /^[\p{L}\p{M} -]+,\s*[A-Z]{2}(?=\s|[.,;?!]|$)/u.test(rawTail);
     const explicitLocation = EXPLICIT_LOCATION_CUE.test(cue[0]) || EXPLICIT_LOCATION_PREFIX.test(rawTail) || hasGeoQualifier;
     const label = precomputed ? precomputed.label : workPlacePhrase(rawTail);
-    const labelNorm = norm(label);
+    const labelNorm = precomputed ? (precomputed.labelNorm ??= norm(label)) : norm(label);
     const key = labelNorm.replace(/^(?:calym|calej|calego|caly|the) /, '');
     const prefix = precomputed ? precomputed.prefix : norm(query.slice(0, cue.index));
     const roleCodes = !explicitLocation ? matchedOccupationCodes(prefix) : null;
@@ -2033,14 +2214,23 @@ function unresolvedWorkPlaceSpans(query: string, includePunctuationComparison = 
     ).replace(/^(?:calym|calej|calego|caly|the) /, '');
     if (tailKey !== key && startsWithLocation(tailKey)) return;
     const labelIndex = query.indexOf(label, start);
-    if (!hints.some((hint) => norm(hint.label) === key)) {
+    if (!hintNormKeys.has(key)) {
+      hintNormKeys.add(labelNorm);
       hints.push({ label, start: labelIndex, end: labelIndex >= 0 ? labelIndex + label.length : start });
     }
   }
   for (const cue of query.matchAll(PLACE_CUE)) inspect(cue);
-  const matchedLocationSpans = comparisons.length
-    ? (rawSpansForMatches(query, fullNorm, matchedLocations(fullNorm)) ?? [])
-    : [];
+  let matchedLocationSpans: { start: number; end: number }[] = [];
+  if (comparisons.length) {
+    if (context?.matchedLocationSpans !== undefined) {
+      matchedLocationSpans = context.matchedLocationSpans ?? [];
+    } else {
+      const locations = context?.locations ?? matchedLocations(fullNorm);
+      matchedLocationSpans = locations.length
+        ? (rawSpansForMatches(query, fullNorm, locations) ?? [])
+        : [];
+    }
+  }
   for (const cue of comparisons) {
     const cueStart = cue.index;
     const cueEnd = cueStart + cue[0].length;
@@ -2050,21 +2240,35 @@ function unresolvedWorkPlaceSpans(query: string, includePunctuationComparison = 
     const left = query.slice(0, cue.index).trimEnd();
     const prefix = norm(left);
     const prefixEndsWithLoc = endsWithLocation(prefix);
-    inspect(cue, true, { label, prefix, prefixEndsWithLoc });
+    const precomputed: { label: string; labelNorm?: string; prefix: string; prefixEndsWithLoc: boolean } = {
+      label,
+      prefix,
+      prefixEndsWithLoc,
+    };
+    inspect(cue, true, precomputed);
     // A bare proper name on the left of a comparison can inherit the location cue.
-    const barePlace = /(?:^|\s)(\p{L}[\p{L}\p{M}]+(?:-\p{L}[\p{L}\p{M}]+)?)$/u.exec(left)?.[1];
-    if (!barePlace || prefixEndsWithLoc) continue;
-    const right = norm(label);
+    if (prefixEndsWithLoc) continue;
+    let barePlace: string | undefined;
+    for (const [rx, isMultiWord] of TRAILING_PLACE_RXS) {
+      const candidate = rx.exec(left)?.[1];
+      if (!candidate) continue;
+      if (isMultiWord && !isKnownUnmappedPlace(norm(candidate))) continue;
+      barePlace = candidate;
+      break;
+    }
+    if (!barePlace) continue;
+    const right = precomputed.labelNorm ?? norm(label);
     if (!startsWithLocation(right)
       || isEmployerPlace(employerTail(left, left.length - barePlace.length))) continue;
     const key = norm(barePlace);
     // "Nowa Huta, Kraków" is a district with its city.
     if (PUNCT_COMPARISON_CUE.test(cue[0]) && !isKnownUnmappedPlace(key)) continue;
     const roleBefore = prefix.endsWith(' ' + key) && endsWithPhrase(prefix.slice(0, -(key.length + 1)), key);
-    if ((roleBefore || /^\p{Lu}/u.test(barePlace)) && !isNonPlaceContext(key, barePlace) && !isPayOrQueryWord(key)
+    if ((roleBefore || /^\p{Lu}/u.test(barePlace) || isKnownUnmappedPlace(key)) && !isNonPlaceContext(key, barePlace) && !isPayOrQueryWord(key)
       && !isLevelOrTitleWord(key)
       && !endsWithPhrase(prefix)
-      && !hints.some(({ label }) => norm(label) === key)) {
+      && !hintNormKeys.has(key)) {
+      hintNormKeys.add(key);
       hints.push({ label: barePlace, start: left.length - barePlace.length, end: left.length });
     }
   }
@@ -2092,8 +2296,9 @@ function unresolvedWorkPlaceSpans(query: string, includePunctuationComparison = 
         && !startsWithPhrase(key)
         && !sharesRoleCode
         && !isEmployerPlace(employerTail(query, paren.index))
-        && !hints.some((hint) => norm(hint.label) === key)) {
+        && !hintNormKeys.has(key)) {
         const labelIndex = query.indexOf(label, paren.index);
+        hintNormKeys.add(key);
         hints.push({
           label,
           start: labelIndex,
@@ -2105,39 +2310,39 @@ function unresolvedWorkPlaceSpans(query: string, includePunctuationComparison = 
   if (!hints.length) {
     // A standalone name after or before a known job title can be a place in a terse query.
     const shortQuery = query.split(/[,;]\s*(?=(?:firma|pracodawca|klient|siedziba|company|employer|client|headquarters)\b)/iu, 1)[0].replace(/[?!.\s]+$/u, '');
-    const tail = /(?:^|\s)(\p{L}[\p{L}\p{M}]+(?:-\p{L}[\p{L}\p{M}]+)?)$/u.exec(shortQuery)?.[1];
-    if (tail) {
-      const prefix = norm(shortQuery.slice(0, -tail.length));
+    const shortNormValue = shortQuery === query ? fullNorm : undefined;
+    for (const [rx, isMultiWord] of TRAILING_PLACE_RXS) {
+      const tail = rx.exec(shortQuery)?.[1];
+      if (!tail) continue;
       const key = norm(tail);
+      if (isMultiWord && !isKnownUnmappedPlace(key)) continue;
+      const prefix = norm(shortQuery.slice(0, -tail.length));
       const roleBefore = endsWithPhrase(prefix, key);
-      if (roleBefore) {
-        const roleCodes = endsWithPhraseCodes(prefix);
-        const { phraseSet, phraseCodes } = getPhraseIndex();
-        const isDomainGatedToken = BARE_ACRONYM_DOMAINS.has(key)
-          || IT_TECH_TERMS.test(key) || BIZ_TECH_TERMS.test(key) || CAD_TECH_TERMS.test(key);
-        const isKnownRoleToken = !isDomainGatedToken
-          && (phraseSet.has(key) || phraseCodes.has(key))
-          && !isKnownUnmappedPlace(key);
-        if (!isNonPlaceContext(key, tail) && !isTechContextForRole(key, roleCodes)
-          && !isPayOrQueryWord(key) && !isBareNonPlaceToken(tail, key, roleCodes)
-          && !matchedLocations(key).length
-          && !isLevelOrTitleWord(key)
-          && !isKnownRoleToken
-          && !matchesMultiWordPhraseEndingWith(shortQuery, key)) {
-          hints.push({ label: tail, start: shortQuery.length - tail.length, end: shortQuery.length });
-        }
+      if (!roleBefore) continue;
+      const roleCodes = endsWithPhraseCodes(prefix);
+      const { phraseSet, phraseCodes } = getPhraseIndex();
+      const isDomainGatedToken = BARE_ACRONYM_DOMAINS.has(key)
+        || IT_TECH_TERMS.test(key) || BIZ_TECH_TERMS.test(key) || CAD_TECH_TERMS.test(key);
+      const isKnownRoleToken = !isDomainGatedToken
+        && (phraseSet.has(key) || phraseCodes.has(key))
+        && !isKnownUnmappedPlace(key);
+      if (!isNonPlaceContext(key, tail) && !isTechContextForRole(key, roleCodes)
+        && !isPayOrQueryWord(key) && !isBareNonPlaceToken(tail, key, roleCodes)
+        && !matchedLocations(key).length
+        && !isLevelOrTitleWord(key)
+        && !isKnownRoleToken
+        && !matchesMultiWordPhraseEndingWith(shortQuery, key, shortNormValue)) {
+        hints.push({ label: tail, start: shortQuery.length - tail.length, end: shortQuery.length });
+        break;
       }
     }
     if (!hints.length) {
       // Sentence-initial capitalization is not a proper-noun signal, so a leading token before
       // a role only counts as an unresolved place when it matches a positive known-place signal.
-      const shortNorm = norm(shortQuery);
+      const shortNorm = shortNormValue ?? norm(shortQuery);
       if (!startsWithPhrase(shortNorm)) {
-        const leadingCandidates = [
-          /^(\p{L}[\p{L}\p{M}]+(?:-\p{L}[\p{L}\p{M}]+)?\s+\p{L}[\p{L}\p{M}]+(?:-\p{L}[\p{L}\p{M}]+)?)\s+(.+)$/u.exec(shortQuery),
-          /^(\p{L}[\p{L}\p{M}]+(?:-\p{L}[\p{L}\p{M}]+)?)\s+(.+)$/u.exec(shortQuery),
-        ];
-        for (const leadMatch of leadingCandidates) {
+        for (const leadRx of LEADING_PLACE_RXS) {
+          const leadMatch = leadRx.exec(shortQuery);
           if (!leadMatch) continue;
           const [, head, rest] = leadMatch;
           const key = norm(head);
@@ -2157,8 +2362,8 @@ function unresolvedWorkPlaceSpans(query: string, includePunctuationComparison = 
   return hints;
 }
 
-function unresolvedWorkPlaces(query: string): string[] {
-  return unresolvedWorkPlaceSpans(query).map(({ label }) => label);
+function unresolvedWorkPlaces(query: string, context?: UnresolvedWorkPlaceContext): string[] {
+  return unresolvedWorkPlaceSpans(query, false, context).map(({ label }) => label);
 }
 
 // English/international alias tokens present in ALIASES/UNIFORMED_PHRASES/OFFICIAL_PHRASES
@@ -2297,6 +2502,23 @@ function getFuzzyCandidates(): FuzzyCandidate[] {
         code: null,
         roleSlug: cand.roleSlug,
         tokens: [cand.phrase],
+        bonus: 0.75,
+      });
+    } else if (
+      cand.kind === 'gus' &&
+      cand.roleSlug &&
+      cand.priority === 2 &&
+      !cand.fromRolePhrases &&
+      !cand.phrase.includes('-') &&
+      cand.code &&
+      byCode.has(cand.code)
+    ) {
+      fuzzyCandidates.push({
+        kind: 'gus',
+        key: `gus:${cand.code}`,
+        code: cand.code,
+        roleSlug: cand.roleSlug,
+        tokens: cand.phrase.split(' '),
         bonus: 0.75,
       });
     }
@@ -2504,9 +2726,12 @@ function isPrecededByGenitiveHeadNoun(text: string, phrase: string): boolean {
 }
 
 // Following qualifiers that change the occupation meaning of a ROLE_PHRASES entry
-// (e.g. "architekta wnętrz" is an interior designer, not the licensed building architect page).
+// (e.g. "architekta wnętrz" is an interior designer, not the licensed building architect page,
+// and "nauczyciele akademiccy" are university professors in GUS group 231, not school teachers).
 const ROLE_PHRASE_FOLLOWING_DISQUALIFIERS: Record<string, RegExp> = {
   architekt: /^wnetrz\b/,
+  nauczyciel: /^akademic(?:k\w*|cy)\b/,
+  lekarz: /^(?:weterynarii|dentyst\w*)\b/,
 };
 
 function isFollowedByRoleDisqualifier(text: string, roleSlug: string | null, phrase: string): boolean {
@@ -2617,22 +2842,39 @@ function suggestCodes(raw: string, maxCount = 5, fullNormalized?: string): Fuzzy
     const tokens = candidate.tokens;
     const tokenCount = tokens.length;
     let sc = 0;
+    let matchedWords = 0;
     let matchedFirstToken = false;
+    const matchedTokenIds = new Set();
+    const isCanonicalRole = !isStatutory && candidate.roleSlug !== null;
     for (let wi = 0; wi < wordCount; wi++) {
       const w = words[wi];
       if (isStatutory && hasStatutoryDisqualifier(disqualifierText, w, candidate.roleSlug)) continue;
+      if (
+        isCanonicalRole &&
+        (isFollowedByRoleDisqualifier(disqualifierText, candidate.roleSlug, w) ||
+          isPrecededByGenitiveHeadNoun(disqualifierText, w))
+      ) continue;
       let bestWordScore = 0;
+      let bestToken = -1;
       for (let ti = 0; ti < tokenCount; ti++) {
         const s = isStatutory ? nearStatutory(w, tokens[ti]) : near(w, tokens[ti]);
         if (s > 0 && ti === 0) matchedFirstToken = true;
         if (s > bestWordScore) {
           bestWordScore = s;
+          bestToken = ti;
           if (s === 2) break;
         }
+      }
+      if (bestWordScore > 0) {
+        matchedWords++;
+        matchedTokenIds.add(bestToken);
       }
       sc += bestWordScore;
     }
     if (!sc) continue;
+    // Canonical role fuzzy candidates require every query word to match so multi-word
+    // non-role queries (e.g. "hydraulika siłowa", "nauczyciele akademiccy") do not promote a roleSlug.
+    if (isCanonicalRole && (matchedWords < wordCount || matchedTokenIds.size < tokenCount)) continue;
     // Guard against multi-word subordinate aliases (e.g. "asystent nauczyciela",
     // "pomocnik kucharza") outranking a single-word primary role when the query
     // contains only the inflected role noun.
@@ -2694,7 +2936,11 @@ function resolveRegionSlug(input: unknown): string {
   const qualifierMatches = nonPoland.filter(({ phrase }) => regionQualifierPhrases.has(phrase));
   const uniqueRegions = collapseMazoviaRegions(nonPoland.map(({ region }) => region));
   const uniqueCities = new Set(cityMatches.map(({ name }) => name));
-  const hasMultipleRegions = uniqueRegions.size > 1 || uniqueCities.size > 1 || comparisonLocations(n, locations, trimmed).length > 1;
+  let matchedLocationSpans: { start: number; end: number }[] | null | undefined;
+  const hasMultipleRegions = uniqueRegions.size > 1 || uniqueCities.size > 1
+    || comparisonLocations(n, locations, trimmed, (spans) => {
+      matchedLocationSpans = spans;
+    }).length > 1;
   if (!hasMultipleRegions && detected.phrase && detected.index >= 0 && cityMatches.length <= 1 && qualifierMatches.length <= 1) {
     const kept = nonPoland.length
       ? nonPoland
@@ -2721,7 +2967,7 @@ function resolveRegionSlug(input: unknown): string {
       }
     }
   }
-  if (unresolvedWorkPlaces(trimmed).length) {
+  if (unresolvedWorkPlaces(trimmed, { fullNorm: n, locations, matchedLocationSpans }).length) {
     throw new ToolInputError('Could not resolve every work location. Use find_occupation to clarify the place before requesting pay.');
   }
   if (hasMultipleRegions) {
@@ -2846,8 +3092,17 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
   if (declaredCountry && !['polska', 'poland', 'nie wiem', 'brak', 'unknown'].includes(norm(declaredCountry)) && !foreignPlaces.length) {
     foreignPlaces.push(declaredCountry);
   }
-  const compared = comparisonLocations(qNorm, locations, query);
-  const unknownPlaceSpans = foreignPlaces.length || detectedRegion === null ? [] : unresolvedWorkPlaceSpans(query, true);
+  let matchedLocationSpans: { start: number; end: number }[] | null | undefined;
+  const compared = comparisonLocations(qNorm, locations, query, (spans) => {
+    matchedLocationSpans = spans;
+  });
+  const unknownPlaceSpans = foreignPlaces.length || detectedRegion === null
+    ? []
+    : unresolvedWorkPlaceSpans(query, true, {
+        fullNorm: qNorm,
+        locations,
+        matchedLocationSpans,
+      });
   const unknownPlaces = unknownPlaceSpans.map(({ label }) => label);
   const { regionQualifierPhrases, regionAliases } = getRegionIndex();
   const hasComparisonCue = compared.length > 1 || [...query.matchAll(PLACE_COMPARISON_PUNCT)].some((cue) => {
@@ -2871,18 +3126,35 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
     return /(?:^|\s)(?:miescie|miasto|miasta|miejscowosci|miejscowosc|wsi|wies|gminie|gminy|gmina|powiecie|powiatu|powiat|city of|the city of|the region of)\s+$/.test(beforeNorm)
       || /(?:^|[\s,(])(?:miejsce pracy|miasto|work location|city)\s*:\s*$/iu.test(beforeRaw);
   })();
-  // "na Krzykach we Wrocławiu" or "we Wrocławiu na Krzykach": a district directly paired with its city.
-  // Any other unknown place next to a known city ("w Pcimiu, pracodawca Kraków", "w Krakowie, w Pcimiu") still needs a question.
+  // "na Krzykach we Wrocławiu", "we Wrocławiu na Krzykach", or "w Warszawie w Śródmieściu": a district directly paired with its city.
+  // Any punctuated or conjunction-separated list ("w Pcimiu, pracodawca Kraków", "w Krakowie, w Pcimiu") still needs a question.
   const isDistrictOfKnownCity = (): boolean => {
-    const unknownSpan = resolveUnknownPlaceSpan(query, qNorm, unknownPlaceSpans[0]);
+    const rawUnknown = unknownPlaceSpans[0];
+    const unknownSpan = resolveUnknownPlaceSpan(query, qNorm, rawUnknown);
     // "w Pcimiu a w Krakowie" names two places, so the trailing conjunction rules out a district.
-    if (!unknownSpan || /\sa$/.test(unknownSpan.phrase)) return false;
+    if (!unknownSpan || !rawUnknown || rawUnknown.start < 0 || /\sa$/.test(unknownSpan.phrase)) return false;
+    const rawLocationSpans = rawSpansForMatches(query, qNorm, locations);
+    if (!rawLocationSpans) return false;
     const unknownEnd = unknownSpan.index + unknownSpan.phrase.length;
-    return locations.some(({ index, phrase, region }) => {
+    return locations.some(({ index, phrase, region }, locIdx) => {
       if (region === 'polska' || regionQualifierPhrases.has(phrase)) return false;
-      if (index > unknownEnd && /^\s+(?:we?|in)\s+$/.test(qNorm.slice(unknownEnd, index))) return true;
+      const rawCity = rawLocationSpans[locIdx];
+      if (!rawCity) return false;
+      if (
+        index > unknownEnd
+        && /^\s+(?:we?|in)\s+$/.test(qNorm.slice(unknownEnd, index))
+        && rawCity.start > rawUnknown.end
+        && /^\s+(?:we?|in)\s+$/iu.test(query.slice(rawUnknown.end, rawCity.start))
+      ) return true;
       const cityEnd = index + phrase.length;
-      return cityEnd < unknownSpan.index && /^\s+na\s+$/.test(qNorm.slice(cityEnd, unknownSpan.index));
+      const gapNorm = qNorm.slice(cityEnd, unknownSpan.index);
+      const gapRaw = query.slice(rawCity.end, rawUnknown.start);
+      if (!(cityEnd < unknownSpan.index && rawCity.end < rawUnknown.start)) return false;
+      if (/^\s+na\s+$/.test(gapNorm) && /^\s+na\s+$/iu.test(gapRaw)) return true;
+      // "w Warszawie w Śródmieściu" jest dzielnicą; "w Warszawie w Pcimiu" zostaje pytaniem o miejsce.
+      return /^\s+(?:we?)\s+$/.test(gapNorm)
+        && /^\s+(?:we?)\s+$/iu.test(gapRaw)
+        && /^(?:mokotow|krzyk|srodmiesc|prag|wol[aeiy]|ochoci|ochot[aey]|zoliborz|ursynow|bemow|bialolek|targowk|rembertow|wilanow|ursus|wloch|wrzeszcz|podgorz|nowej? huc|nowa huta)/.test(unknownSpan.phrase);
     });
   };
   const explicitBroaderScope = !hasComparisonCue && unknownPlaces.length === 1 && (
@@ -3181,15 +3453,16 @@ export function searchOccupations(rawArgs: Record<string, unknown>): McpToolEnve
       }
       const g = suggestion.code ? byCode.get(suggestion.code) : undefined;
       if (!g) continue;
+      const role = suggestion.roleSlug ? rolesBySlug.get(suggestion.roleSlug) ?? null : null;
       pushMatch({
         kind: 'gus',
         code: g.c,
         groupName: g.n,
-        roleSlug: null,
-        roleName: null,
-        relatedCodes: [],
+        roleSlug: role?.slug ?? null,
+        roleName: role?.name ?? null,
+        relatedCodes: role?.extra ?? [],
         matchQuality: 'fuzzy',
-        url: gusGroupUrl(g.c, g.n),
+        url: role ? `/zarobki/${role.slug}/` : gusGroupUrl(g.c, g.n),
       });
     }
   }

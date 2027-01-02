@@ -20,7 +20,8 @@ const { default: worker } = await import('../mcp/src/index.ts');
 const { TOOLS } = await import('../mcp/src/tools.ts');
 const { ENTITLEMENT_PATHS } = await import('../mcp/src/entitlements.ts');
 const { getCurrentRatesYear } = await import('../mcp/src/envelope.ts');
-const { workYear } = await import('../src/lib/calendar.ts');
+const { holidayDates, holidays, workYear } = await import('../src/lib/calendar.ts');
+const { parseIsoDateUtc } = await import('../src/lib/wypowiedzenie.ts');
 const { nightRates } = await import('../src/lib/night.ts');
 const { S } = await import('../src/data/sources.ts');
 
@@ -167,6 +168,17 @@ test('notice period: service thresholds, trial contracts, agreement and shorteni
   const gaps = { ...permanent, startedOn: '2026-12-01', deliveredOn: '2027-01-02', priorPeriods: [{ from: '2026-01-01', to: '2026-05-15' }] };
   await fails('calculate_notice_period', gaps, /true or false in servedSixMonths/);
   assert.equal((await notice({ ...gaps, servedSixMonths: false })).noticePeriod, '2 weeks');
+  // Lata 0–99 nie mogą przejść przez Date.UTC: staż 0099-01-01–0099-06-30 ma dać ten sam okres co 2026.
+  const year99 = await notice({
+    ...permanent, startedOn: '2027-01-02', deliveredOn: '2027-01-02',
+    priorPeriods: [{ from: '0099-01-01', to: '0099-06-30', kind: 'employment' }],
+  });
+  const year2026 = await notice({
+    ...permanent, startedOn: '2027-01-02', deliveredOn: '2027-01-02',
+    priorPeriods: [{ from: '2026-01-01', to: '2026-06-30', kind: 'employment' }],
+  });
+  assert.equal(year99.noticePeriod, year2026.noticePeriod);
+  assert.equal(year99.noticePeriod, '1 month');
   await fails('calculate_notice_period', { ...permanent, deliveredOn: '2027-01-02' }, /startedOn/);
   await fails('calculate_notice_period', { ...permanent, deliveredOn: '2027-02-30', startedOn: '2026-01-01' }, /valid date from 2025/);
   await fails('calculate_notice_period', { ...gaps, priorPeriods: [{ from: 'x', to: '2026-01-01' }] }, /from of priorPeriods\[0\]/);
@@ -200,6 +212,67 @@ test('notice period: service thresholds, trial contracts, agreement and shorteni
   await fails('calculate_notice_period', { ...gaps, priorPeriods: [{ from: '2026-02-30', to: '2026-03-01' }] }, /from of priorPeriods\[0\]/);
   await fails('calculate_notice_period', { ...gaps, priorPeriods: [{ from: '2026-01-01', to: '2026-02-30' }] }, /to of priorPeriods\[0\]/);
   await fails('calculate_notice_period', { ...gaps, priorPeriods: [{ from: '2026-05-01', to: '2026-01-01' }] }, /to of priorPeriods\[0\]/);
+});
+
+test('notice period optimizations: O(1) month boundaries, cached holidays, and single-pass date validation', async () => {
+  const notice = async (args) => (await ok('calculate_notice_period', args)).data;
+  const DAY = 86400000;
+  const isoStr = (t) => new Date(t).toISOString().slice(0, 10);
+
+  // Month-end boundaries (28, 29, 30, 31) and leap years
+  subset(await notice({ contract: 'permanent', startedOn: '2027-08-31', deliveredOn: '2028-02-10' }), { noticePeriod: '2 weeks', contractEndsOn: '2028-02-26' });
+  subset(await notice({ contract: 'permanent', startedOn: '2027-08-31', deliveredOn: '2028-02-14' }), { noticePeriod: '1 month', contractEndsOn: '2028-03-31' });
+  subset(await notice({ contract: 'permanent', startedOn: '2027-03-01', deliveredOn: '2028-01-31' }), { noticePeriod: '1 month', contractEndsOn: '2028-02-29' });
+  subset(await notice({ contract: 'permanent', startedOn: '2025-01-31', deliveredOn: '2025-07-10' }), { noticePeriod: '2 weeks', contractEndsOn: '2025-07-26' });
+  subset(await notice({ contract: 'permanent', startedOn: '2025-01-31', deliveredOn: '2025-07-14' }), { noticePeriod: '1 month', contractEndsOn: '2025-08-31' });
+
+  // Multi-span histories with 20 prior periods (early exit at 36 months and 6 months)
+  const makePrior = (startYear, spanDays, gapDays) => {
+    let t = Date.UTC(startYear, 0, 31);
+    return Array.from({ length: 20 }, (_, i) => {
+      const p = { from: isoStr(t), to: isoStr(t + (spanDays - 1) * DAY), kind: i % 2 === 0 ? 'employment' : 'services' };
+      t += (spanDays + gapDays) * DAY;
+      return p;
+    });
+  };
+  subset(await notice({
+    contract: 'permanent',
+    startedOn: '2026-12-01',
+    deliveredOn: '2027-01-04',
+    priorPeriods: makePrior(2019, 65, 30),
+  }), { noticePeriod: '3 months', contractEndsOn: '2027-04-30' });
+  subset(await notice({
+    contract: 'permanent',
+    startedOn: '2026-12-01',
+    deliveredOn: '2027-01-04',
+    priorPeriods: makePrior(2023, 15, 30),
+  }), { noticePeriod: '1 month', contractEndsOn: '2027-02-28' });
+
+  // Cached holiday sets are reused for 2025..2100, immutable against holidays() mutations, and bounded
+  const cached2026 = holidayDates(2026);
+  assert.equal(holidayDates(2026), cached2026);
+  const copy2026 = holidays(2026);
+  copy2026[0].date = '1999-01-01';
+  copy2026.push({ date: '2026-07-07', name: 'Fake', dow: 2 });
+  assert.equal(holidays(2026)[0].date, '2026-01-01');
+  assert.equal(holidayDates(2026).has('2026-07-07'), false);
+  assert.notEqual(holidayDates(2024), holidayDates(2024));
+  assert.notEqual(holidayDates(2101), holidayDates(2101));
+
+  // Short trial notices across year boundaries, Dec 24-26, and Easter holidays
+  subset(await notice({ contract: 'trial', trialLength: 'up_to_2_weeks', deliveredOn: '2026-12-30', contractEndsOn: '2027-01-10' }), { noticePeriod: '3 working days', contractEndsOn: '2027-01-04' });
+  subset(await notice({ contract: 'trial', trialLength: 'up_to_2_weeks', deliveredOn: '2099-12-30', contractEndsOn: '2100-01-10' }), { noticePeriod: '3 working days', contractEndsOn: '2100-01-04' });
+  subset(await notice({ contract: 'trial', trialLength: 'up_to_2_weeks', deliveredOn: '2026-04-03', contractEndsOn: '2026-04-15' }), { noticePeriod: '3 working days', contractEndsOn: '2026-04-08' });
+
+  // Single-pass ISO date validation catches calendar rollovers and preserves exact error messages
+  assert.equal(parseIsoDateUtc('2024-02-29'), Date.UTC(2024, 1, 29));
+  assert.ok(Number.isNaN(parseIsoDateUtc('2026-02-29')));
+  assert.ok(Number.isNaN(parseIsoDateUtc('2027-02-30')));
+  assert.ok(Number.isNaN(parseIsoDateUtc('2100-02-29')));
+  assert.ok(Number.isNaN(parseIsoDateUtc('2026-04-31')));
+  await fails('calculate_notice_period', { contract: 'permanent', deliveredOn: '2026-02-29', startedOn: '2025-01-01' }, /valid date from 2025 to 2099/);
+  await fails('calculate_notice_period', { contract: 'permanent', deliveredOn: '2027-01-04', startedOn: '2026-04-31' }, /startedOn \(YYYY-MM-DD\)/);
+  await fails('calculate_notice_period', { contract: 'permanent', deliveredOn: '2027-01-04', startedOn: '2026-01-01', priorPeriods: [{ from: '2025-01-01', to: '2025-06-01', kind: 'invalid' }] }, /priorPeriods\[0\]\.kind/);
 });
 
 test('severance: statutory months, the cap and senior relief', async () => {
