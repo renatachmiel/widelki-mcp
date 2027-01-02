@@ -87,11 +87,13 @@ const OFFICIAL_GUS_HINTS: Record<string, string> = {
 export function norm(raw: string): string {
   return String(raw || '')
     .toLowerCase()
+    .replace(/(?<![\p{L}\p{N}])(?:ś|s\u0301)r\.(?=\s|$|[^\p{L}\p{N}])/gu, 'srednia')
     .replace(/ł/g, 'l')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/(?<=[a-z0-9])[\u2010-\u2015\u2212](?=[a-z0-9])/g, '-')
     .replace(/[^a-z0-9+#.&/ -]+/g, ' ')
+    .replace(/(?<![a-z0-9.])sr\.(?=\s+(?:pensj|zarobk|wynagrodzen|plac|stawk|krajow)[a-z]*\b)/g, 'srednia')
     .replace(/\.(?=\s|$)/g, '')
     .replace(/\s+/g, ' ')
     .trim();
