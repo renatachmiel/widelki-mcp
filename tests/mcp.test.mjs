@@ -7342,3 +7342,70 @@ test('Warsaw Praga qualifiers and city-before-district queries resolve cleanly w
     assert.equal(envelope.data.matches[0]?.roleSlug, 'programista', query);
   }
 });
+
+test('find_occupation disambiguates Polish average abbreviations śr. and pay-context sr. from English senior sr', async () => {
+  // 1. Polish occupation queries with śr. or pay-context sr. keep level: "typical".
+  for (const [query, expectedRoleSlug] of [
+    ['śr. pensja programisty', 'programista'],
+    ['sr. pensja nauczyciela', 'nauczyciel'],
+    ['śr. wynagrodzenie lekarza', 'lekarz'],
+    ['Śr. stawka programisty', 'programista'],
+    ['sr. zarobki lekarza', 'lekarz'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, undefined, query);
+    assert.equal(envelope.data.detectedContext.level, 'typical', query);
+    assert.ok(envelope.data.matches.length > 0, query);
+    assert.equal(envelope.data.matches[0]?.roleSlug, expectedRoleSlug, query);
+  }
+
+  // 2. National and regional average queries with śr. or pay-context sr. route to regional_pay.
+  for (const [query, expectedPath] of [
+    ['śr. wynagrodzenie w Polsce', '/srednia-krajowa/'],
+    ['śr. pensja w Warszawie', '/zarobki-w-regionie/warszawa/'],
+    ['śr. płaca w Krakowie', '/zarobki-w-regionie/krakow/'],
+    ['sr. wynagrodzenie w Polsce', '/srednia-krajowa/'],
+    ['sr. krajowa', '/srednia-krajowa/'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, 'regional_pay', query);
+    assert.equal(envelope.data.detectedContext.level, 'typical', query);
+    assert.equal(envelope.data.ambiguous, false, query);
+    const parsedUrl = new URL(envelope.url);
+    assert.equal(parsedUrl.pathname + parsedUrl.hash, expectedPath, query);
+  }
+
+  // 3. English seniority controls keep level: "senior".
+  for (const [query, expectedRegion, expectedMatch] of [
+    ['sr software engineer', 'polska', { roleSlug: 'programista' }],
+    ['sr. java developer', 'polska', { code: '251' }],
+    ['sr developer Warszawa', 'warszawa', { roleSlug: 'programista' }],
+    ['sr. developer pensja', 'polska', { roleSlug: 'programista' }],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, undefined, query);
+    assert.equal(envelope.data.detectedContext.level, 'senior', query);
+    assert.equal(envelope.data.detectedContext.region, expectedRegion, query);
+    assert.ok(envelope.data.matches.length > 0, query);
+    if (expectedMatch.roleSlug) {
+      assert.equal(envelope.data.matches[0]?.roleSlug, expectedMatch.roleSlug, query);
+    } else {
+      assert.equal(envelope.data.matches[0]?.code, expectedMatch.code, query);
+    }
+  }
+
+  // 4. Token boundaries keep Polish place names like Środa Śląska unaffected.
+  {
+    const query = 'programista Środa Śląska';
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, undefined, query);
+    assert.equal(envelope.data.detectedContext.level, 'typical', query);
+    assert.equal(envelope.data.detectedContext.region, 'dolnośląskie', query);
+    assert.ok(envelope.data.matches.length > 0, query);
+    assert.equal(envelope.data.matches[0]?.roleSlug, 'programista', query);
+  }
+});
