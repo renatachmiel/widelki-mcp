@@ -1371,6 +1371,7 @@ function matchedLocations(query: string) {
   const scope = matchMazoviaScope(query);
   const scopeStart = scope?.match.index ?? -1;
   const scopeEnd = scopeStart + (scope?.match[0].length ?? 0);
+  const unmappedSpans = unmappedMultiwordPlaceSpans(query);
   const locations: { name: string; region: string; phrase: string; index: number }[] = [];
   let cursor = 0;
   REGION_TOKEN_G.lastIndex = 0;
@@ -1388,7 +1389,8 @@ function matchedLocations(query: string) {
       if (end < query.length && WORD_CHAR.test(query[end])) continue;
       if ((phrase === 'pile' || phrase === 'krosnie') && /(?:^|\s)(?:na|przy)\s$/.test(query.slice(0, index))) continue;
       cursor = end;
-      if ((end <= scopeStart || index >= scopeEnd) && !isEmployerPlace(query.slice(0, index))) {
+      const inUnmapped = unmappedSpans.some(({ start, end: spanEnd }) => index < spanEnd && end > start);
+      if (!inUnmapped && (end <= scopeStart || index >= scopeEnd) && !isEmployerPlace(query.slice(0, index))) {
         locations.push({
           name: locationNames.get(phrase) ?? phrase,
           region: regionAliases.get(phrase)!,
@@ -1408,6 +1410,7 @@ function matchedLocations(query: string) {
 
 function startsWithLocation(key: string): boolean {
   if (!key) return false;
+  if (unmappedMultiwordPlaceSpans(key).some(({ start }) => start === 0)) return false;
   const { regionAliases, maxRegionWords } = getRegionIndex();
   if (regionAliases.has(key)) return true;
   const scope = matchMazoviaScope(key);
@@ -1430,6 +1433,7 @@ function startsWithLocation(key: string): boolean {
 
 function endsWithLocation(prefix: string): boolean {
   if (!prefix) return false;
+  if (unmappedMultiwordPlaceSpans(prefix).some(({ end }) => end === prefix.length)) return false;
   const { regionAliases, maxRegionWords } = getRegionIndex();
   const scope = matchMazoviaScope(prefix);
   if (scope) {
@@ -1714,7 +1718,7 @@ const EXPLICIT_LOCATION_CUE = /^(?:miejsce pracy|miasto|work location|city)\s*:/
 const EXPLICIT_LOCATION_PREFIX = /^(?:(?:w|we|in|na|z|ze|from)\s+)?(?:(?:mieście|miescie|miasto|miasta|miejscowości|miejscowosci|wsi|gminie|gminy|powiecie|powiatu|woj\.?|województw(?:o|ie|a)|wojewodztw(?:o|ie|a)|city of|the city of|the region of)\s+)/iu;
 // Positive place-name signals for leading, parenthesized, and z/ze/from cues so ordinary qualifiers
 // ("Dobra księgowa", "lekarz (rezydent)", "kierowca z kat. C") are not treated as places.
-const UNMAPPED_POLISH_PLACES = new RegExp('^(?:' + [
+const UNMAPPED_POLISH_PLACE_LINES = [
   'zakopan(?:e|ego|em|emu)|kolobrzeg(?:u|iem|owi)?|czechowic(?:e|ach)?-dziedzic(?:e|ach)?|swinoujsci(?:e|a|u)',
   'sandomierz(?:a|u|em)?|now(?:y|ego|ym) targ(?:u|iem)?|karpacz(?:a|u|em)?|szklarsk(?:a|iej) poreb(?:a|y|ie)',
   'krynic(?:a|y|e)-zdroj(?:u)?|mikolaj(?:ki|ek|kach)|gizyck(?:o|a|u)|mragow(?:o|a|ie)|elk(?:u|iem)?|augustow(?:a|ie|em)?',
@@ -1735,7 +1739,63 @@ const UNMAPPED_POLISH_PLACES = new RegExp('^(?:' + [
   'sochaczew(?:a|ie|em)?|now(?:y|ego|ym) dwor(?:u|ze)? mazowieck(?:i|iego|im)|ostrow(?:a|ie)? wielkopolsk(?:i|iego|im)',
   'srem(?:u|ie|em)?|jarocin(?:a|ie|em)?|swarzedz(?:a|u|em)?|ostrod(?:a|y|zie)|ilaw(?:a|y|ie)|brodnic(?:a|y|e)|chelmn(?:o|a|ie)',
   'limanow(?:a|ej|y)|dabrow(?:a|y|ie)|wloszczow(?:a|ej|y)|ostrow(?:a|ie|u)?|kolbuszow(?:a|ej|y)',
-].join('|') + ')$');
+];
+const UNMAPPED_POLISH_PLACES = new RegExp('^(?:' + UNMAPPED_POLISH_PLACE_LINES.join('|') + ')$');
+
+function splitTopLevelAlternatives(pattern: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < pattern.length; i++) {
+    const ch = pattern[i];
+    if (ch === '\\') {
+      i++;
+      continue;
+    }
+    if (ch === '(') depth++;
+    else if (ch === ')') depth--;
+    else if (ch === '|' && depth === 0) {
+      parts.push(pattern.slice(start, i));
+      start = i + 1;
+    }
+  }
+  parts.push(pattern.slice(start));
+  return parts;
+}
+
+const UNMAPPED_MULTIWORD_PLACE_SPANS = new RegExp(
+  '(?<![a-z0-9_])(?:'
+  + UNMAPPED_POLISH_PLACE_LINES
+    .flatMap(splitTopLevelAlternatives)
+    .filter((entry) => entry.includes(' '))
+    .join('|')
+  + ')(?![a-z0-9_])',
+  'g',
+);
+
+function unmappedMultiwordPlaceSpans(query: string): { start: number; end: number }[] {
+  if (!query.includes(' ')) return [];
+  const spans: { start: number; end: number }[] = [];
+  UNMAPPED_MULTIWORD_PLACE_SPANS.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = UNMAPPED_MULTIWORD_PLACE_SPANS.exec(query)) !== null) {
+    spans.push({ start: match.index, end: match.index + match[0].length });
+  }
+  return spans;
+}
+
+const PLACE_WORD = '\\p{L}[\\p{L}\\p{M}]+(?:-\\p{L}[\\p{L}\\p{M}]+)?';
+const TRAILING_PLACE_RXS: readonly [RegExp, boolean][] = [
+  [new RegExp(`(?:^|\\s)(${PLACE_WORD}\\s+${PLACE_WORD}\\s+${PLACE_WORD})$`, 'u'), true],
+  [new RegExp(`(?:^|\\s)(${PLACE_WORD}\\s+${PLACE_WORD})$`, 'u'), true],
+  [new RegExp(`(?:^|\\s)(${PLACE_WORD})$`, 'u'), false],
+];
+const LEADING_PLACE_RXS: readonly RegExp[] = [
+  new RegExp(`^(${PLACE_WORD}\\s+${PLACE_WORD}\\s+${PLACE_WORD})\\s+(.+)$`, 'u'),
+  new RegExp(`^(${PLACE_WORD}\\s+${PLACE_WORD})\\s+(.+)$`, 'u'),
+  new RegExp(`^(${PLACE_WORD})\\s+(.+)$`, 'u'),
+];
+
 function isKnownUnmappedPlace(key: string): boolean {
   return UNMAPPED_POLISH_PLACES.test(key);
 }
@@ -2052,8 +2112,16 @@ function unresolvedWorkPlaceSpans(query: string, includePunctuationComparison = 
     const prefixEndsWithLoc = endsWithLocation(prefix);
     inspect(cue, true, { label, prefix, prefixEndsWithLoc });
     // A bare proper name on the left of a comparison can inherit the location cue.
-    const barePlace = /(?:^|\s)(\p{L}[\p{L}\p{M}]+(?:-\p{L}[\p{L}\p{M}]+)?)$/u.exec(left)?.[1];
-    if (!barePlace || prefixEndsWithLoc) continue;
+    if (prefixEndsWithLoc) continue;
+    let barePlace: string | undefined;
+    for (const [rx, isMultiWord] of TRAILING_PLACE_RXS) {
+      const candidate = rx.exec(left)?.[1];
+      if (!candidate) continue;
+      if (isMultiWord && !isKnownUnmappedPlace(norm(candidate))) continue;
+      barePlace = candidate;
+      break;
+    }
+    if (!barePlace) continue;
     const right = norm(label);
     if (!startsWithLocation(right)
       || isEmployerPlace(employerTail(left, left.length - barePlace.length))) continue;
@@ -2061,7 +2129,7 @@ function unresolvedWorkPlaceSpans(query: string, includePunctuationComparison = 
     // "Nowa Huta, Kraków" is a district with its city.
     if (PUNCT_COMPARISON_CUE.test(cue[0]) && !isKnownUnmappedPlace(key)) continue;
     const roleBefore = prefix.endsWith(' ' + key) && endsWithPhrase(prefix.slice(0, -(key.length + 1)), key);
-    if ((roleBefore || /^\p{Lu}/u.test(barePlace)) && !isNonPlaceContext(key, barePlace) && !isPayOrQueryWord(key)
+    if ((roleBefore || /^\p{Lu}/u.test(barePlace) || isKnownUnmappedPlace(key)) && !isNonPlaceContext(key, barePlace) && !isPayOrQueryWord(key)
       && !isLevelOrTitleWord(key)
       && !endsWithPhrase(prefix)
       && !hints.some(({ label }) => norm(label) === key)) {
@@ -2105,27 +2173,29 @@ function unresolvedWorkPlaceSpans(query: string, includePunctuationComparison = 
   if (!hints.length) {
     // A standalone name after or before a known job title can be a place in a terse query.
     const shortQuery = query.split(/[,;]\s*(?=(?:firma|pracodawca|klient|siedziba|company|employer|client|headquarters)\b)/iu, 1)[0].replace(/[?!.\s]+$/u, '');
-    const tail = /(?:^|\s)(\p{L}[\p{L}\p{M}]+(?:-\p{L}[\p{L}\p{M}]+)?)$/u.exec(shortQuery)?.[1];
-    if (tail) {
-      const prefix = norm(shortQuery.slice(0, -tail.length));
+    for (const [rx, isMultiWord] of TRAILING_PLACE_RXS) {
+      const tail = rx.exec(shortQuery)?.[1];
+      if (!tail) continue;
       const key = norm(tail);
+      if (isMultiWord && !isKnownUnmappedPlace(key)) continue;
+      const prefix = norm(shortQuery.slice(0, -tail.length));
       const roleBefore = endsWithPhrase(prefix, key);
-      if (roleBefore) {
-        const roleCodes = endsWithPhraseCodes(prefix);
-        const { phraseSet, phraseCodes } = getPhraseIndex();
-        const isDomainGatedToken = BARE_ACRONYM_DOMAINS.has(key)
-          || IT_TECH_TERMS.test(key) || BIZ_TECH_TERMS.test(key) || CAD_TECH_TERMS.test(key);
-        const isKnownRoleToken = !isDomainGatedToken
-          && (phraseSet.has(key) || phraseCodes.has(key))
-          && !isKnownUnmappedPlace(key);
-        if (!isNonPlaceContext(key, tail) && !isTechContextForRole(key, roleCodes)
-          && !isPayOrQueryWord(key) && !isBareNonPlaceToken(tail, key, roleCodes)
-          && !matchedLocations(key).length
-          && !isLevelOrTitleWord(key)
-          && !isKnownRoleToken
-          && !matchesMultiWordPhraseEndingWith(shortQuery, key)) {
-          hints.push({ label: tail, start: shortQuery.length - tail.length, end: shortQuery.length });
-        }
+      if (!roleBefore) continue;
+      const roleCodes = endsWithPhraseCodes(prefix);
+      const { phraseSet, phraseCodes } = getPhraseIndex();
+      const isDomainGatedToken = BARE_ACRONYM_DOMAINS.has(key)
+        || IT_TECH_TERMS.test(key) || BIZ_TECH_TERMS.test(key) || CAD_TECH_TERMS.test(key);
+      const isKnownRoleToken = !isDomainGatedToken
+        && (phraseSet.has(key) || phraseCodes.has(key))
+        && !isKnownUnmappedPlace(key);
+      if (!isNonPlaceContext(key, tail) && !isTechContextForRole(key, roleCodes)
+        && !isPayOrQueryWord(key) && !isBareNonPlaceToken(tail, key, roleCodes)
+        && !matchedLocations(key).length
+        && !isLevelOrTitleWord(key)
+        && !isKnownRoleToken
+        && !matchesMultiWordPhraseEndingWith(shortQuery, key)) {
+        hints.push({ label: tail, start: shortQuery.length - tail.length, end: shortQuery.length });
+        break;
       }
     }
     if (!hints.length) {
@@ -2133,11 +2203,8 @@ function unresolvedWorkPlaceSpans(query: string, includePunctuationComparison = 
       // a role only counts as an unresolved place when it matches a positive known-place signal.
       const shortNorm = norm(shortQuery);
       if (!startsWithPhrase(shortNorm)) {
-        const leadingCandidates = [
-          /^(\p{L}[\p{L}\p{M}]+(?:-\p{L}[\p{L}\p{M}]+)?\s+\p{L}[\p{L}\p{M}]+(?:-\p{L}[\p{L}\p{M}]+)?)\s+(.+)$/u.exec(shortQuery),
-          /^(\p{L}[\p{L}\p{M}]+(?:-\p{L}[\p{L}\p{M}]+)?)\s+(.+)$/u.exec(shortQuery),
-        ];
-        for (const leadMatch of leadingCandidates) {
+        for (const leadRx of LEADING_PLACE_RXS) {
+          const leadMatch = leadRx.exec(shortQuery);
           if (!leadMatch) continue;
           const [, head, rest] = leadMatch;
           const key = norm(head);

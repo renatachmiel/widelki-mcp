@@ -7342,3 +7342,140 @@ test('Warsaw Praga qualifiers and city-before-district queries resolve cleanly w
     assert.equal(envelope.data.matches[0]?.roleSlug, 'programista', query);
   }
 });
+
+test('find_occupation masks voivodeship tokens inside unmapped multi-word cities and extracts trailing, leading, and comparison spans', async () => {
+  // 1. Trailing 2-word and 3-word unmapped Polish cities after a role return clarify_region with no spurious voivodeship.
+  for (const [query, expectedLabel] of [
+    ['programista Stalowa Wola', 'Stalowa Wola'],
+    ['programista stalowa wola', 'stalowa wola'],
+    ['programista Nowy Targ', 'Nowy Targ'],
+    ['programista Dąbrowa Górnicza', 'Dąbrowa Górnicza'],
+    ['programista Szklarska Poręba', 'Szklarska Poręba'],
+    ['programista Nowa Sól', 'Nowa Sól'],
+    ['programista Zduńska Wola', 'Zduńska Wola'],
+    ['programista Tarnowskie Góry', 'Tarnowskie Góry'],
+    ['programista Starogard Gdański', 'Starogard Gdański'],
+    ['programista Ruda Śląska', 'Ruda Śląska'],
+    ['programista Siemianowice Śląskie', 'Siemianowice Śląskie'],
+    ['programista Biała Podlaska', 'Biała Podlaska'],
+    ['programista Tomaszów Mazowiecki', 'Tomaszów Mazowiecki'],
+    ['programista Ostrowiec Świętokrzyski', 'Ostrowiec Świętokrzyski'],
+    ['programista Mińsk Mazowiecki', 'Mińsk Mazowiecki'],
+    ['programista Ostrów Wielkopolski', 'Ostrów Wielkopolski'],
+    ['programista Nowy Dwór Mazowiecki', 'Nowy Dwór Mazowiecki'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, 'clarify_region', query);
+    assert.equal(envelope.data.detectedContext.region, null, query);
+    assert.equal(envelope.data.ambiguous, true, query);
+    assert.equal(envelope.data.locations, undefined, query);
+    assert.deepEqual(envelope.data.matches, [], query);
+    assert.deepEqual(envelope.nextSteps, [], query);
+    assert.ok(envelope.explanation.includes(expectedLabel), query);
+  }
+
+  // 2. Leading 3-word and 2-word unmapped Polish cities (including voivodeship-adjective cities) return clarify_region.
+  for (const [query, expectedLabel] of [
+    ['Nowy Dwór Mazowiecki programista', 'Nowy Dwór Mazowiecki'],
+    ['Ostrów Wielkopolski programista', 'Ostrów Wielkopolski'],
+    ['Tomaszów Mazowiecki programista', 'Tomaszów Mazowiecki'],
+    ['Mińsk Mazowiecki programista', 'Mińsk Mazowiecki'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, 'clarify_region', query);
+    assert.equal(envelope.data.detectedContext.region, null, query);
+    assert.equal(envelope.data.ambiguous, true, query);
+    assert.equal(envelope.data.locations, undefined, query);
+    assert.deepEqual(envelope.data.matches, [], query);
+    assert.deepEqual(envelope.nextSteps, [], query);
+    assert.ok(envelope.explanation.includes(expectedLabel), query);
+  }
+
+  // 3. Voivodeship-adjective unmapped cities in prepositional, z-prefixed, and parenthesized forms produce zero spurious voivodeships.
+  for (const [query, expectedLabel] of [
+    ['programista w Tomaszowie Mazowieckim', 'Tomaszowie Mazowieckim'],
+    ['programista w Ostrowcu Świętokrzyskim', 'Ostrowcu Świętokrzyskim'],
+    ['programista w Mińsku Mazowieckim', 'Mińsku Mazowieckim'],
+    ['programista w Ostrowie Wielkopolskim', 'Ostrowie Wielkopolskim'],
+    ['programista w Nowym Dworze Mazowieckim', 'Nowym Dworze Mazowieckim'],
+    ['programista w Rudzie Śląskiej', 'Rudzie Śląskiej'],
+    ['programista w Białej Podlaskiej', 'Białej Podlaskiej'],
+    ['programista w Starogardzie Gdańskim', 'Starogardzie Gdańskim'],
+    ['programista z Tomaszowa Mazowieckiego', 'Tomaszowa Mazowieckiego'],
+    ['programista (Ostrów Wielkopolski)', 'Ostrów Wielkopolski'],
+    ['programista (Tomaszów Mazowiecki)', 'Tomaszów Mazowiecki'],
+    ['programista (Nowy Dwór Mazowiecki)', 'Nowy Dwór Mazowiecki'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, 'clarify_region', query);
+    assert.equal(envelope.data.detectedContext.region, null, query);
+    assert.equal(envelope.data.ambiguous, true, query);
+    assert.equal(envelope.data.locations, undefined, query);
+    assert.deepEqual(envelope.data.matches, [], query);
+    assert.deepEqual(envelope.nextSteps, [], query);
+    assert.ok(envelope.explanation.includes(expectedLabel), query);
+  }
+
+  // 4. Comparison queries pairing a multi-word unmapped city with a mapped city return clarify_region with only the mapped city in locations.
+  for (const [query, expectedLabel] of [
+    ['programista Ostrów Wielkopolski vs Warszawa', 'Ostrów Wielkopolski'],
+    ['programista Nowy Dwór Mazowiecki vs Warszawa', 'Nowy Dwór Mazowiecki'],
+    ['programista Warszawa vs Ostrów Wielkopolski', 'Ostrów Wielkopolski'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, 'clarify_region', query);
+    assert.equal(envelope.data.detectedContext.region, null, query);
+    assert.equal(envelope.data.ambiguous, true, query);
+    assert.deepEqual(envelope.data.locations, [{ name: 'Warszawa', region: 'warszawa' }], query);
+    assert.deepEqual(envelope.data.matches, [], query);
+    assert.deepEqual(envelope.nextSteps, [], query);
+    assert.ok(envelope.explanation.includes(expectedLabel), query);
+  }
+
+  // 5. Explicit voivodeship alongside a voivodeship-adjective unmapped city resolves to the explicit voivodeship.
+  {
+    const query = 'programista w Tomaszowie Mazowieckim, woj. łódzkie';
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, undefined, query);
+    assert.equal(envelope.data.detectedContext.region, 'łódzkie', query);
+    assert.equal(envelope.data.matches[0]?.roleSlug, 'programista', query);
+  }
+
+  // 6. Negative controls: standalone voivodeships, mapped cities, non-place qualifiers, multi-word roles, and foreign cities.
+  for (const [query, expectedRegion] of [
+    ['programista mazowieckie', 'mazowieckie'],
+    ['programista wielkopolskie', 'wielkopolskie'],
+    ['programista w wielkopolskim', 'wielkopolskie'],
+    ['programista świętokrzyskie', 'świętokrzyskie'],
+    ['programista Warszawa', 'warszawa'],
+    ['Dobra księgowa', 'polska'],
+    ['kierownik projektu IT', 'polska'],
+  ]) {
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, undefined, query);
+    assert.equal(envelope.data.detectedContext.region, expectedRegion, query);
+    assert.ok(envelope.data.matches.length > 0, query);
+    assert.ok(envelope.nextSteps.length > 0, query);
+  }
+  {
+    const query = 'software engineer New York';
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.equal(envelope.data.intent, 'unsupported_geography', query);
+    assert.equal(envelope.data.detectedContext.region, null, query);
+    assert.ok(envelope.data.foreignPlaces?.includes('New York'), query);
+  }
+  {
+    const query = 'software engineer San Francisco';
+    const { rawResult, envelope } = await callToolHttp('find_occupation', { query });
+    assert.equal(rawResult.isError, undefined, query);
+    assert.notEqual(envelope.data.intent, 'clarify_region', query);
+  }
+});
+
